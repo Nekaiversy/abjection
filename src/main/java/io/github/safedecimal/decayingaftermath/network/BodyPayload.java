@@ -26,6 +26,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
             b.writeFloat(p.burn());b.writeFloat(p.internalBleeding());b.writeBoolean(p.openWound());
             b.writeBoolean(p.foreignBody());b.writeFloat(p.boneRecovery());
             b.writeBoolean(p.coldInjury()); b.writeVarInt(p.disinfectionTicks()); b.writeFloat(p.infectionDelta());
+            b.writeBoolean(p.amputated()); b.writeFloat(p.bandageSoak());
         }
         var s=snapshot.survival();
         b.writeFloat(s.hydration());b.writeFloat(s.nutrition());b.writeFloat(s.temperature());b.writeFloat(s.fatigue());
@@ -52,7 +53,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
             parts[i]=new BodySnapshot.PartSnapshot(integrity,flow,b.readFloat(),b.readBoolean(),b.readBoolean(),
                     b.readBoolean(),b.readBoolean(),b.readFloat(),b.readBoolean(),b.readBoolean(),b.readFloat(),
                     b.readFloat(),b.readFloat(),b.readBoolean(),b.readBoolean(),b.readFloat(),b.readBoolean(),
-                    b.readVarInt(),b.readFloat());
+                    b.readVarInt(),b.readFloat(),b.readBoolean(),b.readFloat());
         }
         var s=new SurvivalSnapshot(b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),
                 b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),

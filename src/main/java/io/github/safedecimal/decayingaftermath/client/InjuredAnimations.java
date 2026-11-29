@@ -6,10 +6,13 @@ import com.google.gson.JsonParser;
 import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.Posture;
+import io.github.safedecimal.decayingaftermath.compat.MedicalVisualPayload;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.animation.KeyframeAnimations;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -146,13 +149,16 @@ public final class InjuredAnimations {
         Entity entity = client.level.getEntity(state.id);
         if (!(entity instanceof Player player) || !player.isAlive() || player.isSleeping()
                 || player.isPassenger() || player.isFallFlying() || player.isSwimming()) {
+            resetLimbVisibility(model);
             return;
         }
+        applyAmputationVisibility(model, player);
         Posture posture = resolvePosture(player, client);
         if (posture == Posture.NORMAL) return;
 
         if (posture == Posture.COLLAPSED || posture == Posture.SLEEPING) {
             applyCollapsedRagdollPose(model, state.id);
+            applyAmputationVisibility(model, player);
             return;
         }
 
@@ -174,6 +180,42 @@ public final class InjuredAnimations {
         if (state.swingAnimation > 0f) {
             float swing = Mth.sin(state.swingAnimation * (float) Math.PI);
             model.rightArm.xRot -= swing * 1.15f;
+        }
+        applyAmputationVisibility(model, player);
+    }
+
+    private static void resetLimbVisibility(HumanoidModel<?> model) {
+        model.rightArm.visible = true;
+        model.leftArm.visible = true;
+        model.rightLeg.visible = true;
+        model.leftLeg.visible = true;
+        if (model instanceof PlayerModel pm) {
+            pm.rightSleeve.visible = true;
+            pm.leftSleeve.visible = true;
+            pm.rightPants.visible = true;
+            pm.leftPants.visible = true;
+        }
+    }
+
+    private static void applyAmputationVisibility(HumanoidModel<?> model, Player player) {
+        var visual = ClientMedicalVisuals.forLiving(player);
+        if (visual == null) {
+            resetLimbVisibility(model);
+            return;
+        }
+        boolean rArmAmp = (visual.flags(BodyPart.RIGHT_ARM.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
+        boolean lArmAmp = (visual.flags(BodyPart.LEFT_ARM.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
+        boolean rLegAmp = (visual.flags(BodyPart.RIGHT_LEG.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
+        boolean lLegAmp = (visual.flags(BodyPart.LEFT_LEG.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
+        model.rightArm.visible = !rArmAmp;
+        model.leftArm.visible = !lArmAmp;
+        model.rightLeg.visible = !rLegAmp;
+        model.leftLeg.visible = !lLegAmp;
+        if (model instanceof PlayerModel pm) {
+            pm.rightSleeve.visible = !rArmAmp;
+            pm.leftSleeve.visible = !lArmAmp;
+            pm.rightPants.visible = !rLegAmp;
+            pm.leftPants.visible = !lLegAmp;
         }
     }
 

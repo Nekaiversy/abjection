@@ -145,10 +145,25 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         for(BodyPart part:BodyPart.values()) {
             int i=part.ordinal();
             var b=MinecraftBodyRenderer.box(part);
-            float health=states[i].integrity();
-            int channel=Math.round(150+105*health);
-            int tint=0xFFFF0000|channel<<8|channel;
-            MinecraftBodyRenderer.part(graphics,part,b.x(),b.y(),b.width(),b.height(),tint);
+            if (states[i].amputated()) {
+                int stumpH = Math.max(8, Math.round(b.height() * 0.30f));
+                graphics.fill(b.x(), b.y(), b.x() + b.width(), b.y() + stumpH, 0xFF6B1016);
+                int boneX = b.x() + b.width() / 2 - 2;
+                graphics.fill(boneX, b.y() + stumpH - 2, boneX + 4, b.y() + stumpH + 3, 0xFFEAE4D3);
+                if (states[i].bandaged()) {
+                    int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
+                    graphics.fill(b.x(), b.y() + stumpH - 5, b.x() + b.width(), b.y() + stumpH + 1, bandCol);
+                }
+            } else {
+                float health=states[i].integrity();
+                int channel=Math.round(150+105*health);
+                int tint=0xFFFF0000|channel<<8|channel;
+                MinecraftBodyRenderer.part(graphics,part,b.x(),b.y(),b.width(),b.height(),tint);
+                if (states[i].bandaged()) {
+                    int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xCCF08A8E : 0xCCE8E5DC;
+                    graphics.fill(b.x(), b.y() + b.height() / 3, b.x() + b.width(), b.y() + b.height() * 2 / 3, bandCol);
+                }
+            }
             MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFF2BEE91:0xFFB8B8B8);
             MedicalStatusIcons.body(graphics,states[i],b);
         }
@@ -197,6 +212,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
                 +(part.burn()>.01f?Component.translatable("abjection.status.burn").getString():"")
                 +(part.coldInjury()?Component.translatable("abjection.status.cold_injury").getString():"")
                 +(part.foreignBody()?Component.translatable("abjection.status.foreign_body").getString():"")
+                +(part.amputated()?Component.translatable("abjection.status.amputated").getString():"")
                 +(part.tourniquet()?Component.translatable("abjection.status.remove_tourniquet").getString():"")
                 +(part.splinted()?Component.translatable("abjection.status.remove_splint").getString():"")));
         for(var type:MedicalStatusIcons.bleedingTypes(part)) lines.add(Component.translatable(type.translationKey));
@@ -283,7 +299,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         // MouseButtonEvent uses SDL button IDs in 26.3: primary=1, NOT GLFW's 0.
         if(event.button()==1 && event.modifiers()==0 && menu.getCarried().isEmpty()
                 &&slot!=null&&slot.index>=9&&slot.hasItem()
-                &&(MedicalItems.treatment(slot.getItem())!=null||MedicalItems.isDefibrillator(slot.getItem()))) {
+                &&(MedicalItems.treatment(slot.getItem())!=null||MedicalItems.isDefibrillator(slot.getItem())||MedicalItems.isAmputationTool(slot.getItem()))) {
             pendingSlot=slot.index;dragged=slot.getItem().copy();pressX=e.x();pressY=e.y();moved=false;clickCarry=false;return true;
         }
         return super.mouseClicked(e,doubleClick);
@@ -324,6 +340,20 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             // Pads go on the chest: only the torso accepts a defibrillator. The server opens the minigame.
             int source=pendingSlot;clearMedicalCarry();
             if(part==BodyPart.TORSO) {selected=part;ClientMedicalState.applyDefibrillator(source);}
+            return true;
+        }
+        if(MedicalItems.isAmputationTool(dragged)) {
+            int source=pendingSlot;clearMedicalCarry();
+            if(!part.isLimb()) {
+                ThoughtTyper.enqueue(Component.translatable("abjection.thought.cannot_amputate_vital").getString());
+                return true;
+            }
+            if(ClientMedicalState.snapshot().part(part).amputated()) {
+                ThoughtTyper.enqueue(Component.translatable("abjection.thought.already_amputated").getString());
+                return true;
+            }
+            selected=part;
+            minecraft.gui.setScreen(new MedicalProcedureScreen(this,source,part,TreatmentKind.AMPUTATION));
             return true;
         }
         TreatmentKind kind=MedicalItems.treatment(dragged);

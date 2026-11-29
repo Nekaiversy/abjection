@@ -44,6 +44,8 @@ public final class BodyModel {
     private final boolean[] coldInjuries = new boolean[PARTS];
     private final boolean[] openWounds = new boolean[PARTS], foreignBodies = new boolean[PARTS];
     private final int[] boneHealing = new int[PARTS], coolingTicks = new int[PARTS];
+    private final boolean[] amputated = new boolean[PARTS];
+    private final float[] bandageSoak = new float[PARTS];
     private float lungCollapse;
     private boolean chestDrain;
     private SurvivalModel survival = new SurvivalModel();
@@ -75,6 +77,8 @@ public final class BodyModel {
         Arrays.fill(foreignBodies,false); Arrays.fill(boneHealing,0); Arrays.fill(coolingTicks,0);
         Arrays.fill(suppressedBleeding,BleedProfile.NONE);
         Arrays.fill(coldInjuries,false);
+        Arrays.fill(amputated,false);
+        Arrays.fill(bandageSoak,0f);
         lungCollapse=0; chestDrain=false; survival=new SurvivalModel();
         blood = oxygen = energy = 1; drug = 0; bpm = 72; mode = Mode.CONSCIOUS;
         brainHealth=1;
@@ -122,6 +126,15 @@ public final class BodyModel {
         if (mode == Mode.DEAD || !Float.isFinite(amount) || amount <= 0) return;
         amount = Math.min(amount, 1000);
         int i = part.ordinal();
+        if (amputated[i]) {
+            localPain[i] = unit(localPain[i] + amount * kind.pain * 0.6f);
+            BleedProfile stump = BleedProfile.fromImpact(kind, amount * 0.5f);
+            if (tourniquet[i]) suppressedBleeding[i] = suppressedBleeding[i].add(stump);
+            else bleeding[i] = bleeding[i].add(stump);
+            survival.mental().onTrauma(amount * 0.5f);
+            evaluateAndAlign(false);
+            return;
+        }
         integrity[i] = unit(integrity[i] - amount * kind.tissue);
         // Scalp cuts are not brain injury; catastrophic/Last Standing entry keeps its mechanism.
         if(part==BodyPart.HEAD&&integrity[i]>.22f
@@ -337,6 +350,11 @@ public final class BodyModel {
         if (!canTreat(part,treatment)) return false;
         if(treatment.requiresLimb()&&!part.isLimb()||treatment.requiresTorso()&&part!=BodyPart.TORSO)return true;
         int i = part.ordinal();
+        if (treatment == TreatmentKind.AMPUTATION) {
+            amputate(part);
+            return true;
+        }
+        if (amputated[i] && (treatment == TreatmentKind.SPLINT)) return true;
         amount = treatment == TreatmentKind.BANDAGE || treatment == TreatmentKind.PRESSURE_DRESSING
                 ? Math.clamp(amount, 0, 12) : unit(amount);
         switch (treatment) {
@@ -349,11 +367,13 @@ public final class BodyModel {
                 bandageSlowAmount[i] = Math.min(10, bandageSlowAmount[i] + .0375f * amount);
                 localPain[i] = Math.max(0, localPain[i] - .05f * amount);
                 bandaged[i] = true;
+                bandageSoak[i] = Math.max(0f, bandageSoak[i] * 0.35f);
                 careTicks[i] = Math.min(12000, careTicks[i] + Math.round(amount * 100));
             }
             case PRESSURE_DRESSING -> {
                 bleeding[i] = bleeding[i].reduce(.7f * amount);
                 bandaged[i] = true;
+                bandageSoak[i] = Math.max(0f, bandageSoak[i] * 0.25f);
                 careTicks[i] = Math.min(2400, careTicks[i] + Math.round(amount * 2400));
             }
             case SPLINT -> {
@@ -487,8 +507,22 @@ public final class BodyModel {
             }
             bleeding[i] = bleeding[i].clot(clotting);
             float externalSeverity = bleeding[i].total();
+            if (bandaged[i] && externalSeverity > 0.002f) {
+                bandageSoak[i] = unit(bandageSoak[i] + externalSeverity * 0.008f);
+            } else if (!bandaged[i]) {
+                bandageSoak[i] = 0f;
+            }
             internalBleeding[i]=Math.max(0,internalBleeding[i]-.000008f*clotting);
             totalBleedFlow += bleeding[i].flow() + internalBleeding[i];
+            if (amputated[i]) {
+                integrity[i] = 0f;
+                fractured[i] = false;
+                splinted[i] = false;
+                boneHealing[i] = 0;
+                localPain[i] = Math.max(unit(0.15f + externalSeverity * 0.35f), localPain[i] - 0.00010f);
+                receivingCare |= bandaged[i] && externalSeverity <= .001f;
+                continue;
+            }
             boolean perfused=cardiacTicks>=0 && !tourniquet[i] && oxygen>.5f && blood>.3f && survival.nutrition()>.2f
                     && survival.oxygenDelivery(1-lungCollapse)>.6f && infection[i]<.6f;
             if(mode!=Mode.LAST_STANDING&&mode!=Mode.DYING)
@@ -638,6 +672,40 @@ public final class BodyModel {
     }
     public void finishNightSleep() { if(mode!=Mode.DEAD)survival.wakeFromNight(); }
 
+    /** Amputates a limb (never head or torso): clears limb infection, leaves a bleeding stump. */
+    public boolean amputate(BodyPart part) {
+        Objects.requireNonNull(part);
+        if (mode == Mode.DEAD || !part.isLimb()) return false;
+        int i = part.ordinal();
+        if (amputated[i]) return false;
+        amputated[i] = true;
+        integrity[i] = 0f;
+        fractured[i] = false;
+        splinted[i] = false;
+        tourniquet[i] = false;
+        suppressedBleeding[i] = BleedProfile.NONE;
+        tourniquetTicks[i] = 0;
+        foreignBodies[i] = false;
+        boneHealing[i] = 0;
+        infection[i] = 0f;
+        infectionAgeTicks[i] = 0;
+        disinfectionTicks[i] = Math.max(disinfectionTicks[i], 2400);
+        bandaged[i] = false;
+        bandageSoak[i] = 0f;
+        openWounds[i] = true;
+        localPain[i] = 1.0f;
+        bleeding[i] = new BleedProfile(0.03f, 0.06f, 0.07f);
+        faintRecovered = false;
+        voluntarySleeping = false;
+        voluntarySleepTicks = 0;
+        survival.mental().onTrauma(14f);
+        survival.mental().onNearDeath(0.18f);
+        recordComplication(survival.mental().evaluateTraumaComplication(
+                lastEnvironment, profile, 0.9f, true, false, false, false));
+        evaluateAndAlign(false);
+        return true;
+    }
+
     /** Explicit lethal sources such as void/kill; ordinary attacks use damage(). */
     public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = 0; dyingTicks = 0; }
 
@@ -735,7 +803,7 @@ public final class BodyModel {
                     bandaged[i], splinted[i], tourniquet[i], infection[i], disinfectionTicks[i] > 0,
                     anestheticTicks[i] > 40, bandageSlowAmount[i],burns[i],internalBleeding[i],openWounds[i],
                     foreignBodies[i],fractured[i]?Math.clamp((float)boneHealing[i]/BONE_HEAL_TICKS,0,1):1,coldInjuries[i],
-                    disinfectionTicks[i], infectionDelta(i));
+                    disinfectionTicks[i], infectionDelta(i), amputated[i], bandageSoak[i]);
             totalIntegrity += integrity[i];
         }
         float condition = Math.min(Math.min(vitalIntegrity() * 1.15f, blood * 1.15f),
@@ -812,7 +880,7 @@ public final class BodyModel {
         return new SavedState(snapshot(), careTicks, regenerationTicks, tourniquetTicks,
                 lastStandingSpent, stableTicks, lastStandingTicks, lastStandingBoostTicks, dyingTicks,
                 disinfectionTicks, anestheticTicks, infectionAgeTicks, skinHealAmount, bandageSlowAmount, localPain,
-                new WoundState(burns,internalBleeding,openWounds,foreignBodies,boneHealing,coolingTicks,lungCollapse,chestDrain,suppressedBleeding,coldInjuries),
+                new WoundState(burns,internalBleeding,openWounds,foreignBodies,boneHealing,coolingTicks,lungCollapse,chestDrain,suppressedBleeding,coldInjuries,amputated,bandageSoak),
                 survival.save(totalInternalBleeding(),1-lungCollapse), faintRecovered,
                 voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks, discoveredChemRecipes());
     }
@@ -844,6 +912,8 @@ public final class BodyModel {
         copyTimers(wounds.boneHealing(),model.boneHealing); copyTimers(wounds.coolingTicks(),model.coolingTicks);
         System.arraycopy(wounds.suppressedFlows(),0,model.suppressedBleeding,0,PARTS);
         System.arraycopy(wounds.coldInjuries(),0,model.coldInjuries,0,PARTS);
+        System.arraycopy(wounds.amputated(),0,model.amputated,0,PARTS);
+        System.arraycopy(wounds.bandageSoak(),0,model.bandageSoak,0,PARTS);
         model.lungCollapse=wounds.lungCollapse(); model.chestDrain=wounds.chestDrain();
         model.survival=SurvivalModel.restore(state.survivalState());
         model.blood=model.survival.bloodVolume();
@@ -944,6 +1014,8 @@ public final class BodyModel {
             burns[i]=value.burn(); internalBleeding[i]=value.internalBleeding(); openWounds[i]=value.openWound();
             foreignBodies[i]=value.foreignBody(); boneHealing[i]=Math.round(value.boneRecovery()*BONE_HEAL_TICKS);
             coldInjuries[i]=value.coldInjury();
+            amputated[i]=value.amputated();
+            bandageSoak[i]=value.bandageSoak();
             bandageSlowAmount[i] = value.bandageCare();
             disinfectionTicks[i] = value.disinfectionTicks();
             anestheticTicks[i] = value.anesthetized() ? 1200 : 0;

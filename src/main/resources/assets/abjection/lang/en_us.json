@@ -221,5 +221,11 @@
   "item.abjection.chem_notes": "Pharmacist's Field Notes",
   "container.abjection.chemical_workbench": "Chemical Workbench",
   "abjection.chem.book_title": "Chem. Recipes",
-  "abjection.chem.book_toggle": "Toggle Chemical Recipe Book"
+  "abjection.chem.book_toggle": "Toggle Chemical Recipe Book",
+  "abjection.status.amputated": " / amputated",
+  "abjection.procedure.guide.amputation": "Press the blade against the limb and saw horizontally back and forth.",
+  "abjection.procedure.amputation_progress": "Amputation: %s%%",
+  "abjection.thought.cannot_amputate_vital": "I cannot amputate my head or torso!",
+  "abjection.thought.already_amputated": "This limb has already been amputated.",
+  "abjection.thought.amputated": "The limb is severed... I need to stop the bleeding on the stump immediately!"
 }

@@ -29,6 +29,7 @@
     "AftermathVisionMixin",
     "AftermathRedactionMixin",
     "InjuredPoseMixin",
+    "AvatarRendererMixin",
     "ClientHealthMixin"
   ],
   "injectors": {

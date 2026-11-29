@@ -22,7 +22,8 @@ public final class ClientMedicalVisuals {
             context.client().execute(() -> {
                 var client = context.client();
                 CACHE.accept(arrived, client.level, payload.entityId(), payload.playerId(), payload.bleeding(),
-                        payload.dead(), payload.partBleeding(), payload.ragdollSerial(), payload.posture(), System.nanoTime());
+                        payload.dead(), payload.partBleeding(), payload.ragdollSerial(), payload.posture(),
+                        payload.partFlags(), System.nanoTime());
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(ClientMedicalVisuals::reset));
@@ -43,7 +44,7 @@ public final class ClientMedicalVisuals {
             boolean collapse = posture == MedicalCollapsePolicy.Posture.COLLAPSED || posture == MedicalCollapsePolicy.Posture.SLEEPING;
             return new MedicalVisualCache.Visual(MedicalBleedOrigins.total(parts), false, parts,
                     collapse && summary != null ? summary.ragdollSerial() : 0,
-                    posture.ordinal());
+                    posture.ordinal(), MedicalVisualNetwork.flagsFor(snapshot));
         }
         return CACHE.live(client.level, entity.getId(), entity.getUUID(), true, true, System.nanoTime());
     }

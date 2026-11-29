@@ -595,10 +595,13 @@ public final class ServerMedicalSystem {
                 + limbPenalty(snapshot.part(BodyPart.RIGHT_LEG))) * .5 : 0;
         double arms = active ? (limbPenalty(snapshot.part(BodyPart.LEFT_ARM))
                 + limbPenalty(snapshot.part(BodyPart.RIGHT_ARM))) * .5 : 0;
+        if (active && snapshot.part(BodyPart.RIGHT_ARM).amputated()) {
+            arms = Math.max(arms, 0.85);
+        }
         transientPenalty(player, Attributes.MOVEMENT_SPEED, LEG_SPEED, immobilized ? 1.0 : Math.min(.85, legs));
         transientPenalty(player, Attributes.JUMP_STRENGTH, LEG_JUMP, immobilized ? 1.0 : Math.min(.95, legs * 1.2));
-        transientPenalty(player, Attributes.ATTACK_SPEED, ARM_SPEED, Math.min(.7, arms));
-        transientPenalty(player, Attributes.ATTACK_DAMAGE, ARM_DAMAGE, Math.min(.65, arms * .75));
+        transientPenalty(player, Attributes.ATTACK_SPEED, ARM_SPEED, Math.min(.85, arms));
+        transientPenalty(player, Attributes.ATTACK_DAMAGE, ARM_DAMAGE, Math.min(.85, arms * .85));
         var s=snapshot.survival();
         float depressionPenalty=s.depression()==io.github.safedecimal.decayingaftermath.medical.DepressionType.MELANCHOLIC?.12f
                 :s.depression()==io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC?.08f
@@ -617,6 +620,7 @@ public final class ServerMedicalSystem {
         }
     }
     private static double limbPenalty(PartSnapshot limb) {
+        if (limb.amputated()) return 0.90;
         return (1 - limb.integrity()) * .5 + (limb.fractured() ? limb.splinted() ? .12 : .45 : 0)
                 + (limb.anesthetized() ? .8 : 0);
     }

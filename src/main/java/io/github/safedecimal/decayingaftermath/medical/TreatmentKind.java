@@ -5,9 +5,9 @@ public enum TreatmentKind {
     HEALING_POTION, REGENERATION_POTION, POTION, ANESTHETIC, ANTISEPTIC,
     ANTIBIOTICS, PAINKILLERS, NALOXONE, COAGULANT, COMBAT_STIMULANT,
     BLOOD_BAG, SALINE, ICE_PACK, CHEST_DRAIN, REMOVE_FOREIGN_BODY,
-    ANTIDEPRESSANT, ANXIOLYTIC, HERBAL_TEA, BOTCHED_INJECTION;
+    ANTIDEPRESSANT, ANXIOLYTIC, HERBAL_TEA, BOTCHED_INJECTION, AMPUTATION;
 
-    public boolean requiresLimb() { return this == SPLINT || this == TOURNIQUET; }
+    public boolean requiresLimb() { return this == SPLINT || this == TOURNIQUET || this == AMPUTATION; }
     public boolean injection() {
         return this == FENTANYL || this == ANESTHETIC || this == NALOXONE
                 || this == COMBAT_STIMULANT || this == BLOOD_BAG || this == SALINE

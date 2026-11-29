@@ -93,10 +93,14 @@ public final class MedicalNetwork {
         BodyPart part=BodyPart.values()[request.part()];TreatmentKind kind=TreatmentKind.values()[request.kind()];
         long now=player.level().getGameTime();
         if(request.action()==MedicalActionPayload.BEGIN) {
-            if(stack.isEmpty()||MedicalItems.treatment(stack)!=kind||remainingFill(stack)<=MedicalSupplyPolicy.EMPTY)return;
+            boolean validAmputation = kind == TreatmentKind.AMPUTATION && part.isLimb()
+                    && MedicalItems.isAmputationTool(stack)
+                    && !ServerMedicalSystem.get(player).snapshot().part(part).amputated();
+            if(!validAmputation && (stack.isEmpty()||MedicalItems.treatment(stack)!=kind||remainingFill(stack)<=MedicalSupplyPolicy.EMPTY))return;
             Session prior=SESSIONS.get(player.getUUID());
             if(prior!=null&&now-prior.start<40)return;
-            SESSIONS.put(player.getUUID(),new Session(request.slot(),part,kind,stack.copy(),now,remainingFill(stack)));
+            SESSIONS.put(player.getUUID(),new Session(request.slot(),part,kind,stack.copy(),now,
+                    kind == TreatmentKind.AMPUTATION ? 1f : remainingFill(stack)));
             return;
         }
         Session session=SESSIONS.get(player.getUUID());
@@ -105,6 +109,22 @@ public final class MedicalNetwork {
                 ||!ItemStack.isSameItemSameComponents(session.signature,stack)) {SESSIONS.remove(player.getUUID());return;}
         BodyModel body=ServerMedicalSystem.get(player);
         if(request.action()==MedicalActionPayload.FINISH) {
+            if(kind==TreatmentKind.AMPUTATION) {
+                if(!part.isLimb()||!MedicalItems.isAmputationTool(stack)||now-session.start<15) {
+                    SESSIONS.remove(player.getUUID());return;
+                }
+                if(body.amputate(part)) {
+                    if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
+                        stack.hurtAndBreak(4,(ServerLevel)player.level(),player,ignored->{});
+                        slot.setChanged();player.inventoryMenu.broadcastChanges();
+                    }
+                    ServerMedicalSystem.mirrorHealth(player);
+                    sync(player,body.snapshot());
+                    thought(player,"abjection.thought.amputated");
+                }
+                SESSIONS.remove(player.getUUID());
+                return;
+            }
             if(!MedicalSupplyPolicy.installation(kind)||now-session.start<40
                     ||session.spent<session.initialFill-MedicalSupplyPolicy.EMPTY)return;
             // A fitted device is installed, not a fractional pharmacological dose. A remainder
@@ -118,7 +138,16 @@ public final class MedicalNetwork {
             SESSIONS.remove(player.getUUID());
             sync(player,body.snapshot());return;
         }
-        if(request.action()!=MedicalActionPayload.APPLY||stack.isEmpty()||MedicalItems.treatment(stack)!=kind)return;
+        if(request.action()!=MedicalActionPayload.APPLY||stack.isEmpty())return;
+        if(kind==TreatmentKind.AMPUTATION) {
+            if(!part.isLimb()||!MedicalItems.isAmputationTool(stack))return;
+            float cut = Math.clamp(request.amount(), 0.01f, 0.25f);
+            body.damage(part, cut * 3.0f, DamageKind.CUT);
+            ServerMedicalSystem.mirrorHealth(player);
+            sync(player, body.snapshot());
+            return;
+        }
+        if(MedicalItems.treatment(stack)!=kind)return;
         boolean creative=player.getAbilities().instabuild;
         // Repair old one-item stacks and free medical-only clutter before looking for split space.
         // The source is excluded: its signature and the client's selected slot must remain stable.

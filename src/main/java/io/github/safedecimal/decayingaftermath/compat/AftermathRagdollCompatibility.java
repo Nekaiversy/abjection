@@ -24,14 +24,16 @@ public final class AftermathRagdollCompatibility {
             Class<?> serverApi = Class.forName("com.raiiiden.ragdollified.api.RagdollifiedServerApi");
             Class<?> providerType = Class.forName("com.raiiiden.ragdollified.api.SeveredPartProvider");
             Class<?> partEnum = Class.forName("com.raiiiden.ragdollified.RagdollPart");
-            Object headPart = partEnum.getField("HEAD").get(null);
-            int headBit = (int) partEnum.getMethod("bit").invoke(headPart);
+            int headBit = partBit(partEnum, "HEAD");
+            int leftArmBit = partBit(partEnum, "LEFT_ARM");
+            int rightArmBit = partBit(partEnum, "RIGHT_ARM");
+            int leftLegBit = partBit(partEnum, "LEFT_LEG");
+            int rightLegBit = partBit(partEnum, "RIGHT_LEG");
             Object provider = Proxy.newProxyInstance(providerType.getClassLoader(), new Class<?>[]{providerType},
                     (proxy, method, args) -> {
                         if (method.getName().equals("severedPartMask") && args != null && args.length == 1
-                                && args[0] instanceof ServerPlayer player
-                                && ServerMedicalSystem.get(player).headBlownOff()) {
-                            return headBit;
+                                && args[0] instanceof ServerPlayer player) {
+                            return computeSeveredMask(player, headBit, leftArmBit, rightArmBit, leftLegBit, rightLegBit);
                         }
                         return 0;
                     });
@@ -41,6 +43,27 @@ public final class AftermathRagdollCompatibility {
             System.getLogger("abjection.compat").log(System.Logger.Level.WARNING,
                     "Cannot register Ragdollified severed-part provider: " + error);
         }
+    }
+
+    private static int partBit(Class<?> partEnum, String name) {
+        try {
+            Object val = partEnum.getField(name).get(null);
+            return (int) partEnum.getMethod("bit").invoke(val);
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return 0;
+        }
+    }
+
+    private static int computeSeveredMask(ServerPlayer player, int headBit, int leftArmBit,
+            int rightArmBit, int leftLegBit, int rightLegBit) {
+        var body = ServerMedicalSystem.get(player);
+        var snap = body.snapshot();
+        int mask = body.headBlownOff() ? headBit : 0;
+        if (snap.part(io.github.safedecimal.decayingaftermath.medical.BodyPart.LEFT_ARM).amputated()) mask |= leftArmBit;
+        if (snap.part(io.github.safedecimal.decayingaftermath.medical.BodyPart.RIGHT_ARM).amputated()) mask |= rightArmBit;
+        if (snap.part(io.github.safedecimal.decayingaftermath.medical.BodyPart.LEFT_LEG).amputated()) mask |= leftLegBit;
+        if (snap.part(io.github.safedecimal.decayingaftermath.medical.BodyPart.RIGHT_LEG).amputated()) mask |= rightLegBit;
+        return mask;
     }
 
     private static Api api() throws ReflectiveOperationException {

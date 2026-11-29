@@ -8,6 +8,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
@@ -15,6 +16,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ThrowablePotionItem;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -102,6 +104,12 @@ public final class MedicalItems {
     /** Defibrillators are dragged onto the torso in the inventory and open their own minigame. */
     public static boolean isDefibrillator(ItemStack stack) {
         return stack != null && !stack.isEmpty() && stack.getItem() instanceof DefibrillatorItem;
+    }
+
+    /** Blades/axes/shears can be dragged onto limbs in the medical inventory to open amputation. */
+    public static boolean isAmputationTool(ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && (stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES) || stack.is(Items.SHEARS));
     }
 
     /** Only healing/regeneration drinkable potions receive the wasted-drink rule. */

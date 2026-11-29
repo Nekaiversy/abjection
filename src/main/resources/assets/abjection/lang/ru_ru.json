@@ -221,5 +221,11 @@
   "item.abjection.chem_notes": "Записи фармацевта",
   "container.abjection.chemical_workbench": "Химический верстак",
   "abjection.chem.book_title": "Книга рецептов",
-  "abjection.chem.book_toggle": "Открыть / закрыть книгу рецептов"
+  "abjection.chem.book_toggle": "Открыть / закрыть книгу рецептов",
+  "abjection.status.amputated": " / ампутировано",
+  "abjection.procedure.guide.amputation": "Прижмите клинок к конечности и пилите вправо-влево до отсечения.",
+  "abjection.procedure.amputation_progress": "Ампутация: %s%%",
+  "abjection.thought.cannot_amputate_vital": "Нельзя ампутировать голову или туловище!",
+  "abjection.thought.already_amputated": "Эта конечность уже ампутирована.",
+  "abjection.thought.amputated": "Конечность отсечена... Нужно срочно перевязать культю, пока я не истёк кровью!"
 }

@@ -96,21 +96,30 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
     public record PartSnapshot(float integrity, BleedProfile externalBleeding, float pain, boolean fractured,
             boolean bandaged, boolean splinted, boolean tourniquet, float infection,
             boolean disinfected, boolean anesthetized, float bandageCare, float burn,
-            float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery,boolean coldInjury,
-            int disinfectionTicks,float infectionDelta) {
+            float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery, boolean coldInjury,
+            int disinfectionTicks, float infectionDelta, boolean amputated, float bandageSoak) {
+        public PartSnapshot(float integrity, BleedProfile externalBleeding, float pain, boolean fractured,
+                boolean bandaged, boolean splinted, boolean tourniquet, float infection,
+                boolean disinfected, boolean anesthetized, float bandageCare, float burn,
+                float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery, boolean coldInjury,
+                int disinfectionTicks, float infectionDelta) {
+            this(integrity, externalBleeding, pain, fractured, bandaged, splinted, tourniquet, infection,
+                    disinfected, anesthetized, bandageCare, burn, internalBleeding, openWound, foreignBody,
+                    boneRecovery, coldInjury, disinfectionTicks, infectionDelta, false, 0f);
+        }
         public PartSnapshot(float integrity,float bleeding,float pain,boolean fractured,boolean bandaged,boolean splinted,
                 boolean tourniquet,float infection,boolean disinfected,boolean anesthetized,float bandageCare,float burn,
                 float internalBleeding,boolean openWound,boolean foreignBody,float boneRecovery,boolean coldInjury,
                 int disinfectionTicks,float infectionDelta) {
             this(integrity,BleedProfile.legacy(bleeding),pain,fractured,bandaged,splinted,tourniquet,infection,disinfected,
                     anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,coldInjury,
-                    disinfectionTicks,infectionDelta);
+                    disinfectionTicks,infectionDelta,false,0f);
         }
         public float bleeding() { return externalBleeding.total(); }
         public PartSnapshot withExternalBleeding(BleedProfile flow) {
             return new PartSnapshot(integrity,flow,pain,fractured,bandaged,splinted,tourniquet,infection,disinfected,
                     anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,coldInjury,
-                    disinfectionTicks,infectionDelta);
+                    disinfectionTicks,infectionDelta,amputated,bandageSoak);
         }
         public PartSnapshot(float integrity,float bleeding,float pain,boolean fractured,boolean bandaged,boolean splinted,
                 boolean tourniquet,float infection,boolean disinfected,boolean anesthetized,float bandageCare,float burn,
@@ -148,6 +157,7 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
             burn=unit(burn); internalBleeding=unit(internalBleeding); boneRecovery=unit(boneRecovery);
             disinfectionTicks=Math.max(0,disinfectionTicks);
             disinfected=disinfectionTicks>0; infectionDelta=finiteClamp(infectionDelta,-1,1);
+            bandageSoak=unit(bandageSoak);
         }
     }
 
