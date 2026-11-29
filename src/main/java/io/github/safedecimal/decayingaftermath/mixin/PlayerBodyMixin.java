@@ -33,6 +33,13 @@ public abstract class PlayerBodyMixin {
         if ((Object) this instanceof ServerPlayer player && !ServerMedicalSystem.canAct(player)) ci.cancel();
     }
 
+    @Inject(method = "canBeSeenAsEnemy", at = @At("HEAD"), cancellable = true)
+    private void abjection$ignoreCollapsedRagdoll(CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof ServerPlayer player && ServerMedicalSystem.isCollapsedRagdoll(player)) {
+            cir.setReturnValue(false);
+        }
+    }
+
     @WrapMethod(method = "actuallyHurt")
     private void decayingAftermath$damageBody(ServerLevel level, DamageSource source,
             float unmitigatedAmount, Operation<Void> original) {

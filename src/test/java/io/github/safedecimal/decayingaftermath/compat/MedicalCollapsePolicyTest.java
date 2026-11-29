@@ -54,4 +54,37 @@ class MedicalCollapsePolicyTest {
         assertEquals(MedicalCollapsePolicy.Posture.COLLAPSED,
                 MedicalCollapsePolicy.posture(crushed, true, false, false));
     }
+
+    @Test void hostilesIgnoreCollapsedRagdollButNotSleepingOrStanding() throws Exception {
+        var healthy = new BodyModel();
+        assertFalse(MedicalCollapsePolicy.ignorableByHostiles(healthy.snapshot(), true, false, false),
+                "Standing player must remain targetable");
+
+        var injured = new BodyModel();
+        injured.damage(BodyPart.LEFT_LEG, 9f, DamageKind.BLUNT);
+        assertFalse(MedicalCollapsePolicy.ignorableByHostiles(injured.snapshot(), true, false, false),
+                "Limping standing player must remain targetable");
+
+        // Bed sleep -> excluded (mobs still target)
+        var collapsed = new BodyModel();
+        collapsed.adminSetMode(Mode.UNCONSCIOUS);
+        assertTrue(MedicalCollapsePolicy.ignorableByHostiles(collapsed.snapshot(), true, false, false),
+                "Collapsed ragdoll player must be ignored by hostile mobs");
+        assertFalse(MedicalCollapsePolicy.ignorableByHostiles(collapsed.snapshot(), true, true, false),
+                "Sleeping in bed must remain targetable");
+
+        // Voluntary sleep while capable of walking -> SLEEPING posture -> excluded (mobs still target)
+        var sleepy = new BodyModel();
+        sleepy.adminSetVitals(1f, 1f, 0.5f, 1f);
+        assertTrue(sleepy.startVoluntarySleep());
+        assertEquals(MedicalCollapsePolicy.Posture.SLEEPING,
+                MedicalCollapsePolicy.posture(sleepy.snapshot(), true, false, false));
+        assertFalse(MedicalCollapsePolicy.ignorableByHostiles(sleepy.snapshot(), true, false, false),
+                "Voluntary sleep must remain targetable");
+
+        String mixin = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/safedecimal/decayingaftermath/mixin/PlayerBodyMixin.java"));
+        assertTrue(mixin.contains("canBeSeenAsEnemy"));
+        assertTrue(mixin.contains("isCollapsedRagdoll"));
+    }
 }

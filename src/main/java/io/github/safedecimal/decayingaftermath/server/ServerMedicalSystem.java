@@ -26,6 +26,10 @@ import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -127,6 +131,15 @@ public final class ServerMedicalSystem {
         if (body.voluntarySleeping()) return false;
         Mode mode = body.mode();
         return player.isAlive() && (mode == Mode.CONSCIOUS || mode == Mode.LAST_STANDING || mode == Mode.DYING);
+    }
+
+    /** True when player is collapsed into a medical ragdoll (not sleeping and not standing). */
+    public static boolean isCollapsedRagdoll(ServerPlayer player) {
+        if (player == null || !isReady(player)) return false;
+        BodySnapshot snapshot = get(player).snapshot();
+        return io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+                snapshot, player.isAlive(), player.isSleeping(),
+                player.isCreative() || player.isSpectator());
     }
 
     public static boolean startSleep(ServerPlayer player) {
@@ -321,7 +334,12 @@ public final class ServerMedicalSystem {
             applyMobOrPhysicalHit(model, hitPart, source, amount);
         }
         if (model.snapshot().mode() == Mode.DEAD) tryBodyTotem(player, source);
-        syncBody(player, get(player).snapshot());
+        BodySnapshot afterHit = get(player).snapshot();
+        if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+                afterHit, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator())) {
+            disengageHostilesFromCollapsed(player);
+        }
+        syncBody(player, afterHit);
     }
 
     private static void applyMobOrPhysicalHit(BodyModel model, BodyPart hitPart, DamageSource source, float amount) {
@@ -434,6 +452,12 @@ public final class ServerMedicalSystem {
             player.setSprinting(false);
             if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.voluntarySleeping()) player.stopUsingItem();
         }
+        if (player.tickCount % 5 == 0
+                && io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+                        snapshot, player.isAlive(), player.isSleeping(),
+                        player.isCreative() || player.isSpectator())) {
+            disengageHostilesFromCollapsed(player);
+        }
         if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.mode() == Mode.DEAD) {
             io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
         }
@@ -518,6 +542,27 @@ public final class ServerMedicalSystem {
             float mitigatedPerTick = owner(player).decayingAftermath$afterMagic(lavaSrc, 0.34f);
             if (mitigatedPerTick > 0f) {
                 model.applyLavaImmersion(mitigatedPerTick, player.isEyeInFluid(FluidTags.LAVA));
+            }
+        }
+    }
+
+    private static void disengageHostilesFromCollapsed(ServerPlayer player) {
+        AABB box = player.getBoundingBox().inflate(32.0);
+        for (Mob mob : player.level().getEntitiesOfClass(Mob.class, box)) {
+            if (!mob.isAlive()) continue;
+            boolean targeting = mob.getTargetUnchecked() == player || mob.getTarget() == player;
+            if (!(mob instanceof Enemy) && !targeting) continue;
+            if (targeting) mob.setTarget(null);
+            var brain = mob.getBrain();
+            brain.getMemory(MemoryModuleType.ATTACK_TARGET).ifPresent(target -> {
+                if (target == player) brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
+            });
+            brain.getMemory(MemoryModuleType.ANGRY_AT).ifPresent(id -> {
+                if (id.equals(player.getUUID())) brain.eraseMemory(MemoryModuleType.ANGRY_AT);
+            });
+            if (mob instanceof NeutralMob neutral) {
+                var anger = neutral.getPersistentAngerTarget();
+                if (anger != null && anger.matches(player)) neutral.stopBeingAngry();
             }
         }
     }

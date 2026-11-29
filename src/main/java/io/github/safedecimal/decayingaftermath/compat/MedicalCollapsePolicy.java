@@ -20,6 +20,11 @@ public final class MedicalCollapsePolicy {
         return p == Posture.COLLAPSED || p == Posture.SLEEPING;
     }
 
+    /** True only when collapsed into a medical ragdoll (never while sleeping or standing). */
+    public static boolean ignorableByHostiles(BodySnapshot snapshot, boolean alive, boolean sleeping, boolean exempt) {
+        return posture(snapshot, alive, sleeping, exempt) == Posture.COLLAPSED;
+    }
+
     public static Posture posture(BodySnapshot snapshot, boolean alive, boolean sleeping, boolean exempt) {
         if (!alive || sleeping || exempt || snapshot == null || snapshot.mode() == Mode.DEAD) {
             return Posture.NORMAL;
