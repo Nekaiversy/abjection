@@ -153,6 +153,14 @@ public final class SurvivalModel {
     public void wakeFromNight() { fatigue=Math.max(0,fatigue-.65f); mental.onNightSleep(); }
     public void cool(float amount) { if(temperature>37.2f)temperature=Math.max(37.2f,temperature-.04f*Math.clamp(amount,0,1)); }
     public void heatFromLava(float deltaC) { if(Float.isFinite(deltaC)&&deltaC>0)temperature=Math.clamp(temperature+deltaC,25f,45f); }
+    public void boilBlood(float severity) {
+        if (!Float.isFinite(severity) || severity <= 0f) return;
+        float s = Math.clamp(severity, 0f, 1f);
+        plasma = unit(plasma - 0.00055f * s);
+        redCells = unit(redCells - 0.00035f * s);
+        hydration = unit(hydration - 0.00045f * s);
+        bloodLostLiters = Math.min(10000, bloodLostLiters + 0.0008 * s * bodyMassKg * 0.07);
+    }
     public void adminSetSurvival(float hyd, float nut, float temp, float fat, float tox, float rad) {
         if (Float.isFinite(hyd)) hydration = unit(hyd);
         if (Float.isFinite(nut)) nutrition = unit(nut);

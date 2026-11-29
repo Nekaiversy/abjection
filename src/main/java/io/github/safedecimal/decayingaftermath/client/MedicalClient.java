@@ -281,6 +281,15 @@ public final class MedicalClient {
     }
 
     public static double euphoriaFovPulse(Minecraft client) {
+        if (client != null && client.level != null && client.player != null && client.player == currentPlayer
+                && client.player.isAlive() && !client.isPaused() && ClientMedicalState.received()) {
+            float temp = ClientMedicalState.snapshot().survival().temperature();
+            if (temp >= 40.5f) {
+                float heat = Math.clamp((temp - 40.5f) / 4.5f, 0f, 1f);
+                double t = clockNanos.getAsLong() / 1_000_000_000.0;
+                return 1.0 + 0.015 * heat * Math.sin(t * 4.2);
+            }
+        }
         if (!isEuphoricCameraActive(client)) return 1.0;
         double t = clockNanos.getAsLong() / 1_000_000_000.0;
         return 1.0 + 0.006 * Math.sin(t * 1.6);
@@ -380,6 +389,13 @@ public final class MedicalClient {
         }
         double sleepBlack=MedicalPresentationPolicy.sleepBlackout(body,TIMELINE.black(),blackoutRelief);
         var s = body.survival();
+        if (s.temperature() > 38.2f && body.mode() != BodySnapshot.Mode.DEAD) {
+            float heat = Math.clamp((s.temperature() - 38.2f) / 6.0f, 0f, 1f);
+            double shimmer = 0.85 + 0.15 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * (3.0 + heat * 4.0));
+            double heatAlpha = Math.clamp(heat * 0.88 * shimmer, 0, 0.90) * (isMedicalPanelOpen(client) ? 0.50 : 1.0);
+            blit(graphics, "heat_overlay", 0, 0, graphics.guiWidth(), graphics.guiHeight(),
+                    256, 256, color(heatAlpha, 0xFFFFFF));
+        }
         if (MedicalPhysiology.isEuphoric(body)) {
             double breath = 0.5 + 0.5 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * 1.8);
             double euphoriaAlpha = (0.065 + 0.035 * breath) * (isMedicalPanelOpen(client) ? 0.45 : 1.0);

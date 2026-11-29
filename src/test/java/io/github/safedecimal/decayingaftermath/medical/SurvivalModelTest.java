@@ -68,4 +68,26 @@ class SurvivalModelTest {
         assertTrue(s.blood()>=.5f);assertEquals(1,s.oxygen());assertEquals(1,s.energy());
         assertEquals(BodyModel.LAST_STANDING_TICKS,b.saveState().lastStandingTicks());
     }
+
+    @Test void extremeHyperthermiaBoilsBloodWithoutSettingFireAndHasHeatOverlayAsset() throws Exception {
+        BodyModel b = new BodyModel();
+        b.survival().adminSetSurvival(Float.NaN, Float.NaN, 44.5f, Float.NaN, Float.NaN, Float.NaN);
+        var hotEnv = new BodyEnvironment(85f, 0.25f, false, true, false, false, false, 0, 32, true, true);
+        float initBlood = b.snapshot().blood();
+        float initBrain = b.snapshot().brainHealth();
+        for (int i = 0; i < 120; i++) b.tick(hotEnv);
+        var after = b.snapshot();
+        assertTrue(after.blood() < initBlood, "Extreme heat >=41C must boil/deplete blood volume");
+        assertTrue(after.brainHealth() < initBrain, "Hyperthermia must impair brain health");
+        assertTrue(after.part(TORSO).integrity() < 1.0f);
+        assertFalse(b.drainPendingThoughts().isEmpty(), "Boiling blood should emit thought warning");
+
+        assertNotNull(getClass().getClassLoader().getResource("assets/abjection/textures/gui/procedures/heat_overlay.png"));
+        String mc = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/safedecimal/decayingaftermath/client/MedicalClient.java"));
+        assertTrue(mc.contains("\"heat_overlay\""));
+        String sms = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/safedecimal/decayingaftermath/server/ServerMedicalSystem.java"));
+        assertTrue(sms.contains("setTicksFrozen"));
+    }
 }

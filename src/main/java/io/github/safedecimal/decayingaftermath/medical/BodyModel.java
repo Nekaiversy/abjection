@@ -63,6 +63,7 @@ public final class BodyModel {
     private boolean inLavaNow;
     private BodyEnvironment lastEnvironment = BodyEnvironment.temperate(false, false);
     private final List<String> pendingThoughts = new ArrayList<>();
+    private int heatThoughtCooldown;
 
     public BodyModel() { reset(); }
 
@@ -87,6 +88,7 @@ public final class BodyModel {
         voluntarySleeping = false; voluntarySleepTicks = 0; headBlownOff = false;
         inLavaNow = false; lastEnvironment = BodyEnvironment.temperate(false, false);
         pendingThoughts.clear();
+        heatThoughtCooldown = 0;
     }
 
     public List<String> drainPendingThoughts() {
@@ -596,6 +598,24 @@ public final class BodyModel {
                     survival.systemicStress(),!moving||effectiveEnv.sleeping());
         }
         if(survival.thermalStress()>.8f) integrity[BodyPart.TORSO.ordinal()]=unit(integrity[BodyPart.TORSO.ordinal()]-.000025f);
+        if (heatThoughtCooldown > 0) heatThoughtCooldown--;
+        if (survival.temperature() >= 41.0f) {
+            float boil = Math.clamp((survival.temperature() - 41.0f) / 4.0f, 0f, 1f);
+            survival.boilBlood(boil);
+            blood = survival.bloodVolume();
+            int torsoIdx = BodyPart.TORSO.ordinal();
+            int headIdx = BodyPart.HEAD.ordinal();
+            integrity[torsoIdx] = unit(integrity[torsoIdx] - 0.00055f * boil);
+            integrity[headIdx] = unit(integrity[headIdx] - 0.00045f * boil);
+            localPain[torsoIdx] = unit(localPain[torsoIdx] + 0.00060f * boil);
+            localPain[headIdx] = unit(localPain[headIdx] + 0.00050f * boil);
+            brainHealth = unit(brainHealth - 0.00035f * boil);
+            oxygen = unit(oxygen - 0.00080f * boil);
+            if (survival.temperature() >= 42.0f && heatThoughtCooldown == 0) {
+                heatThoughtCooldown = 20 * 35;
+                recordComplication("Кровь закипает в жилах... тело не выдерживает такого жара!");
+            }
+        }
         if(survival.nutrition()<.02f||survival.hydration()<.04f||survival.systemicStress()>.85f)
             integrity[BodyPart.TORSO.ordinal()]=unit(integrity[BodyPart.TORSO.ordinal()]-.000025f);
         if (cardiacTicks < 0) {

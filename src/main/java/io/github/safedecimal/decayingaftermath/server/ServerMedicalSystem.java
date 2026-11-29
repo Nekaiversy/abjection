@@ -443,6 +443,11 @@ public final class ServerMedicalSystem {
         model.irradiate(ServerRadiationSources.dosePerTick(player));
         model.tick(ServerSurvivalEnvironment.sample(player,CARRIED_MASS.getOrDefault(player,0f)));
         BodySnapshot snapshot = model.snapshot();
+        float bodyTemp = snapshot.survival().temperature();
+        if (bodyTemp <= 35.5f && !player.isInPowderSnow) {
+            int targetFrozen = Math.round(Math.clamp((35.5f - bodyTemp) / 5.5f, 0f, 1f) * player.getTicksRequiredToFreeze());
+            if (player.getTicksFrozen() < targetFrozen) player.setTicksFrozen(targetFrozen);
+        }
         if (wasVoluntarySleeping && !snapshot.voluntarySleeping() && snapshot.mode() == Mode.CONSCIOUS) {
             player.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));
         }

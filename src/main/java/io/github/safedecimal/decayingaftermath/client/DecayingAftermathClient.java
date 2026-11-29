@@ -36,8 +36,28 @@ public final class DecayingAftermathClient implements ClientModInitializer {
             } else if (!client.isPaused()) {
                 PulseState.tick(client.player);
                 emitWoundBloodDrips(client);
+                emitBoilingBloodSteam(client);
             }
         });
+    }
+
+    private static void emitBoilingBloodSteam(net.minecraft.client.Minecraft client) {
+        if (client.level == null || client.player == null || !ClientMedicalState.received()) return;
+        var snap = ClientMedicalState.snapshot();
+        if (snap.mode() == io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode.DEAD) return;
+        float temp = snap.survival().temperature();
+        if (temp < 41.5f) return;
+        var r = client.level.getRandom();
+        if (r.nextFloat() > Math.clamp((temp - 41.5f) / 3.5f, 0.15f, 0.9f)) return;
+        var p = client.player.position();
+        client.level.addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE,
+                p.x + (r.nextDouble() - 0.5) * 0.6, p.y + 0.6 + r.nextDouble() * 1.1, p.z + (r.nextDouble() - 0.5) * 0.6,
+                0, 0.04, 0);
+        if (temp >= 42.8f) {
+            client.level.addParticle(WOUND_DRIP,
+                    p.x + (r.nextDouble() - 0.5) * 0.5, p.y + 0.8 + r.nextDouble() * 0.9, p.z + (r.nextDouble() - 0.5) * 0.5,
+                    0, 0.03, 0);
+        }
     }
 
     private static final net.minecraft.core.particles.DustParticleOptions WOUND_DRIP =

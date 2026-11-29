@@ -31,7 +31,7 @@ public final class ServerSurvivalEnvironment {
             ambient-=Math.max(0,player.getY()-96)*.035f;
             if(Level.NETHER.equals(level.dimension()))ambient=48;
             if(player.isOnFire())ambient=75;
-            if(player.getTicksFrozen()>0)ambient=-25;
+            if(player.isInPowderSnow)ambient=-25;
         }
         float insulation=.05f;
         for(EquipmentSlot slot:new EquipmentSlot[]{EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET}) {
