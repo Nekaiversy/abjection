@@ -29,6 +29,7 @@
     "AftermathVisionMixin",
     "AftermathRedactionMixin",
     "InjuredPoseMixin",
+    "PlayerModelMixin",
     "AvatarRendererMixin",
     "ClientHealthMixin"
   ],

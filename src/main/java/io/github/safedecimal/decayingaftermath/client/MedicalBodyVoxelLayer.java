@@ -86,15 +86,15 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         rightLegStump = buildLegStump(true);
         leftLegStump = buildLegStump(false);
 
-        rightArmStumpBandageClean = boxPart(-4.2f - armW * 0.65f, 0f, -2f, 3, 3, 4, 0.25f, 0, 0);
-        rightArmStumpBandageBloody = boxPart(-4.2f - armW * 0.65f, 0f, -2f, 3, 3, 4, 0.25f, 32, 0);
-        leftArmStumpBandageClean = boxPart(4.2f - 3f + armW * 0.65f, 0f, -2f, 3, 3, 4, 0.25f, 0, 0);
-        leftArmStumpBandageBloody = boxPart(4.2f - 3f + armW * 0.65f, 0f, -2f, 3, 3, 4, 0.25f, 32, 0);
+        rightArmStumpBandageClean = boxPart(-4.08f - armW, -0.05f, -2f, armW, 3, 4, 0.22f, 0, 0);
+        rightArmStumpBandageBloody = boxPart(-4.08f - armW, -0.05f, -2f, armW, 3, 4, 0.22f, 32, 0);
+        leftArmStumpBandageClean = boxPart(4.08f, -0.05f, -2f, armW, 3, 4, 0.22f, 0, 0);
+        leftArmStumpBandageBloody = boxPart(4.08f, -0.05f, -2f, armW, 3, 4, 0.22f, 32, 0);
 
-        rightLegStumpBandageClean = boxPart(-3.9f, 11.4f, -2f, 4, 3, 4, 0.22f, 0, 0);
-        rightLegStumpBandageBloody = boxPart(-3.9f, 11.4f, -2f, 4, 3, 4, 0.22f, 32, 0);
-        leftLegStumpBandageClean = boxPart(-0.1f, 11.4f, -2f, 4, 3, 4, 0.22f, 0, 0);
-        leftLegStumpBandageBloody = boxPart(-0.1f, 11.4f, -2f, 4, 3, 4, 0.22f, 32, 0);
+        rightLegStumpBandageClean = boxPart(-4.02f, 12.02f, -2f, 4, 3, 4, 0.22f, 0, 0);
+        rightLegStumpBandageBloody = boxPart(-4.02f, 12.02f, -2f, 4, 3, 4, 0.22f, 32, 0);
+        leftLegStumpBandageClean = boxPart(0.02f, 12.02f, -2f, 4, 3, 4, 0.22f, 0, 0);
+        leftLegStumpBandageBloody = boxPart(0.02f, 12.02f, -2f, 4, 3, 4, 0.22f, 32, 0);
     }
 
     @Override
@@ -255,21 +255,21 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
     private static ModelPart buildArmStump(boolean right, int armW) {
         MeshDefinition mesh = new MeshDefinition();
         var root = mesh.getRoot();
-        float xStump = right ? -4.0f - armW * 0.55f : 4.0f - armW * 0.45f;
-        float xStain = right ? -4.22f : 3.22f;
-        float xBone = right ? -4.0f - armW * 0.35f : 4.0f + armW * 0.1f;
+        float xStump = right ? -4.06f - armW : 4.06f;
+        float xStain = right ? -4.16f : 4.06f;
+        float xBone = right ? -4.06f - armW * 0.5f - 0.5f : 4.06f + armW * 0.5f - 0.5f;
 
-        // Bloody severed shoulder cap
+        // Bloody severed shoulder cap (strictly outside torso x=-4..+4 so zero z-fighting)
         root.addOrReplaceChild("flesh",
-                CubeListBuilder.create().texOffs(0, 32).addBox(xStump, 0.2f, -1.8f, armW, 2, 4),
+                CubeListBuilder.create().texOffs(0, 32).addBox(xStump, 0.1f, -1.9f, armW, 3, 4),
                 PartPose.ZERO);
         // Protruding jagged bone voxel
         root.addOrReplaceChild("bone",
-                CubeListBuilder.create().texOffs(32, 32).addBox(xBone, 1.5f, -0.7f, 1, 2, 1),
+                CubeListBuilder.create().texOffs(32, 32).addBox(xBone, 2.8f, -0.6f, 1, 2, 1),
                 PartPose.ZERO);
         // Bloodstain dripping down the side of the torso
         root.addOrReplaceChild("torso_stain",
-                CubeListBuilder.create().texOffs(0, 32).addBox(xStain, 0.5f, -1.6f, 1, 6, 3, new CubeDeformation(0.08f)),
+                CubeListBuilder.create().texOffs(0, 32).addBox(xStain, 0.8f, -1.5f, 1, 6, 3),
                 PartPose.ZERO);
         return LayerDefinition.create(mesh, TEX_W, TEX_H).bakeRoot();
     }
@@ -277,18 +277,18 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
     private static ModelPart buildLegStump(boolean right) {
         MeshDefinition mesh = new MeshDefinition();
         var root = mesh.getRoot();
-        float xLeg = right ? -3.9f : -0.1f;
-        // Bloody hip/thigh stump
+        float xLeg = right ? -4.02f : 0.02f;
+        // Bloody hip/thigh stump strictly below torso y=12
         root.addOrReplaceChild("flesh",
-                CubeListBuilder.create().texOffs(0, 32).addBox(xLeg, 11.6f, -1.8f, 4, 2, 4),
+                CubeListBuilder.create().texOffs(0, 32).addBox(xLeg, 12.05f, -1.9f, 4, 3, 4),
                 PartPose.ZERO);
         // Protruding femur bone voxel
         root.addOrReplaceChild("bone",
-                CubeListBuilder.create().texOffs(32, 32).addBox(xLeg + 1.3f, 12.8f, -0.7f, 1, 2, 1),
+                CubeListBuilder.create().texOffs(32, 32).addBox(xLeg + 1.5f, 14.8f, -0.6f, 1, 2, 1),
                 PartPose.ZERO);
-        // Bloodstain on lower torso hip
+        // Bloodstain on lower torso hip front/back
         root.addOrReplaceChild("hip_stain",
-                CubeListBuilder.create().texOffs(0, 32).addBox(xLeg + 0.3f, 9.2f, -2.18f, 3, 3, 4, new CubeDeformation(0.05f)),
+                CubeListBuilder.create().texOffs(0, 32).addBox(xLeg + 0.5f, 9.2f, -2.12f, 3, 3, 4, new CubeDeformation(0.06f)),
                 PartPose.ZERO);
         return LayerDefinition.create(mesh, TEX_W, TEX_H).bakeRoot();
     }

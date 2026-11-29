@@ -146,13 +146,34 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             int i=part.ordinal();
             var b=MinecraftBodyRenderer.box(part);
             if (states[i].amputated()) {
-                int stumpH = Math.max(8, Math.round(b.height() * 0.30f));
-                graphics.fill(b.x(), b.y(), b.x() + b.width(), b.y() + stumpH, 0xFF6B1016);
-                int boneX = b.x() + b.width() / 2 - 2;
-                graphics.fill(boneX, b.y() + stumpH - 2, boneX + 4, b.y() + stumpH + 3, 0xFFEAE4D3);
-                if (states[i].bandaged()) {
-                    int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
-                    graphics.fill(b.x(), b.y() + stumpH - 5, b.x() + b.width(), b.y() + stumpH + 1, bandCol);
+                if (part == BodyPart.RIGHT_ARM) {
+                    int stumpW = Math.max(10, Math.round(b.width() * 0.28f));
+                    int sx = b.x() + b.width() - stumpW;
+                    graphics.fill(sx, b.y(), b.x() + b.width(), b.y() + b.height(), 0xFF6B1016);
+                    int boneY = b.y() + b.height() / 2 - 2;
+                    graphics.fill(sx - 4, boneY, sx + 1, boneY + 4, 0xFFEAE4D3);
+                    if (states[i].bandaged()) {
+                        int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
+                        graphics.fill(sx - 1, b.y(), sx + 5, b.y() + b.height(), bandCol);
+                    }
+                } else if (part == BodyPart.LEFT_ARM) {
+                    int stumpW = Math.max(10, Math.round(b.width() * 0.28f));
+                    graphics.fill(b.x(), b.y(), b.x() + stumpW, b.y() + b.height(), 0xFF6B1016);
+                    int boneY = b.y() + b.height() / 2 - 2;
+                    graphics.fill(b.x() + stumpW - 1, boneY, b.x() + stumpW + 4, boneY + 4, 0xFFEAE4D3);
+                    if (states[i].bandaged()) {
+                        int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
+                        graphics.fill(b.x() + stumpW - 5, b.y(), b.x() + stumpW + 1, b.y() + b.height(), bandCol);
+                    }
+                } else {
+                    int stumpH = Math.max(10, Math.round(b.height() * 0.28f));
+                    graphics.fill(b.x(), b.y(), b.x() + b.width(), b.y() + stumpH, 0xFF6B1016);
+                    int boneX = b.x() + b.width() / 2 - 2;
+                    graphics.fill(boneX, b.y() + stumpH - 1, boneX + 4, b.y() + stumpH + 4, 0xFFEAE4D3);
+                    if (states[i].bandaged()) {
+                        int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
+                        graphics.fill(b.x(), b.y() + stumpH - 5, b.x() + b.width(), b.y() + stumpH + 1, bandCol);
+                    }
                 }
             } else {
                 float health=states[i].integrity();
