@@ -86,5 +86,10 @@ class MedicalCollapsePolicyTest {
                 "src/main/java/io/github/safedecimal/decayingaftermath/mixin/PlayerBodyMixin.java"));
         assertTrue(mixin.contains("canBeSeenAsEnemy"));
         assertTrue(mixin.contains("isCollapsedRagdoll"));
+
+        String server = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/safedecimal/decayingaftermath/server/ServerMedicalSystem.java"));
+        assertTrue(server.contains("brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)"));
+        assertTrue(server.contains("brain.hasMemoryValue(MemoryModuleType.ANGRY_AT)"));
     }
 }

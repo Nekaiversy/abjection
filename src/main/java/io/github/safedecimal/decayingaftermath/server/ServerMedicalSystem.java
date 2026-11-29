@@ -558,12 +558,16 @@ public final class ServerMedicalSystem {
             if (!(mob instanceof Enemy) && !targeting) continue;
             if (targeting) mob.setTarget(null);
             var brain = mob.getBrain();
-            brain.getMemory(MemoryModuleType.ATTACK_TARGET).ifPresent(target -> {
-                if (target == player) brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
-            });
-            brain.getMemory(MemoryModuleType.ANGRY_AT).ifPresent(id -> {
-                if (id.equals(player.getUUID())) brain.eraseMemory(MemoryModuleType.ANGRY_AT);
-            });
+            if (brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)) {
+                brain.getMemory(MemoryModuleType.ATTACK_TARGET).ifPresent(target -> {
+                    if (target == player) brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
+                });
+            }
+            if (brain.hasMemoryValue(MemoryModuleType.ANGRY_AT)) {
+                brain.getMemory(MemoryModuleType.ANGRY_AT).ifPresent(id -> {
+                    if (id.equals(player.getUUID())) brain.eraseMemory(MemoryModuleType.ANGRY_AT);
+                });
+            }
             if (mob instanceof NeutralMob neutral) {
                 var anger = neutral.getPersistentAngerTarget();
                 if (anger != null && anger.matches(player)) neutral.stopBeingAngry();
