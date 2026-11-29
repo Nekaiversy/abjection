@@ -26,6 +26,8 @@ public final class SurvivalPersistence {
         out.putFloat("chronic_burden",s.chronicBurden());out.putFloat("psychosis_load",s.psychosisLoad());
         out.putFloat("ptsd_load",v.ptsdLoad());out.putInt("remembered_deaths",v.rememberedDeaths());
         out.putBoolean("ptsd_flashback",v.ptsdFlashback());
+        out.putInt("acquired_phobias",v.acquiredPhobiasMask());
+        out.putInt("acquired_dislikes",v.acquiredDislikesMask());
         out.putInt("ptsd_flashback_ticks",s.ptsdFlashbackTicks());out.putInt("ptsd_flashback_cooldown",s.ptsdFlashbackCooldown());
         out.putFloat("pending_food",s.pendingFood());out.putFloat("pending_water",s.pendingWater());
         out.putFloat("pending_germs",s.pendingGerms());out.putInt("incubation",s.incubationTicks());
@@ -81,7 +83,9 @@ public final class SurvivalPersistence {
                 number(s,"antidepressant",0,0,3),number(s,"anxiolytic",0,0,3),
                 number(s,"therapy_progress",0,0,1),s.getIntOr("mood_factors",0),
                 number(s,"ptsd_load",0,0,1),Math.clamp(s.getIntOr("remembered_deaths",0),0,1_000_000),
-                s.getBooleanOr("ptsd_flashback",false));
+                s.getBooleanOr("ptsd_flashback",false),
+                s.getIntOr("acquired_phobias",0),
+                s.getIntOr("acquired_dislikes",0));
         WoundState wounds=new WoundState(burns,bleed,open,foreign,bone,cool,collapse,s.getBooleanOr("chest_drain",false),suppressed,cold);
         int flashbackTicks=Math.clamp(s.getIntOr("ptsd_flashback_ticks",snapshot.ptsdFlashback()?120:0),0,12000);
         int flashbackCooldown=Math.clamp(s.getIntOr("ptsd_flashback_cooldown",0),0,12000);

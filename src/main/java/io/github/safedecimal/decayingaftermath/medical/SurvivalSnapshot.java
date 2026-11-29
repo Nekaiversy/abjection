@@ -9,8 +9,22 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         float bodyMassKg, float radiationGy, float bloodLostLiters,
         float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
         float therapyProgress, int moodFactors,
-        float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback) {
+        float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
+        int acquiredPhobiasMask, int acquiredDislikesMask) {
     public static final float DEFAULT_BODY_MASS_KG=75;
+    public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
+            float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
+            float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
+            float bodyMassKg, float radiationGy, float bloodLostLiters,
+            float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
+            float therapyProgress, int moodFactors,
+            float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback) {
+        this(hydration, nutrition, temperature, fatigue, toxin, plasma, redCells, antibiotic, stimulant,
+                antagonist, coagulant, internalBleeding, lungFunction, encumbrance, gutInfection,
+                bodyMassKg, radiationGy, bloodLostLiters,
+                moodReserve, depression, antidepressant, anxiolytic, therapyProgress, moodFactors,
+                ptsdLoad, rememberedDeaths, ptsdFlashback, 0, 0);
+    }
     public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
             float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
             float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,

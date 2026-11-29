@@ -1,6 +1,8 @@
 package io.github.safedecimal.decayingaftermath.medical;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode;
@@ -56,6 +58,8 @@ public final class BodyModel {
     private boolean headBlownOff;
     private CharacterProfile profile = CharacterProfile.DEFAULT;
     private boolean inLavaNow;
+    private BodyEnvironment lastEnvironment = BodyEnvironment.temperate(false, false);
+    private final List<String> pendingThoughts = new ArrayList<>();
 
     public BodyModel() { reset(); }
 
@@ -76,7 +80,19 @@ public final class BodyModel {
         lastStandingTicks = wakeTicks = stableTicks = cardiacTicks = 0; lastStandingSpent = false;
         lastStandingBoostTicks = 0; dyingTicks = -1; faintRecovered = false;
         voluntarySleeping = false; voluntarySleepTicks = 0; headBlownOff = false;
-        inLavaNow = false;
+        inLavaNow = false; lastEnvironment = BodyEnvironment.temperate(false, false);
+        pendingThoughts.clear();
+    }
+
+    public List<String> drainPendingThoughts() {
+        if (pendingThoughts.isEmpty()) return List.of();
+        List<String> copy = List.copyOf(pendingThoughts);
+        pendingThoughts.clear();
+        return copy;
+    }
+
+    private void recordComplication(String msg) {
+        if (msg != null && !msg.isBlank() && pendingThoughts.size() < 4) pendingThoughts.add(msg);
     }
 
     public CharacterProfile profile() { return profile; }
@@ -127,6 +143,12 @@ public final class BodyModel {
         faintRecovered = false; // A new injury may cause a new faint, unlike an unchanged wound.
         voluntarySleeping = false; voluntarySleepTicks = 0;
         survival.mental().onTrauma(amount);
+        if (amount >= 7f) {
+            recordComplication(survival.mental().evaluateTraumaComplication(
+                    lastEnvironment, profile, Math.min(1f, amount / 18f),
+                    totalBleeding() > 0.015f, kind == DamageKind.BURN || kind == DamageKind.CHEMICAL,
+                    kind == DamageKind.FALL_IMPACT, false));
+        }
         evaluateAndAlign(false);
     }
 
@@ -416,6 +438,7 @@ public final class BodyModel {
                 : environment;
         sprinting = effectiveEnv.sprinting();
         moving = effectiveEnv.moving();
+        lastEnvironment = effectiveEnv;
         if (lastStandingBoostTicks > 0) lastStandingBoostTicks--;
         float totalBleedFlow = 0;
         float clotting = survival.clottingFactor();
@@ -587,7 +610,16 @@ public final class BodyModel {
     public void onCaveSound() { if(mode!=Mode.DEAD) survival.mental().onCaveSound(); }
     public void onCompanionship() { if(mode!=Mode.DEAD) survival.mental().onCompanionshipOrPet(); }
     public void irradiate(float doseGy) { if(mode!=Mode.DEAD)survival.irradiate(doseGy); }
-    public void poison(float amount) { if(mode!=Mode.DEAD) survival.poison(amount); }
+    public void poison(float amount) {
+        if (mode != Mode.DEAD) {
+            survival.poison(amount);
+            if (amount >= 0.25f || survival.snapshot(0, 1).toxin() >= 0.45f) {
+                recordComplication(survival.mental().evaluateTraumaComplication(
+                        lastEnvironment, profile, Math.clamp(amount, 0.35f, 1f),
+                        false, false, false, true));
+            }
+        }
+    }
     public void drinkContaminated(float pathogens,float chemicals){if(mode!=Mode.DEAD)survival.drinkContaminated(pathogens,chemicals);}
     public void caffeinate(float amount){if(mode!=Mode.DEAD)survival.caffeinate(amount);}
     public void starve(float amount) {
@@ -952,6 +984,9 @@ public final class BodyModel {
             lastStandingBoostTicks = LAST_STANDING_BOOST_TICKS;
             restoreLastStandingReserves();
             survival.mental().onNearDeath(0.16f);
+            recordComplication(survival.mental().evaluateTraumaComplication(
+                    lastEnvironment, profile, 0.75f,
+                    totalBleeding() > 0.01f, inLavaNow, false, false));
             mode = Mode.LAST_STANDING; wakeTicks = stableTicks = 0;
             return;
         }

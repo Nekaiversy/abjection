@@ -16,6 +16,8 @@ public abstract class AftermathCameraMixin {
     @Shadow protected abstract void setPosition(Vec3 position);
     @Shadow protected abstract void setRotation(float yaw,float pitch);
     @Shadow public abstract Vec3 position();
+    @Shadow public abstract float xRot();
+    @Shadow public abstract float yRot();
     @Inject(method="update(Lnet/minecraft/client/DeltaTracker;)V",at=@At("HEAD"))
     private void decayingAftermath$detachNativeHeadCamera(DeltaTracker delta,CallbackInfo ci) {
         if(AftermathClient.active()) io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.detachDeathCamera();
@@ -41,6 +43,11 @@ public abstract class AftermathCameraMixin {
                         client.player.isCreative() || client.player.isSpectator())) {
             Vec3 pos = position();
             setPosition(new Vec3(pos.x, Math.max(client.player.getY() + 0.25, pos.y - 1.05), pos.z));
+        }
+        float swayYaw = io.github.safedecimal.decayingaftermath.client.MedicalClient.euphoriaSwayYaw(client);
+        float swayPitch = io.github.safedecimal.decayingaftermath.client.MedicalClient.euphoriaSwayPitch(client);
+        if (swayYaw != 0f || swayPitch != 0f) {
+            setRotation(yRot() + swayYaw, Math.clamp(xRot() + swayPitch, -90f, 90f));
         }
     }
 }

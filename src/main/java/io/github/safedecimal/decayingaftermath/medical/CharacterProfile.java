@@ -107,7 +107,7 @@ public record CharacterProfile(
 
         Phobia[] allPhobias = Phobia.values();
         state = mix64(state + 0x9E3779B97F4A7C15L);
-        int phobiaCount = Math.floorMod(state, 100) < 45 ? 2 : 1;
+        int phobiaCount = Math.floorMod(state, 100) < 55 ? 1 : 0;
         EnumSet<Phobia> phobias = EnumSet.noneOf(Phobia.class);
         List<Phobia> phobiaPool = new ArrayList<>(List.of(allPhobias));
         for (int i = 0; i < phobiaCount && !phobiaPool.isEmpty(); i++) {
@@ -133,13 +133,30 @@ public record CharacterProfile(
             if (!likes.contains(p)) dislikeCandidates.add(p);
         }
         EnumSet<Preference> dislikes = EnumSet.noneOf(Preference.class);
-        for (int i = 0; i < 2 && !dislikeCandidates.isEmpty(); i++) {
+        if (!dislikeCandidates.isEmpty()) {
             state = mix64(state + 0x9E3779B97F4A7C15L);
             int idx = Math.floorMod(state, dislikeCandidates.size());
             dislikes.add(dislikeCandidates.remove(idx));
         }
 
         return new CharacterProfile(trait, Set.copyOf(phobias), Set.copyOf(likes), Set.copyOf(dislikes));
+    }
+
+    public CharacterProfile withAcquired(int acquiredPhobiasMask, int acquiredDislikesMask) {
+        if (acquiredPhobiasMask == 0 && acquiredDislikesMask == 0) return this;
+        EnumSet<Phobia> mergedPhobias = phobias.isEmpty() ? EnumSet.noneOf(Phobia.class) : EnumSet.copyOf(phobias);
+        for (Phobia p : Phobia.values()) {
+            if ((acquiredPhobiasMask & (1 << p.ordinal())) != 0) mergedPhobias.add(p);
+        }
+        EnumSet<Preference> mergedDislikes = dislikes.isEmpty() ? EnumSet.noneOf(Preference.class) : EnumSet.copyOf(dislikes);
+        EnumSet<Preference> mergedLikes = likes.isEmpty() ? EnumSet.noneOf(Preference.class) : EnumSet.copyOf(likes);
+        for (Preference pref : Preference.values()) {
+            if ((acquiredDislikesMask & (1 << pref.ordinal())) != 0) {
+                mergedDislikes.add(pref);
+                mergedLikes.remove(pref);
+            }
+        }
+        return new CharacterProfile(trait, Set.copyOf(mergedPhobias), Set.copyOf(mergedLikes), Set.copyOf(mergedDislikes));
     }
 
     public boolean hasPhobia(Phobia phobia) { return phobias.contains(phobia); }

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Removes vanilla and condition hearts from the hotbar; shifts armor bar cleanly down to the bottom row. */
+/** Removes vanilla hearts and hunger bar from the hotbar; shifts armor and air bubbles down cleanly. */
 @Mixin(Hud.class)
 public abstract class ConditionHeartsMixin {
     @Inject(method = "extractHearts", at = @At("HEAD"), cancellable = true)
@@ -23,5 +23,15 @@ public abstract class ConditionHeartsMixin {
     @ModifyVariable(method = "extractArmor", at = @At("HEAD"), ordinal = 0, argsOnly = true)
     private static int abjection$alignArmorWithoutHearts(int top) {
         return top + 10;
+    }
+
+    @Inject(method = "extractFood", at = @At("HEAD"), cancellable = true)
+    private void abjection$hideFoodBar(GuiGraphicsExtractor graphics, Player player, int y, int x, CallbackInfo ci) {
+        ci.cancel();
+    }
+
+    @ModifyVariable(method = "extractAirBubbles", at = @At("HEAD"), ordinal = 1, argsOnly = true)
+    private int abjection$alignAirWithoutFoodBar(int y, GuiGraphicsExtractor graphics, Player player, int vehicleMaxHealth) {
+        return vehicleMaxHealth == 0 ? y + 10 : y;
     }
 }

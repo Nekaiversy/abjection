@@ -28,6 +28,11 @@ public final class MentalHealthModel {
     private int ptsdFlashbackCooldown;// cooldown ticks before another spontaneous flashback triggers
     private int activeFactors;
     private DepressionType depression = DepressionType.NONE;
+    private int acquiredPhobiasMask;
+    private int acquiredDislikesMask;
+    private int complicationCooldown;
+    private int recentFoodPrefOrdinal = -1;
+    private int recentFoodTicks;
 
     public MentalHealthModel() { }
 
@@ -35,13 +40,23 @@ public final class MentalHealthModel {
             float therapyProgress, float lightDeficit, float situationalStress,
             float chronicBurden, float psychosisLoad, DepressionType depression, int activeFactors) {
         this(moodReserve, antidepressant, anxiolytic, therapyProgress, lightDeficit, situationalStress,
-                chronicBurden, psychosisLoad, depression, activeFactors, 0f, 0, 0, 0);
+                chronicBurden, psychosisLoad, depression, activeFactors, 0f, 0, 0, 0, 0, 0);
     }
 
     public MentalHealthModel(float moodReserve, float antidepressant, float anxiolytic,
             float therapyProgress, float lightDeficit, float situationalStress,
             float chronicBurden, float psychosisLoad, DepressionType depression, int activeFactors,
             float ptsdLoad, int rememberedDeaths, int ptsdFlashbackTicks, int ptsdFlashbackCooldown) {
+        this(moodReserve, antidepressant, anxiolytic, therapyProgress, lightDeficit, situationalStress,
+                chronicBurden, psychosisLoad, depression, activeFactors,
+                ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown, 0, 0);
+    }
+
+    public MentalHealthModel(float moodReserve, float antidepressant, float anxiolytic,
+            float therapyProgress, float lightDeficit, float situationalStress,
+            float chronicBurden, float psychosisLoad, DepressionType depression, int activeFactors,
+            float ptsdLoad, int rememberedDeaths, int ptsdFlashbackTicks, int ptsdFlashbackCooldown,
+            int acquiredPhobiasMask, int acquiredDislikesMask) {
         this.moodReserve = clampSigned(moodReserve);
         this.antidepressant = clamp(antidepressant, 0, 3);
         this.anxiolytic = clamp(anxiolytic, 0, 3);
@@ -56,6 +71,8 @@ public final class MentalHealthModel {
         this.rememberedDeaths = Math.clamp(rememberedDeaths, 0, 1_000_000);
         this.ptsdFlashbackTicks = Math.clamp(ptsdFlashbackTicks, 0, 12000);
         this.ptsdFlashbackCooldown = Math.clamp(ptsdFlashbackCooldown, 0, 12000);
+        this.acquiredPhobiasMask = acquiredPhobiasMask;
+        this.acquiredDislikesMask = acquiredDislikesMask;
     }
 
     public float moodReserve() { return moodReserve; }
@@ -75,6 +92,83 @@ public final class MentalHealthModel {
     public int ptsdFlashbackTicks() { return ptsdFlashbackTicks; }
     public int ptsdFlashbackCooldown() { return ptsdFlashbackCooldown; }
     public boolean ptsdFlashback() { return ptsdFlashbackTicks > 0; }
+    public int acquiredPhobiasMask() { return acquiredPhobiasMask; }
+    public int acquiredDislikesMask() { return acquiredDislikesMask; }
+
+    public void noteConsumedFoodCategory(CharacterProfile.Preference category) {
+        if (category != null) {
+            recentFoodPrefOrdinal = category.ordinal();
+            recentFoodTicks = 600;
+        }
+    }
+
+    /** Evaluates traumatic conditioning: severe danger/injury in a context can permanently imprint a phobia or aversion. */
+    public String evaluateTraumaComplication(BodyEnvironment env, CharacterProfile baseProfile,
+            float severity, boolean heavyBleed, boolean burnTrauma, boolean fallTrauma, boolean toxicSickness) {
+        if (complicationCooldown > 0 || severity < 0.30f) return null;
+        CharacterProfile effective = (baseProfile == null ? CharacterProfile.DEFAULT : baseProfile)
+                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask);
+        if (env != null && Math.abs(env.jukeboxMood()) > 0.1f && !effective.dislikes(CharacterProfile.Preference.GOOD_MUSIC)) {
+            acquiredDislikesMask |= 1 << CharacterProfile.Preference.GOOD_MUSIC.ordinal();
+            complicationCooldown = 1200;
+            return "После пережитого ужаса я больше не выношу музыку...";
+        }
+        if (env != null && env.nearCampfire() && !burnTrauma && !effective.dislikes(CharacterProfile.Preference.CAMPFIRE_WARMTH)) {
+            acquiredDislikesMask |= 1 << CharacterProfile.Preference.CAMPFIRE_WARMTH.ordinal();
+            complicationCooldown = 1200;
+            return "Этот треск костра теперь вызывает только тревогу...";
+        }
+        if ((burnTrauma || (env != null && env.nearLavaOrFire())) && !effective.hasPhobia(CharacterProfile.Phobia.PYROPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.PYROPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "После этого жара у меня появилась пирофобия.";
+        }
+        if (env != null && env.wet() && !effective.hasPhobia(CharacterProfile.Phobia.AQUAPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.AQUAPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "Я больше не могу спокойно заходить в воду — началась аквафобия.";
+        }
+        if ((fallTrauma || (env != null && env.highAltitude())) && !effective.hasPhobia(CharacterProfile.Phobia.ACROPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.ACROPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "После падения меня трясёт от высоты — развилась акрофобия.";
+        }
+        if (heavyBleed && !effective.hasPhobia(CharacterProfile.Phobia.HEMOPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.HEMOPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "От вида крови темнеет в глазах... развилась гемофобия.";
+        }
+        if (env != null && env.hostileMobsNearby() > 0 && !effective.hasPhobia(CharacterProfile.Phobia.TERATOPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.TERATOPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "Эта тварь довела меня до паники — теперь я боюсь любых чудовищ.";
+        }
+        if (env != null && env.undergroundCave() && !effective.hasPhobia(CharacterProfile.Phobia.CLAUSTROPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.CLAUSTROPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "Стены давят на грудь... в пещерах началась клаустрофобия.";
+        }
+        if (env != null && env.lightLevel() <= 4 && !effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "Я больше не могу находиться в темноте — появилась никтофобия.";
+        }
+        if (toxicSickness && recentFoodTicks > 0 && recentFoodPrefOrdinal >= 0
+                && recentFoodPrefOrdinal < CharacterProfile.Preference.values().length) {
+            CharacterProfile.Preference pref = CharacterProfile.Preference.values()[recentFoodPrefOrdinal];
+            if (!effective.dislikes(pref)) {
+                acquiredDislikesMask |= 1 << pref.ordinal();
+                complicationCooldown = 1200;
+                return "Меня выворачивает от одной мысли об этой еде (" + pref.labelRu + ")...";
+            }
+        }
+        if (toxicSickness && !effective.hasPhobia(CharacterProfile.Phobia.NOSOPHOBIA)) {
+            acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.NOSOPHOBIA.ordinal();
+            complicationCooldown = 1200;
+            return "После отравления я панически боюсь заболеть снова.";
+        }
+        return null;
+    }
 
     public void tick(BodyEnvironment env, float pain, float toxin, float nausea, float brainHealth,
             float fatigue, float temperature, float opiateOrStimBurden, boolean mentalEnabled) {
@@ -85,8 +179,11 @@ public final class MentalHealthModel {
     public void tick(BodyEnvironment env, float pain, float toxin, float nausea, float brainHealth,
             float fatigue, float temperature, float opiateOrStimBurden, boolean mentalEnabled,
             CharacterProfile profile, boolean activeBleeding) {
-        CharacterProfile p = profile == null ? CharacterProfile.DEFAULT : profile;
+        CharacterProfile p = (profile == null ? CharacterProfile.DEFAULT : profile)
+                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask);
         CharacterProfile.PersonalityTrait trait = p.trait();
+        if (complicationCooldown > 0) complicationCooldown--;
+        if (recentFoodTicks > 0) recentFoodTicks--;
         if (!mentalEnabled) {
             activeFactors = 0;
             depression = DepressionType.NONE;
@@ -399,13 +496,14 @@ public final class MentalHealthModel {
         depression = (previous.active() && !next.active()) ? previous : next;
     }
 
-    /** Carry all mental disorders, PTSD, and death memories into a fresh respawned body. */
+    /** Carry all mental disorders, PTSD, acquired complications, and death memories into a fresh respawned body. */
     public MentalHealthModel rememberOnDeath() {
         MentalHealthModel next = new MentalHealthModel(
                 moodReserve, 0f, 0f, therapyProgress,
                 lightDeficit, situationalStress, chronicBurden, psychosisLoad,
                 depression, activeFactors,
-                ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown);
+                ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown,
+                acquiredPhobiasMask, acquiredDislikesMask);
         next.onDeath();
         return next;
     }
@@ -416,12 +514,14 @@ public final class MentalHealthModel {
                 moodReserve, antidepressant, anxiolytic, therapyProgress,
                 lightDeficit, situationalStress, chronicBurden, psychosisLoad,
                 depression, activeFactors,
-                ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown);
+                ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown,
+                acquiredPhobiasMask, acquiredDislikesMask);
         copy.caveSoundTicks = caveSoundTicks;
         copy.positiveFoodGrace = positiveFoodGrace;
         copy.negativeFoodGrace = negativeFoodGrace;
         copy.previousOpiateOrStim = previousOpiateOrStim;
         copy.withdrawalLoad = withdrawalLoad;
+        copy.complicationCooldown = complicationCooldown;
         return copy;
     }
 

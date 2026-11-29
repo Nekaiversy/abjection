@@ -325,7 +325,9 @@ public final class MedicalCommands {
 
     private static int execProfile(CommandSourceStack source) throws CommandSyntaxException {
         var player = source.getPlayerOrException();
-        CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID());
+        var s = ServerMedicalSystem.get(player).snapshot().survival();
+        CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID())
+                .withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask());
         source.sendSuccess(() -> Component.literal("Характер: " + profile.trait().labelRu), false);
         source.sendSuccess(() -> Component.literal("Фобии: " + profile.phobiasText()), false);
         source.sendSuccess(() -> Component.literal("Любит: " + profile.likesText()), false);
@@ -362,7 +364,8 @@ public final class MedicalCommands {
                 "Психика: настроение %d%% | депрессия: %s | ПТСР: %d%% | смертей в памяти: %d",
                 Math.round(MedicalPhysiology.mood(body) * 100), s.depression().id(),
                 Math.round(s.ptsdLoad() * 100), s.rememberedDeaths())), false);
-        CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID());
+        CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID())
+                .withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask());
         source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
                 "Характер: %s | Фобии: %s | Любит: %s | Ненавидит: %s",
                 profile.trait().labelRu, profile.phobiasText(), profile.likesText(), profile.dislikesText())), false);

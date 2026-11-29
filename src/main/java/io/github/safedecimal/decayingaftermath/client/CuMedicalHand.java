@@ -12,15 +12,18 @@ public final class CuMedicalHand {
     // Center of the palm/end face, including the cuboid's projected depth.
     static final int GRIP_X=(WIDTH+DEPTH)/2, GRIP_Y=DEPTH/2;
     static final int HAND_FACE=0x88000000, HAND_EDGE=0xB8EAEAEA;
+    private static float graspAnim;
+    private static long lastGraspNanos;
     private CuMedicalHand() {}
     public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,boolean grasp) {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.player != null) {
+            float anim = stepGraspAnim(grasp);
             if (New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dHandAt(g, x, y, rotation, grasp);
+                Minigame3dRenderer.draw3dHandAt(g, x, y, rotation, grasp, anim);
                 return;
             }
-            extractPlayerSkinArm2d(g, mc.player, x, y, rotation, grasp);
+            extractPlayerSkinArm2d(g, mc.player, x, y, rotation, grasp, anim);
             return;
         }
         g.pose().pushMatrix();g.pose().translate((float)x,(float)y);g.pose().rotate(rotation);
@@ -29,8 +32,17 @@ public final class CuMedicalHand {
         g.pose().popMatrix();
     }
 
+    private static float stepGraspAnim(boolean grasp) {
+        long now = System.nanoTime();
+        float dt = lastGraspNanos == 0 ? 0.016f : Math.clamp((now - lastGraspNanos) / 1_000_000_000.0f, 0f, 0.1f);
+        lastGraspNanos = now;
+        float target = grasp ? 1.0f : 0.0f;
+        graspAnim += (target - graspAnim) * Math.min(1f, dt * 16f);
+        return graspAnim;
+    }
+
     private static void extractPlayerSkinArm2d(GuiGraphicsExtractor g, net.minecraft.client.player.LocalPlayer player,
-            double x, double y, float rotation, boolean grasp) {
+            double x, double y, float rotation, boolean grasp, float graspAnim) {
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         var tex = player.getSkin().body().texturePath();
         int u = 44, v = 20, outerU = 44, outerV = 36, sideU = 40;
@@ -38,8 +50,10 @@ public final class CuMedicalHand {
         int tint = grasp ? 0xFFE6FFF0 : 0xFFFFFFFF;
         int sideTint = grasp ? 0xFFAED0BE : 0xFFC0C0C0;
         g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y);
+        g.pose().translate((float) x, (float) y + graspAnim * 4.0f);
         g.pose().rotate(rotation);
+        float pressScale = 1.0f - 0.03f * graspAnim;
+        g.pose().scale(pressScale, pressScale);
         int bx = -GRIP_X, by = -GRIP_Y;
         // Rotate 180 degrees around the arm's center so fingers/palm sit at the cursor/grip (0, 0) and shoulder extends down.
         g.pose().pushMatrix();

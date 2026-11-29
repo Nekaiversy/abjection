@@ -26,13 +26,17 @@ public final class Minigame3dRenderer {
     private Minigame3dRenderer() { }
 
     public static void draw3dHandAt(GuiGraphicsExtractor g, double x, double y, float rotationRad, boolean grasp) {
+        draw3dHandAt(g, x, y, rotationRad, grasp, grasp ? 1.0f : 0.0f);
+    }
+
+    public static void draw3dHandAt(GuiGraphicsExtractor g, double x, double y, float rotationRad, boolean grasp, float graspAnim) {
         var player = Minecraft.getInstance().player;
         if (player == null) return;
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         Identifier skin = player.getSkin().body().texturePath();
 
         g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y);
+        g.pose().translate((float) x, (float) y + graspAnim * 5.0f);
         g.pose().rotate(rotationRad);
 
         float m00 = g.pose().m00(), m01 = g.pose().m01();
@@ -41,8 +45,9 @@ public final class Minigame3dRenderer {
         float matScale = Math.max(0.15f, (float) Math.hypot(m00, m01));
         float totalAngleRad = (float) Math.atan2(-m10, m11);
 
-        // Flip 180 degrees so fingers/palm sit at (0, 0) and shoulder extends downward; match 2D 36x108 scale (144 px/block).
-        float zRot = (float) Math.PI + totalAngleRad;
+        // Minecraft first-person arm pose: pitched forward and angled inward, dipping smoothly when grabbing.
+        float firstPersonRoll = mirrored ? 0.14f : -0.14f;
+        float zRot = (float) Math.PI + totalAngleRad + firstPersonRoll;
         Model.Simple model = buildHandModel(slim, mirrored, zRot);
 
         Vector2f center = g.pose().transformPosition(-4f, 50f, new Vector2f());
@@ -52,10 +57,11 @@ public final class Minigame3dRenderer {
         int x1 = Math.round(center.x + halfExtent);
         int y1 = Math.round(center.y + halfExtent);
 
-        float rx = -14f + (grasp ? 10f : 0f);
-        float ry = mirrored ? -24f : 24f;
+        float rx = -26f + graspAnim * 15f;
+        float ry = (mirrored ? -1f : 1f) * (42f - graspAnim * 6f);
+        float pressScale = 1.0f - 0.04f * graspAnim;
         if (x1 > x0 && y1 > y0) {
-            g.skin(model, skin, 144f * matScale, rx, ry, -0.507f, x0, y0, x1, y1);
+            g.skin(model, skin, 144f * matScale * pressScale, rx, ry, -0.507f, x0, y0, x1, y1);
         }
         g.pose().popMatrix();
     }

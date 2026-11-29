@@ -21,7 +21,8 @@ public final class SurvivalModel {
         bodyMassKg=s.bodyMassKg(); radiationGy=s.radiationGy(); bloodLostLiters=s.bloodLostLiters();
         mental=new MentalHealthModel(s.moodReserve(),s.antidepressant(),s.anxiolytic(),
                 s.therapyProgress(),0,0,0,0,s.depression(),s.moodFactors(),
-                s.ptsdLoad(),s.rememberedDeaths(),s.ptsdFlashback()?120:0,0);
+                s.ptsdLoad(),s.rememberedDeaths(),s.ptsdFlashback()?120:0,0,
+                s.acquiredPhobiasMask(),s.acquiredDislikesMask());
     }
     public SurvivalSnapshot snapshot(float internalBleeding,float lungFunction) {
         return new SurvivalSnapshot(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,
@@ -29,7 +30,8 @@ public final class SurvivalModel {
                 (float)bodyMassKg,(float)radiationGy,(float)bloodLostLiters,
                 mental.moodReserve(),mental.depression(),mental.antidepressant(),mental.anxiolytic(),
                 mental.therapyProgress(),mental.activeFactors(),
-                mental.ptsdLoad(),mental.rememberedDeaths(),mental.ptsdFlashback());
+                mental.ptsdLoad(),mental.rememberedDeaths(),mental.ptsdFlashback(),
+                mental.acquiredPhobiasMask(),mental.acquiredDislikesMask());
     }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
     public float effectiveOpiate(float burden) { return burden/(1+antagonist*4); }
@@ -215,7 +217,8 @@ public final class SurvivalModel {
         s.mental=new MentalHealthModel(snap.moodReserve(),snap.antidepressant(),snap.anxiolytic(),
                 snap.therapyProgress(),state.lightDeficit(),state.situationalStress(),state.chronicBurden(),
                 state.psychosisLoad(),snap.depression(),snap.moodFactors(),
-                snap.ptsdLoad(),snap.rememberedDeaths(),state.ptsdFlashbackTicks(),state.ptsdFlashbackCooldown());
+                snap.ptsdLoad(),snap.rememberedDeaths(),state.ptsdFlashbackTicks(),state.ptsdFlashbackCooldown(),
+                snap.acquiredPhobiasMask(),snap.acquiredDislikesMask());
         return s;
     }
     private static float unit(float value) { return Math.clamp(value,0,1); }

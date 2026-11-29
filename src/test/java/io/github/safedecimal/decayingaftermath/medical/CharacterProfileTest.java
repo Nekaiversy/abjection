@@ -18,9 +18,9 @@ class CharacterProfileTest {
         CharacterProfile p2 = CharacterProfile.fromUuid(alice);
         assertEquals(p1, p2);
         assertNotNull(p1.trait());
-        assertFalse(p1.phobias().isEmpty());
+        assertTrue(p1.phobias().size() <= 1);
         assertEquals(2, p1.likes().size());
-        assertEquals(2, p1.dislikes().size());
+        assertEquals(1, p1.dislikes().size());
         for (var like : p1.likes()) {
             assertFalse(p1.dislikes().contains(like), "Likes and dislikes must not overlap");
             assertNotEquals(CharacterProfile.Preference.RAW_OR_SPOILED, like);
@@ -80,5 +80,66 @@ class CharacterProfileTest {
         body.kill();
         BodyModel respawned = body.respawnAfterDeath();
         assertEquals(expected, respawned.profile());
+    }
+
+    @Test
+    void traumaticMusicOrDangerImprintsAcquiredDislikesAndPhobiasAcrossDeathAndPayload() {
+        CharacterProfile base = new CharacterProfile(
+                CharacterProfile.PersonalityTrait.PRAGMATIC,
+                Set.of(),
+                Set.of(CharacterProfile.Preference.GOOD_MUSIC),
+                Set.of()
+        );
+        BodyModel body = new BodyModel();
+        body.setProfile(base);
+
+        // Music was playing during severe trauma -> permanently acquires dislike of music as complication.
+        BodyEnvironment musicDanger = new BodyEnvironment(
+                20f, 0.25f, false, true, false, false, false, 0f, 32f, true, true,
+                12, true, false, false, false, 1, 1.0f, 0, true, false, false);
+        body.tick(musicDanger);
+        body.damage(BodyPart.TORSO, 10f, DamageKind.BLUNT);
+
+        var msg = body.drainPendingThoughts();
+        assertFalse(msg.isEmpty(), "Trauma during music should trigger complication thought");
+        int dislikesMask = body.snapshot().survival().acquiredDislikesMask();
+        assertNotEquals(0, dislikesMask);
+        CharacterProfile merged = base.withAcquired(body.snapshot().survival().acquiredPhobiasMask(), dislikesMask);
+        assertTrue(merged.dislikes(CharacterProfile.Preference.GOOD_MUSIC));
+        assertFalse(merged.likes(CharacterProfile.Preference.GOOD_MUSIC));
+
+        // Survives death/respawn and BodyPayload network round-trip.
+        BodyModel respawned = body.respawnAfterDeath();
+        assertEquals(dislikesMask, respawned.snapshot().survival().acquiredDislikesMask());
+
+        var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), net.minecraft.core.RegistryAccess.EMPTY);
+        try {
+            var snap = body.snapshot().withBloodGroup(BloodGroup.O_POSITIVE);
+            io.github.safedecimal.decayingaftermath.network.BodyPayload.CODEC.encode(buf,
+                    new io.github.safedecimal.decayingaftermath.network.BodyPayload(snap));
+            var decoded = io.github.safedecimal.decayingaftermath.network.BodyPayload.CODEC.decode(buf).snapshot();
+            assertEquals(dislikesMask, decoded.survival().acquiredDislikesMask());
+            assertEquals(buf.writerIndex(), buf.readerIndex());
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    void euphoriaTriggersAtFullMoodAndStomachGrowlAssetsExist() throws Exception {
+        BodyModel healthy = new BodyModel();
+        assertTrue(MedicalPhysiology.isEuphoric(healthy.snapshot()));
+        healthy.damage(BodyPart.LEFT_ARM, 4f, DamageKind.BLUNT);
+        assertFalse(MedicalPhysiology.isEuphoric(healthy.snapshot()));
+
+        byte[] ogg = getClass().getClassLoader()
+                .getResourceAsStream("assets/abjection/sounds/stomach_growl.ogg").readAllBytes();
+        assertTrue(ogg.length > 4000);
+        assertEquals("OggS", new String(ogg, 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
+
+        String hudMixin = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/safedecimal/decayingaftermath/client/mixin/ConditionHeartsMixin.java"));
+        assertTrue(hudMixin.contains("extractFood"));
+        assertTrue(hudMixin.contains("extractAirBubbles"));
     }
 }

@@ -27,7 +27,7 @@ public abstract class HeartbeatFovMixin {
             target = "Lnet/minecraft/client/Camera;hudFov:F", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER))
     private void decayingAftermath$heartbeatFov(DeltaTracker delta, CallbackInfo ci) {
         if (isPanoramicMode() || entity() != minecraft.player) return;
-        double zoom = MedicalClient.heartbeatZoom(minecraft);
+        double zoom = MedicalClient.heartbeatZoom(minecraft) * MedicalClient.euphoriaFovPulse(minecraft);
         fov = HeartbeatFovPulse.applyZoom(fov, zoom);
         hudFov = HeartbeatFovPulse.applyZoom(hudFov, zoom);
     }

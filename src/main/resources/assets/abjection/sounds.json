@@ -275,5 +275,13 @@
         "stream": false
       }
     ]
+  },
+  "stomach_growl": {
+    "sounds": [
+      {
+        "name": "abjection:stomach_growl",
+        "stream": false
+      }
+    ]
   }
 }

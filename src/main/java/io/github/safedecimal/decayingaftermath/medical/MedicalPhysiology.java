@@ -25,6 +25,10 @@ public final class MedicalPhysiology {
         else if(s.depression().active()) combined=Math.min(combined, -.15f);
         return Math.clamp(combined,-1,1);
     }
+    public static boolean isEuphoric(BodySnapshot b) {
+        return b != null && b.mode() == BodySnapshot.Mode.CONSCIOUS
+                && !b.voluntarySleeping() && Math.round(mood(b) * 100f) >= 100;
+    }
     public static int respiratoryRate(BodySnapshot b) {
         if(b.mode()==BodySnapshot.Mode.DEAD)return 0;
         var s=b.survival();float opiate=b.drug()/(1+s.antagonist()*4);

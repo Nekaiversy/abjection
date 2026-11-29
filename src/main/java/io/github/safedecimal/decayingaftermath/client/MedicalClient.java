@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
@@ -40,6 +41,8 @@ public final class MedicalClient {
     private static int depressionThoughtTicks;
     private static int ptsdThoughtTicks;
     private static int ptsdThoughtIndex;
+    private static int hungerGrowlTicks = 120;
+    private static int hungerThoughtIndex;
     private static boolean lastPtsd;
     private static boolean lastPtsdFlashback;
     private static io.github.safedecimal.decayingaftermath.medical.DepressionType lastDepression =
@@ -122,7 +125,10 @@ public final class MedicalClient {
         // nothing accumulates for the moment of waking up either.
         boolean thoughtsAllowed = SuicideClient.active() || !UnconsciousPresentationPolicy.hintsHidden(body);
         if (thoughtsAllowed) {
-            if (!SuicideClient.active()) updateDepressionFeedback(client, body);
+            if (!SuicideClient.active()) {
+                updateDepressionFeedback(client, body);
+                updateHungerFeedback(client, body);
+            }
             if (ThoughtTyper.tick()) sound("thought_type", 0.45f, 1f);
             if (ThoughtTyper.hasMessage())
                 client.gui.hud.setOverlayMessage(Component.literal(ThoughtTyper.visible()), false);
@@ -237,6 +243,49 @@ public final class MedicalClient {
             }
         }
     }
+
+    private static void updateHungerFeedback(Minecraft client, BodySnapshot body) {
+        if (client.player == null || body.mode() != BodySnapshot.Mode.CONSCIOUS || body.voluntarySleeping()) return;
+        float nutrition = body.survival().nutrition();
+        if (nutrition > 0.35f) {
+            hungerGrowlTicks = Math.min(hungerGrowlTicks, 120);
+            return;
+        }
+        if (hungerGrowlTicks > 0) hungerGrowlTicks--;
+        if (hungerGrowlTicks == 0) {
+            boolean starving = nutrition <= 0.15f;
+            hungerGrowlTicks = starving ? 20 * 24 : 20 * 48;
+            sound("stomach_growl", starving ? 0.80f : 0.50f, starving ? 0.92f : 1.04f);
+            if (!ThoughtTyper.hasMessage()) {
+                ThoughtTyper.enqueue(Component.translatable("abjection.thought.hunger." + (hungerThoughtIndex++ & 3)).getString());
+            }
+        }
+    }
+
+    public static float euphoriaSwayYaw(Minecraft client) {
+        if (!isEuphoricCameraActive(client)) return 0f;
+        double t = clockNanos.getAsLong() / 1_000_000_000.0;
+        return (float) (Math.sin(t * 1.35) * 0.28 + Math.cos(t * 2.15) * 0.12);
+    }
+
+    public static float euphoriaSwayPitch(Minecraft client) {
+        if (!isEuphoricCameraActive(client)) return 0f;
+        double t = clockNanos.getAsLong() / 1_000_000_000.0;
+        return (float) (Math.cos(t * 1.65) * 0.22 + Math.sin(t * 0.90) * 0.08);
+    }
+
+    public static double euphoriaFovPulse(Minecraft client) {
+        if (!isEuphoricCameraActive(client)) return 1.0;
+        double t = clockNanos.getAsLong() / 1_000_000_000.0;
+        return 1.0 + 0.006 * Math.sin(t * 1.6);
+    }
+
+    private static boolean isEuphoricCameraActive(Minecraft client) {
+        return client != null && client.level != null && client.player != null && client.player == currentPlayer
+                && client.player.isAlive() && !client.player.isSpectator() && !client.isPaused()
+                && client.gui.screen() == null && ClientMedicalState.received()
+                && MedicalPhysiology.isEuphoric(ClientMedicalState.snapshot());
+    }
     private static void clearPresentation() {
         stop("heartbeat");stop("heartbeat_heavy");stop("heartbeat_monitor");activeBeat=null;
         stop("unconscious");stop("last_standing");stop("last_standing_drone");
@@ -251,6 +300,7 @@ public final class MedicalClient {
         SelfHarmScreen.reset();
         SuicideClient.reset();
         depressionThoughtTicks=0; ptsdThoughtTicks=0; ptsdThoughtIndex=0;
+        hungerGrowlTicks=120; hungerThoughtIndex=0;
         lastPtsd=false; lastPtsdFlashback=false;
         lastDepression=io.github.safedecimal.decayingaftermath.medical.DepressionType.NONE;
         TIMELINE.reset();CONSCIOUSNESS_ECG.reset();PAIN.reset();previousMode=BodySnapshot.Mode.CONSCIOUS;
@@ -323,6 +373,11 @@ public final class MedicalClient {
         }
         double sleepBlack=MedicalPresentationPolicy.sleepBlackout(body,TIMELINE.black(),blackoutRelief);
         var s = body.survival();
+        if (MedicalPhysiology.isEuphoric(body)) {
+            double breath = 0.5 + 0.5 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * 1.8);
+            double euphoriaAlpha = (0.065 + 0.035 * breath) * (isMedicalPanelOpen(client) ? 0.45 : 1.0);
+            graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), color(euphoriaAlpha, 0x2CE66B));
+        }
         var dep = s.depression();
         if ((dep.active() || s.ptsd() || s.ptsdFlashback()) && body.mode() != BodySnapshot.Mode.DEAD) {
             double gloom = dep == io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC ? 0.24

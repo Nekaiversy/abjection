@@ -17,7 +17,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -45,10 +44,9 @@ public final class AftermathClient {
     private static MedicalMusicSound music;
     private static int track;
     private static int recoveryTicks;
-    private static SoundInstance suicideDeathSound;
+    private static MedicalMusicSound suicideDeathMusic;
     private static boolean suicideBlackout;
-    private static boolean suicideSoundObservedActive;
-    private static long suicideBlackoutStartNanos;
+    private static long suicideBlackoutStartNanos, suicideBlackoutLastNanos;
     private AftermathClient() { }
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(AftermathPayload.TYPE,
@@ -56,18 +54,22 @@ public final class AftermathClient {
         ClientTickEvents.END_CLIENT_TICK.register(AftermathClient::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{clearSuicideBlackout();reset(client);supported=false;});
     }
-    public static void beginSuicideBlackout(SoundInstance deathSound) {
-        suicideDeathSound = deathSound;
+    public static void beginSuicideBlackout(MedicalMusicSound deathMusic) {
+        if (suicideDeathMusic != null && suicideDeathMusic != deathMusic) suicideDeathMusic.close();
+        suicideDeathMusic = deathMusic;
         suicideBlackout = true;
-        suicideSoundObservedActive = false;
         suicideBlackoutStartNanos = System.nanoTime();
+        suicideBlackoutLastNanos = suicideBlackoutStartNanos;
     }
     public static boolean isSuicideBlackoutPending() { return suicideBlackout; }
     private static void clearSuicideBlackout() {
         suicideBlackout = false;
-        suicideDeathSound = null;
-        suicideSoundObservedActive = false;
+        if (suicideDeathMusic != null) {
+            suicideDeathMusic.close();
+            suicideDeathMusic = null;
+        }
         suicideBlackoutStartNanos = 0L;
+        suicideBlackoutLastNanos = 0L;
     }
     private static void receive(AftermathPayload payload) {
         Minecraft client=Minecraft.getInstance();
@@ -125,7 +127,7 @@ public final class AftermathClient {
                 client.player.setHealth(Math.max(1,client.player.getMaxHealth()*ClientMedicalState.snapshot().condition()));
         }
         if (!active()) {
-            if (suicideBlackout && (System.nanoTime() - suicideBlackoutStartNanos) > 6_500_000_000L) clearSuicideBlackout();
+            if (suicideBlackout && (System.nanoTime() - suicideBlackoutStartNanos) > 36_000_000_000L) clearSuicideBlackout();
             return;
         }
         if (victim==null) victim=client.player.getUUID();
@@ -137,12 +139,11 @@ public final class AftermathClient {
             client.gui.setScreen(null);
         maintainCorpse(client);
         if (suicideBlackout) {
-            double blackoutSec = Math.max(0, (System.nanoTime() - suicideBlackoutStartNanos) / 1_000_000_000.0);
-            boolean soundPlaying = suicideDeathSound != null && client.getSoundManager().isActive(suicideDeathSound);
-            if (soundPlaying) suicideSoundObservedActive = true;
-            boolean done = (suicideSoundObservedActive && !soundPlaying)
-                    || (!suicideSoundObservedActive && blackoutSec >= 4.75)
-                    || blackoutSec >= 6.5;
+            long now = System.nanoTime();
+            double dt = suicideBlackoutLastNanos == 0 ? 0.05 : Math.clamp((now - suicideBlackoutLastNanos) / 1_000_000_000.0, 0, 0.25);
+            suicideBlackoutLastNanos = now;
+            double blackoutSec = Math.max(0, (now - suicideBlackoutStartNanos) / 1_000_000_000.0);
+            boolean done = suicideDeathMusic == null ? blackoutSec >= 1.0 : suicideDeathMusic.finished(dt) || blackoutSec >= 36.0;
             if (done) {
                 clearSuicideBlackout();
                 beganNanos = System.nanoTime();

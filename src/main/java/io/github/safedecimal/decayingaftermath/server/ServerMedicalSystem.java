@@ -66,6 +66,7 @@ public final class ServerMedicalSystem {
     private static final Identifier ARM_SPEED = Identifier.fromNamespaceAndPath("abjection", "injured_arm_speed");
     private static final Identifier ARM_DAMAGE = Identifier.fromNamespaceAndPath("abjection", "injured_arm_damage");
     private static final Identifier SURVIVAL_SPEED = Identifier.fromNamespaceAndPath("abjection", "survival_speed");
+    private static final Identifier MOOD_SPEED = Identifier.fromNamespaceAndPath("abjection", "mood_euphoria_speed");
     private static final Map<ServerPlayer,Float> CARRIED_MASS = new WeakHashMap<>();
     private static final Map<ServerPlayer,Integer> SLEEP_TICKS = new WeakHashMap<>();
     private static final Map<ServerPlayer,FallTracker> FALL_TRACKERS = new WeakHashMap<>();
@@ -469,6 +470,9 @@ public final class ServerMedicalSystem {
         }
         mirrorHealth(player);
         if (player.tickCount % 5 == 0 || snapshot.mode() == Mode.DEAD) syncBody(player, get(player).snapshot());
+        for (String thought : model.drainPendingThoughts()) {
+            io.github.safedecimal.decayingaftermath.network.MedicalNetwork.thought(player, thought);
+        }
     }
 
     private static void trackFluidFallAndLava(ServerPlayer player, BodyModel model) {
@@ -597,6 +601,15 @@ public final class ServerMedicalSystem {
         float ptsdPenalty=s.ptsdFlashback()?.08f:s.ptsd()?.04f:0;
         double survival=active?Math.min(.85,ItemMassPolicy.movementPenalty(s.encumbrance())+s.thermalStress()*.18+s.fatigue()*.10+depressionPenalty+ptsdPenalty):0;
         transientPenalty(player,Attributes.MOVEMENT_SPEED,SURVIVAL_SPEED,survival);
+        boolean euphoric = active && !immobilized && io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology.isEuphoric(snapshot);
+        AttributeInstance speedInst = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speedInst != null) {
+            if (!euphoric) speedInst.removeModifier(MOOD_SPEED);
+            else if (speedInst.getModifier(MOOD_SPEED) == null) {
+                speedInst.addOrUpdateTransientModifier(new AttributeModifier(MOOD_SPEED, 0.10,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            }
+        }
     }
     private static double limbPenalty(PartSnapshot limb) {
         return (1 - limb.integrity()) * .5 + (limb.fractured() ? limb.splinted() ? .12 : .45 : 0)

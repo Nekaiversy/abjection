@@ -57,8 +57,8 @@ class New3dSystemTest {
         assertTrue(hand.contains("Math.PI"));
 
         String r3d = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/Minigame3dRenderer.java"));
-        assertTrue(r3d.contains("Math.PI + totalAngleRad"));
-        assertTrue(r3d.contains("144f * matScale"));
+        assertTrue(r3d.contains("Math.PI + totalAngleRad + firstPersonRoll"));
+        assertTrue(r3d.contains("144f * matScale * pressScale"));
         assertFalse(r3d.contains("drawHandHitbox"));
         assertTrue(r3d.contains("transformPosition(-4f, 50f"));
         assertTrue(r3d.contains("transformPosition(lx1, ly0"));

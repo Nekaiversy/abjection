@@ -103,7 +103,7 @@ class SuicideCommandTest {
     void suicideBlackoutHoldsBlackScreenAndDeathSoundBeforeCameraAndMusic() throws Exception {
         String suicideClient = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/SuicideClient.java"));
         assertTrue(suicideClient.contains("AftermathClient.beginSuicideBlackout"));
-        assertTrue(suicideClient.contains("selfdestruct2"));
+        assertTrue(suicideClient.contains("death_music"));
 
         String aftermathClient = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/AftermathClient.java"));
         assertTrue(aftermathClient.contains("suicideBlackout"));
