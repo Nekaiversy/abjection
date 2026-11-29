@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -44,17 +45,34 @@ public final class AftermathClient {
     private static MedicalMusicSound music;
     private static int track;
     private static int recoveryTicks;
+    private static SoundInstance suicideDeathSound;
+    private static boolean suicideBlackout;
+    private static boolean suicideSoundObservedActive;
+    private static long suicideBlackoutStartNanos;
     private AftermathClient() { }
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(AftermathPayload.TYPE,
                 (payload,context)->context.client().execute(()->receive(payload)));
         ClientTickEvents.END_CLIENT_TICK.register(AftermathClient::tick);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{reset(client);supported=false;});
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{clearSuicideBlackout();reset(client);supported=false;});
+    }
+    public static void beginSuicideBlackout(SoundInstance deathSound) {
+        suicideDeathSound = deathSound;
+        suicideBlackout = true;
+        suicideSoundObservedActive = false;
+        suicideBlackoutStartNanos = System.nanoTime();
+    }
+    public static boolean isSuicideBlackoutPending() { return suicideBlackout; }
+    private static void clearSuicideBlackout() {
+        suicideBlackout = false;
+        suicideDeathSound = null;
+        suicideSoundObservedActive = false;
+        suicideBlackoutStartNanos = 0L;
     }
     private static void receive(AftermathPayload payload) {
         Minecraft client=Minecraft.getInstance();
         supported=true;
-        if (!payload.active()) {boolean completed=state!=null;reset(client);if(completed)recoveryTicks=40;return;}
+        if (!payload.active()) {boolean completed=state!=null;clearSuicideBlackout();reset(client);if(completed)recoveryTicks=40;return;}
         if (!Double.isFinite(payload.x()) || !Double.isFinite(payload.y()) || !Double.isFinite(payload.z())
                 || !Float.isFinite(payload.yaw()) || payload.remainingTicks()<0 || payload.remainingTicks()>72000) return;
         if (state==null || state.token()!=payload.token()) {
@@ -75,7 +93,10 @@ public final class AftermathClient {
         return active();
     }
     public static boolean suppressDeathScreen() { return supported || active(); }
-    public static double elapsedSeconds() { return Math.max(0,(System.nanoTime()-beganNanos)/1_000_000_000.0); }
+    public static double elapsedSeconds() {
+        if (suicideBlackout) return 0;
+        return Math.max(0,(System.nanoTime()-beganNanos)/1_000_000_000.0);
+    }
     public static double remainingSeconds() {
         return state==null ? 0 : Math.max(0,state.remainingTicks()/20d-(System.nanoTime()-syncedNanos)/1_000_000_000.0);
     }
@@ -103,7 +124,10 @@ public final class AftermathClient {
                     &&ClientMedicalState.snapshot().mode()!=io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode.DEAD)
                 client.player.setHealth(Math.max(1,client.player.getMaxHealth()*ClientMedicalState.snapshot().condition()));
         }
-        if (!active()) return;
+        if (!active()) {
+            if (suicideBlackout && (System.nanoTime() - suicideBlackoutStartNanos) > 6_500_000_000L) clearSuicideBlackout();
+            return;
+        }
         if (victim==null) victim=client.player.getUUID();
         // Camera ownership is distinct from its cinematic position. Respawn replaces LocalPlayer.
         client.setCameraEntity(client.player);
@@ -112,6 +136,20 @@ public final class AftermathClient {
         if (client.gui.screen()!=null && (client.gui.screen() instanceof DeathScreen || client.gui.screen().isPauseScreen()))
             client.gui.setScreen(null);
         maintainCorpse(client);
+        if (suicideBlackout) {
+            double blackoutSec = Math.max(0, (System.nanoTime() - suicideBlackoutStartNanos) / 1_000_000_000.0);
+            boolean soundPlaying = suicideDeathSound != null && client.getSoundManager().isActive(suicideDeathSound);
+            if (soundPlaying) suicideSoundObservedActive = true;
+            boolean done = (suicideSoundObservedActive && !soundPlaying)
+                    || (!suicideSoundObservedActive && blackoutSec >= 4.75)
+                    || blackoutSec >= 6.5;
+            if (done) {
+                clearSuicideBlackout();
+                beganNanos = System.nanoTime();
+                musicNanos = System.nanoTime();
+            }
+            return;
+        }
         long now=System.nanoTime(); double seconds=musicNanos==0 ? .05 : Math.clamp((now-musicNanos)/1_000_000_000.0,0,.25);
         musicNanos=now;
         if (music==null) music=MedicalMusicSound.start(state.depression() ? "afterlife_depression" : AftermathPolicy.PLAYLIST.get(track),
@@ -157,8 +195,12 @@ public final class AftermathClient {
     }
     public static void extractOverlay(GuiGraphicsExtractor graphics) {
         if (!active()) return;
-        var client=Minecraft.getInstance(); double seconds=elapsedSeconds();
         int width=graphics.guiWidth(),height=graphics.guiHeight();
+        if (suicideBlackout) {
+            graphics.fill(0,0,width,height,0xFF000000);
+            return;
+        }
+        var client=Minecraft.getInstance(); double seconds=elapsedSeconds();
         if (state.depression()) {
             extractRedactions(graphics,client);
             graphics.fill(0,0,width,height,0x200A0A0A);

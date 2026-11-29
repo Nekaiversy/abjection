@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.server;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import io.github.safedecimal.decayingaftermath.network.HeadBleedPayload;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
@@ -34,10 +35,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Server-authoritative 4.15s /suicide countdown matching CU's selfdestruct1 -> head detonation -> 6m aftermath. */
+/** Server-authoritative 4.15s /suicide countdown matching CU's selfdestruct1 -> head detonation -> blackout -> 6m aftermath. */
 public final class ServerSuicideSystem {
     public static final int COUNTDOWN_TICKS = 83;
+    public static final int SPEECH_VARIANTS = 5;
     private static final Map<UUID, Integer> ACTIVE = new HashMap<>();
+    private static final Map<UUID, Integer> LAST_VARIANT = new HashMap<>();
     private static boolean registered;
 
     private ServerSuicideSystem() { }
@@ -48,9 +51,12 @@ public final class ServerSuicideSystem {
         PayloadTypeRegistry.clientboundPlay().register(SuicidePayload.TYPE, SuicidePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(HeadBleedPayload.TYPE, HeadBleedPayload.CODEC);
         ServerTickEvents.END_SERVER_TICK.register(ServerSuicideSystem::tick);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ACTIVE.remove(handler.getPlayer().getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ACTIVE.remove(handler.getPlayer().getUUID());
+            LAST_VARIANT.remove(handler.getPlayer().getUUID());
+        });
         ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> ACTIVE.remove(oldPlayer.getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ACTIVE.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { ACTIVE.clear(); LAST_VARIANT.clear(); });
     }
 
     public static boolean active(ServerPlayer player) {
@@ -70,7 +76,17 @@ public final class ServerSuicideSystem {
         SelfHarmNetwork.cancelFor(player);
         player.closeContainer();
         ACTIVE.put(player.getUUID(), COUNTDOWN_TICKS);
-        send(player, SuicidePayload.START);
+        float moodPoints = MedicalPhysiology.mood(ServerMedicalSystem.get(player).snapshot()) * 100f;
+        boolean depressed = Float.isFinite(moodPoints) && moodPoints <= -80f;
+        int prev = LAST_VARIANT.getOrDefault(player.getUUID(), -1);
+        int variant = player.getRandom().nextInt(SPEECH_VARIANTS);
+        if (variant == prev) {
+            variant = (variant + 1 + player.getRandom().nextInt(SPEECH_VARIANTS - 1)) % SPEECH_VARIANTS;
+        }
+        LAST_VARIANT.put(player.getUUID(), variant);
+        if (!player.isRemoved() && ServerPlayNetworking.canSend(player, SuicidePayload.TYPE)) {
+            ServerPlayNetworking.send(player, new SuicidePayload(SuicidePayload.START, depressed, variant));
+        }
         return true;
     }
 

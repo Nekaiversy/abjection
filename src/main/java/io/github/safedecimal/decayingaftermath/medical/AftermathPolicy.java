@@ -10,7 +10,7 @@ public final class AftermathPolicy {
     public static final double EMERGE_SECONDS = 3.4;
     public static final List<String> PLAYLIST = List.of("afterlife_lobby_time", "afterlife_airport_lounge",
             "afterlife_bossa_antigua", "afterlife_leopard_print_elevator", "afterlife_george_street_shuffle");
-    public static final int THOUGHT_COUNT = 8;
+    public static final int THOUGHT_COUNT = 28;
     public record Point(double x, double y, double z) { }
     public record Shot(Point position, Point target, float yaw, float pitch) { }
     public record Thought(int index, double x, double y, double opacity, double scale) { }
@@ -65,9 +65,9 @@ public final class AftermathPolicy {
         double time = finiteNonnegative(elapsed) + lane * 7.7;
         double progress = (time % 38) / 38;
         int cycle = (int) (time / 38);
-        int index = Math.floorMod(cycle * 3 + lane, THOUGHT_COUNT);
+        int index = Math.floorMod(cycle * 5 + lane * 7, THOUGHT_COUNT);
         double opacity = Math.pow(Math.sin(Math.PI * progress), 2) * .43;
-        return new Thought(index, 1.08 - progress * 1.55,
-                .16 + lane * .145 + Math.sin(time * .08 + lane) * .018, opacity, .85 + lane * .065);
+        return new Thought(index, 1.05 - progress * 1.75,
+                .16 + lane * .145 + Math.sin(time * .08 + lane) * .018, opacity, .80 + lane * .055);
     }
 }

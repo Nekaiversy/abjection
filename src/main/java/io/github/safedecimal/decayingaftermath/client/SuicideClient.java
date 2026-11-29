@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -14,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
@@ -133,6 +136,10 @@ public final class SuicideClient {
     }
 
     public static void extractOverlay(GuiGraphicsExtractor graphics) {
+        if (AftermathClient.isSuicideBlackoutPending()) {
+            graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF000000);
+            return;
+        }
         if (flashTicks <= 0) return;
         double alpha = Math.clamp(flashTicks / 12.0, 0.0, 1.0) * 0.85;
         int color = ((int) Math.round(alpha * 255) << 24) | 0xD81414;
@@ -154,22 +161,34 @@ public final class SuicideClient {
                 playDiegetic(client, "selfdestruct1");
             }
             ThoughtTyper.reset();
-            ThoughtTyper.enqueue(Component.translatable("abjection.thought.suicide").getString());
+            int variant = Math.floorMod(payload.variant(), 5);
+            String key = (payload.depressed() ? "abjection.thought.suicide.depressed." : "abjection.thought.suicide.normal.") + variant;
+            ThoughtTyper.enqueue(Component.translatable(key).getString());
             return;
         }
         if (payload.stage() == SuicidePayload.DETONATE) {
             countingDown = false;
-            flashTicks = 12;
+            flashTicks = 0;
             client.getSoundManager().stop(Identifier.fromNamespaceAndPath("abjection", "selfdestruct1"), SoundSource.PLAYERS);
             ThoughtTyper.reset();
+            SoundInstance deathSound = null;
             if (client.player != null) {
-                playDiegetic(client, "selfdestruct2");
+                deathSound = playDeathSound(client, "selfdestruct2");
             }
+            AftermathClient.beginSuicideBlackout(deathSound);
         }
     }
 
     private static void playDiegetic(Minecraft client, String soundName) {
         SoundEvent event = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("abjection", soundName));
         client.getSoundManager().play(new EntityBoundSoundInstance(event, SoundSource.PLAYERS, 1.0f, 1.0f, client.player, 0L));
+    }
+
+    private static SoundInstance playDeathSound(Minecraft client, String soundName) {
+        Identifier id = Identifier.fromNamespaceAndPath("abjection", soundName);
+        SoundInstance instance = new SimpleSoundInstance(id, SoundSource.PLAYERS, 1.0f, 1.0f,
+                RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true);
+        client.getSoundManager().play(instance);
+        return instance;
     }
 }

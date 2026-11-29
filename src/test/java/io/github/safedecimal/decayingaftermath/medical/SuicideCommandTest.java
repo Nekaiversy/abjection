@@ -43,8 +43,11 @@ class SuicideCommandTest {
 
         var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            SuicidePayload.CODEC.encode(buf, new SuicidePayload(SuicidePayload.DETONATE));
-            assertEquals(SuicidePayload.DETONATE, SuicidePayload.CODEC.decode(buf).stage());
+            SuicidePayload.CODEC.encode(buf, new SuicidePayload(SuicidePayload.START, true, 3));
+            SuicidePayload decoded = SuicidePayload.CODEC.decode(buf);
+            assertEquals(SuicidePayload.START, decoded.stage());
+            assertTrue(decoded.depressed());
+            assertEquals(3, decoded.variant());
             assertEquals(buf.writerIndex(), buf.readerIndex());
 
             buf.clear();
@@ -71,21 +74,40 @@ class SuicideCommandTest {
     }
 
     @Test
-    void panicSpeechSpansEntireBeepCountdown() throws Exception {
+    void panicAndDepressedSuicideLinesAreVariedAndSpanCountdown() throws Exception {
         for (String lang : new String[]{"ru_ru", "en_us"}) {
             var json = JsonParser.parseString(new String(
                     getClass().getClassLoader().getResourceAsStream("assets/abjection/lang/" + lang + ".json").readAllBytes(),
                     StandardCharsets.UTF_8)).getAsJsonObject();
-            String line = json.get("abjection.thought.suicide").getAsString();
-            ThoughtTyper.reset();
-            ThoughtTyper.enqueue(line);
-            for (int t = 0; t < ServerSuicideSystem.COUNTDOWN_TICKS - 5; t++) {
-                ThoughtTyper.tick();
+            for (String moodKind : new String[]{"normal", "depressed"}) {
+                for (int i = 0; i < ServerSuicideSystem.SPEECH_VARIANTS; i++) {
+                    String key = "abjection.thought.suicide." + moodKind + "." + i;
+                    assertTrue(json.has(key), lang + " missing " + key);
+                    String line = json.get(key).getAsString();
+                    ThoughtTyper.reset();
+                    ThoughtTyper.enqueue(line);
+                    for (int t = 0; t < ServerSuicideSystem.COUNTDOWN_TICKS - 5; t++) {
+                        ThoughtTyper.tick();
+                    }
+                    assertTrue(ThoughtTyper.visible().length() < line.length(),
+                            lang + " " + key + " should still be speaking through the countdown: " + ThoughtTyper.visible());
+                    assertTrue(ThoughtTyper.visible().length() > line.length() / 2,
+                            lang + " " + key + " too long or short");
+                    ThoughtTyper.reset();
+                }
             }
-            assertTrue(ThoughtTyper.visible().length() < line.length(),
-                    lang + " speech should still be speaking through the countdown: " + ThoughtTyper.visible());
-            assertTrue(ThoughtTyper.visible().length() > line.length() / 2);
-            ThoughtTyper.reset();
         }
+    }
+
+    @Test
+    void suicideBlackoutHoldsBlackScreenAndDeathSoundBeforeCameraAndMusic() throws Exception {
+        String suicideClient = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/SuicideClient.java"));
+        assertTrue(suicideClient.contains("AftermathClient.beginSuicideBlackout"));
+        assertTrue(suicideClient.contains("selfdestruct2"));
+
+        String aftermathClient = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/AftermathClient.java"));
+        assertTrue(aftermathClient.contains("suicideBlackout"));
+        assertTrue(aftermathClient.contains("0xFF000000"));
+        assertTrue(aftermathClient.contains("if (suicideBlackout) return 0;"));
     }
 }
