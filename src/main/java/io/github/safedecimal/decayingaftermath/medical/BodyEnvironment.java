@@ -6,13 +6,25 @@ public record BodyEnvironment(float ambientTemperature, float insulation, boolea
         boolean metabolismEnabled, boolean temperatureEnabled,
         int lightLevel, boolean daylightSurface, boolean nearCampfire, boolean undergroundCave,
         boolean naturalGreenery, int hostileMobsNearby, float jukeboxMood, int sleepDeprivedTicks,
-        boolean mentalHealthEnabled) {
+        boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude) {
+    public BodyEnvironment(float ambientTemperature, float insulation, boolean wet, boolean breathable,
+            boolean sleeping, boolean sprinting, boolean moving, float carriedMass, float carryingCapacity,
+            boolean metabolismEnabled, boolean temperatureEnabled,
+            int lightLevel, boolean daylightSurface, boolean nearCampfire, boolean undergroundCave,
+            boolean naturalGreenery, int hostileMobsNearby, float jukeboxMood, int sleepDeprivedTicks,
+            boolean mentalHealthEnabled) {
+        this(ambientTemperature, insulation, wet, breathable, sleeping, sprinting, moving,
+                carriedMass, carryingCapacity, metabolismEnabled, temperatureEnabled,
+                lightLevel, daylightSurface, nearCampfire, undergroundCave, naturalGreenery,
+                hostileMobsNearby, jukeboxMood, sleepDeprivedTicks, mentalHealthEnabled, false, false);
+    }
+
     public BodyEnvironment(float ambientTemperature, float insulation, boolean wet, boolean breathable,
             boolean sleeping, boolean sprinting, boolean moving, float carriedMass, float carryingCapacity,
             boolean metabolismEnabled, boolean temperatureEnabled) {
         this(ambientTemperature, insulation, wet, breathable, sleeping, sprinting, moving,
                 carriedMass, carryingCapacity, metabolismEnabled, temperatureEnabled,
-                15, true, false, false, false, 0, 0, 0, false);
+                15, true, false, false, false, 0, 0, 0, false, false, false);
     }
 
     public BodyEnvironment {

@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.CharacterProfile;
 import io.github.safedecimal.decayingaftermath.medical.DepressionType;
 import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import io.github.safedecimal.decayingaftermath.medical.MoodFactors;
@@ -85,6 +86,10 @@ public final class CuMedicalMonitor {
         return "neutral";
     }
     public static List<String> moodDetails(BodySnapshot b) {
+        return moodDetails(b, null);
+    }
+
+    public static List<String> moodDetails(BodySnapshot b, CharacterProfile profile) {
         var s = b.survival();
         var dep = s.depression();
         var lines = new ArrayList<String>();
@@ -117,6 +122,7 @@ public final class CuMedicalMonitor {
         if (advice != null) lines.add(advice);
         int f = s.moodFactors();
         var neg = new ArrayList<String>();
+        if ((f & MoodFactors.PHOBIA) != 0) neg.add("фобия");
         if ((f & MoodFactors.PTSD) != 0) neg.add("ПТСР");
         if ((f & MoodFactors.DEATH_MEMORY) != 0) neg.add("память о смерти");
         if ((f & MoodFactors.EERIE_MUSIC) != 0) neg.add("жуткая пластинка");
@@ -139,6 +145,12 @@ public final class CuMedicalMonitor {
         if ((f & MoodFactors.THERAPY) != 0) pos.add("антидепрессант (" + Math.round(s.therapyProgress() * 100) + "%)");
         if ((f & MoodFactors.SEDATIVE) != 0) pos.add("успокоительное");
         if (!pos.isEmpty()) lines.add("Поддерживает: " + String.join(", ", pos));
+        if (profile != null) {
+            lines.add("Характер: " + profile.trait().labelRu);
+            lines.add("Фобии: " + profile.phobiasText());
+            lines.add("Любит: " + profile.likesText());
+            lines.add("Ненавидит: " + profile.dislikesText());
+        }
         return List.copyOf(lines);
     }
     public static BodySnapshot.PartSnapshot externalBleedSource(BodySnapshot b) {

@@ -78,6 +78,15 @@ public final class MentalHealthModel {
 
     public void tick(BodyEnvironment env, float pain, float toxin, float nausea, float brainHealth,
             float fatigue, float temperature, float opiateOrStimBurden, boolean mentalEnabled) {
+        tick(env, pain, toxin, nausea, brainHealth, fatigue, temperature, opiateOrStimBurden, mentalEnabled,
+                CharacterProfile.DEFAULT, false);
+    }
+
+    public void tick(BodyEnvironment env, float pain, float toxin, float nausea, float brainHealth,
+            float fatigue, float temperature, float opiateOrStimBurden, boolean mentalEnabled,
+            CharacterProfile profile, boolean activeBleeding) {
+        CharacterProfile p = profile == null ? CharacterProfile.DEFAULT : profile;
+        CharacterProfile.PersonalityTrait trait = p.trait();
         if (!mentalEnabled) {
             activeFactors = 0;
             depression = DepressionType.NONE;
@@ -101,59 +110,109 @@ public final class MentalHealthModel {
 
         int factors = 0;
         float delta = 0;
+        boolean phobiaTriggered = false;
 
         // --- Negative environment & physiology drivers ---
         boolean dark = env.lightLevel() <= 4 && !env.nearCampfire();
         if (dark) {
             factors |= MoodFactors.DARKNESS;
-            delta -= 0.000080f;
-            lightDeficit = clamp(lightDeficit + 0.000090f, 0, 1);
+            float mult = trait.negativeMoodFactor * (p.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA) ? 1.85f : 1.0f);
+            if (p.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
+                phobiaTriggered = true;
+                situationalStress = clamp(situationalStress + 0.00010f, 0, 1);
+            }
+            delta -= 0.000080f * mult;
+            lightDeficit = clamp(lightDeficit + 0.000090f * trait.negativeMoodFactor, 0, 1);
         }
         boolean cave = env.undergroundCave() || caveSoundTicks > 0;
         if (cave) {
             factors |= MoodFactors.CAVE;
-            delta -= (caveSoundTicks > 0 ? 0.000100f : 0.000045f);
-            lightDeficit = clamp(lightDeficit + 0.000050f, 0, 1);
-            if (caveSoundTicks > 0) psychosisLoad = clamp(psychosisLoad + 0.000080f, 0, 1);
+            float caveMult = trait.cavePenaltyFactor * (p.hasPhobia(CharacterProfile.Phobia.CLAUSTROPHOBIA) ? 1.85f : 1.0f);
+            if (p.hasPhobia(CharacterProfile.Phobia.CLAUSTROPHOBIA)) {
+                phobiaTriggered = true;
+                situationalStress = clamp(situationalStress + 0.00010f, 0, 1);
+            }
+            delta -= (caveSoundTicks > 0 ? 0.000100f : 0.000045f) * caveMult;
+            lightDeficit = clamp(lightDeficit + 0.000050f * caveMult, 0, 1);
+            if (caveSoundTicks > 0) psychosisLoad = clamp(psychosisLoad + 0.000080f * trait.stressFactor, 0, 1);
         }
         if (env.hostileMobsNearby() > 0) {
             factors |= MoodFactors.HOSTILES;
             float threat = Math.min(3, env.hostileMobsNearby());
-            delta -= 0.000090f * threat;
-            situationalStress = clamp(situationalStress + 0.000110f * threat, 0, 1);
+            float threatMult = trait.stressFactor * (p.hasPhobia(CharacterProfile.Phobia.TERATOPHOBIA) ? 1.80f : 1.0f);
+            if (p.hasPhobia(CharacterProfile.Phobia.TERATOPHOBIA)) phobiaTriggered = true;
+            delta -= 0.000090f * threat * threatMult;
+            situationalStress = clamp(situationalStress + 0.000110f * threat * threatMult, 0, 1);
         } else {
             situationalStress = Math.max(0, situationalStress - (env.daylightSurface() ? 0.00004f : 0.00002f));
         }
 
         if (env.jukeboxMood() < -0.1f) {
             factors |= MoodFactors.EERIE_MUSIC;
-            delta -= 0.00014f;
-            psychosisLoad = clamp(psychosisLoad + 0.00018f, 0, 1);
+            float mult = trait.negativeMoodFactor * (p.dislikes(CharacterProfile.Preference.GOOD_MUSIC) ? 1.25f : 1.0f);
+            delta -= 0.00014f * mult;
+            psychosisLoad = clamp(psychosisLoad + 0.00018f * trait.stressFactor, 0, 1);
         } else if (env.jukeboxMood() > 0.1f) {
-            factors |= MoodFactors.GOOD_MUSIC;
-            delta += 0.00012f * depression.positiveGainFactor();
-            psychosisLoad = Math.max(0, psychosisLoad - 0.00005f);
+            if (!p.dislikes(CharacterProfile.Preference.GOOD_MUSIC)) {
+                factors |= MoodFactors.GOOD_MUSIC;
+                float musicMult = p.likes(CharacterProfile.Preference.GOOD_MUSIC) ? 1.70f : 1.0f;
+                delta += 0.00012f * depression.positiveGainFactor() * trait.positiveMoodFactor * musicMult;
+                psychosisLoad = Math.max(0, psychosisLoad - 0.00005f);
+            } else {
+                delta -= 0.00004f;
+            }
         }
 
         if (env.sleepDeprivedTicks() > 24000) {
             factors |= MoodFactors.SLEEP_DEPRIVED;
             float sev = Math.min(2.5f, (env.sleepDeprivedTicks() - 24000) / 24000f);
-            delta -= 0.000035f * sev;
+            delta -= 0.000035f * sev * trait.negativeMoodFactor;
             chronicBurden = clamp(chronicBurden + 0.000020f * sev, 0, 1);
         }
 
         boolean coldOrRain = (env.wet() && !env.nearCampfire()) || temperature < 35.2f;
         if (coldOrRain) {
-            factors |= MoodFactors.COLD_OR_RAIN;
-            delta -= 0.000030f;
-            lightDeficit = clamp(lightDeficit + 0.000015f, 0, 1);
+            if (env.wet() && p.likes(CharacterProfile.Preference.RAIN_AND_WATER) && temperature >= 35.2f) {
+                delta += 0.000015f * depression.positiveGainFactor();
+            } else {
+                factors |= MoodFactors.COLD_OR_RAIN;
+                float waterDislikeMult = (env.wet() && p.dislikes(CharacterProfile.Preference.RAIN_AND_WATER)) ? 1.55f : 1.0f;
+                delta -= 0.000030f * trait.negativeMoodFactor * waterDislikeMult;
+                lightDeficit = clamp(lightDeficit + 0.000015f, 0, 1);
+            }
+        }
+        if (env.wet() && p.hasPhobia(CharacterProfile.Phobia.AQUAPHOBIA)) {
+            phobiaTriggered = true;
+            delta -= 0.000075f;
+            situationalStress = clamp(situationalStress + 0.000095f, 0, 1);
+        }
+        if (env.nearLavaOrFire() && p.hasPhobia(CharacterProfile.Phobia.PYROPHOBIA)) {
+            phobiaTriggered = true;
+            delta -= 0.000110f;
+            situationalStress = clamp(situationalStress + 0.000140f, 0, 1);
+        }
+        if (env.highAltitude() && p.hasPhobia(CharacterProfile.Phobia.ACROPHOBIA)) {
+            phobiaTriggered = true;
+            delta -= 0.000080f;
+            situationalStress = clamp(situationalStress + 0.000100f, 0, 1);
+        }
+        if (activeBleeding && p.hasPhobia(CharacterProfile.Phobia.HEMOPHOBIA)) {
+            phobiaTriggered = true;
+            delta -= 0.000095f;
+            situationalStress = clamp(situationalStress + 0.000120f, 0, 1);
         }
 
         if (pain > 0.35f || nausea > 0.3f || brainHealth < 0.7f) {
             factors |= MoodFactors.PAIN_OR_ILLNESS;
-            delta -= (pain * 0.00004f + nausea * 0.00004f + (1 - brainHealth) * 0.00006f);
-            if (pain > 0.5f) situationalStress = clamp(situationalStress + 0.00003f, 0, 1);
+            float illnessMult = trait.traumaShockFactor
+                    * ((nausea > 0.25f && p.hasPhobia(CharacterProfile.Phobia.NOSOPHOBIA)) ? 1.75f : 1.0f);
+            if (nausea > 0.25f && p.hasPhobia(CharacterProfile.Phobia.NOSOPHOBIA)) phobiaTriggered = true;
+            delta -= (pain * 0.00004f + nausea * 0.00004f + (1 - brainHealth) * 0.00006f) * illnessMult;
+            if (pain > 0.5f) situationalStress = clamp(situationalStress + 0.00003f * illnessMult, 0, 1);
             if (toxin > 0.6f || brainHealth < 0.55f) psychosisLoad = clamp(psychosisLoad + 0.00004f, 0, 1);
+        }
+        if (phobiaTriggered) {
+            factors |= MoodFactors.PHOBIA;
         }
 
         if (withdrawalLoad > 0.15f) {
@@ -190,7 +249,7 @@ public final class MentalHealthModel {
         // --- Positive anchors & environment ---
         if (env.daylightSurface()) {
             factors |= MoodFactors.DAYLIGHT;
-            delta += 0.000095f * depression.positiveGainFactor();
+            delta += 0.000095f * depression.positiveGainFactor() * trait.positiveMoodFactor;
             lightDeficit = Math.max(0, lightDeficit - 0.00016f);
         } else if (env.lightLevel() >= 11) {
             lightDeficit = Math.max(0, lightDeficit - 0.00004f);
@@ -198,20 +257,31 @@ public final class MentalHealthModel {
 
         if (env.sleeping()) {
             factors |= MoodFactors.SLEEPING;
-            delta += 0.00030f * Math.max(0.5f, depression.positiveGainFactor());
+            float sleepMult = trait.sleepRecoveryFactor
+                    * (p.likes(CharacterProfile.Preference.DEEP_SLEEP) ? 1.35f
+                    : p.dislikes(CharacterProfile.Preference.DEEP_SLEEP) ? 0.75f : 1.0f);
+            delta += 0.00030f * Math.max(0.5f, depression.positiveGainFactor()) * sleepMult;
             situationalStress = Math.max(0, situationalStress - 0.00015f);
             lightDeficit = Math.max(0, lightDeficit - 0.00005f);
         }
 
-        if (env.nearCampfire() && !env.wet()) {
-            factors |= MoodFactors.COZY_WARMTH;
-            delta += 0.000045f * depression.positiveGainFactor();
-            situationalStress = Math.max(0, situationalStress - 0.00004f);
+        if (env.nearCampfire() && !env.wet() && !p.hasPhobia(CharacterProfile.Phobia.PYROPHOBIA)) {
+            if (!p.dislikes(CharacterProfile.Preference.CAMPFIRE_WARMTH)) {
+                factors |= MoodFactors.COZY_WARMTH;
+                float campMult = p.likes(CharacterProfile.Preference.CAMPFIRE_WARMTH) ? 1.65f : 1.0f;
+                delta += 0.000045f * depression.positiveGainFactor() * trait.positiveMoodFactor * campMult;
+                situationalStress = Math.max(0, situationalStress - 0.00004f * campMult);
+            }
         }
 
         if (env.naturalGreenery() && env.lightLevel() >= 8) {
-            factors |= MoodFactors.NATURE;
-            delta += 0.000035f * depression.positiveGainFactor();
+            if (!p.dislikes(CharacterProfile.Preference.SUNLIT_NATURE)) {
+                factors |= MoodFactors.NATURE;
+                float natMult = p.likes(CharacterProfile.Preference.SUNLIT_NATURE) ? 1.65f : 1.0f;
+                delta += 0.000035f * depression.positiveGainFactor() * trait.positiveMoodFactor * natMult;
+            } else {
+                delta -= 0.000015f;
+            }
         }
 
         // --- Pharmacology ---

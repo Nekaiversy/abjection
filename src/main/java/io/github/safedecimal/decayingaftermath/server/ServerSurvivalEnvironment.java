@@ -56,6 +56,7 @@ public final class ServerSurvivalEnvironment {
         boolean undergroundCave = (!overworld || (skyLight == 0 && eyePos.getY() < 55)) && lightLevel <= 7;
 
         boolean nearCampfire = false;
+        boolean nearLavaOrFire = player.isOnFire() || player.isInLava();
         boolean naturalGreenery = false;
         float jukeboxMood = 0;
 
@@ -74,6 +75,10 @@ public final class ServerSurvivalEnvironment {
                             && state.getValueOrElse(CampfireBlock.LIT, false)
                             && cursor.distSqr(pos) <= 36) {
                         nearCampfire = true;
+                        nearLavaOrFire = true;
+                    } else if (!nearLavaOrFire && (block == Blocks.LAVA || block == Blocks.FIRE || block == Blocks.SOUL_FIRE)
+                            && cursor.distSqr(pos) <= 20) {
+                        nearLavaOrFire = true;
                     } else if (block == Blocks.JUKEBOX && level.getBlockEntity(cursor) instanceof JukeboxBlockEntity jukebox) {
                         if (jukebox.getSongPlayer().isPlaying()) {
                             ItemStack disc = jukebox.getTheItem();
@@ -103,6 +108,7 @@ public final class ServerSurvivalEnvironment {
         }
 
         int timeSinceRest = Math.max(0, player.getStats().getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST)));
+        boolean highAltitude = overworld && (player.getY() >= 120.0 || player.fallDistance >= 5.0);
 
         boolean sleeping = player.isSleeping() || ServerMedicalSystem.get(player).voluntarySleeping();
         return new BodyEnvironment(ambient,insulation,wet,breathable,sleeping,player.isSprinting(),
@@ -110,6 +116,6 @@ public final class ServerSurvivalEnvironment {
                         ||player.position().subtract(player.oldPosition()).horizontalDistance()>.01),
                 config.encumbrance?mass:0,capacity,config.metabolism,config.temperature,
                 lightLevel,daylightSurface,nearCampfire,undergroundCave,naturalGreenery,
-                hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth);
+                hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth,nearLavaOrFire,highAltitude);
     }
 }

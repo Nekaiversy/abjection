@@ -60,6 +60,10 @@ public final class SurvivalModel {
     }
     public void tick(BodyEnvironment e,float lostBlood,float sepsis,float perfusion,boolean preserveLastStanding,
             float pain,float brainHealth,float opiateBurden) {
+        tick(e,lostBlood,sepsis,perfusion,preserveLastStanding,pain,brainHealth,opiateBurden,CharacterProfile.DEFAULT,false);
+    }
+    public void tick(BodyEnvironment e,float lostBlood,float sepsis,float perfusion,boolean preserveLastStanding,
+            float pain,float brainHealth,float opiateBurden,CharacterProfile profile,boolean activeBleeding) {
         Objects.requireNonNull(e);
         if(!Float.isFinite(lostBlood)||lostBlood<0||!Float.isFinite(sepsis)||!Float.isFinite(perfusion))return;
         float volume=bloodVolume();
@@ -119,7 +123,8 @@ public final class SurvivalModel {
         antagonist=Math.max(0,antagonist-.00020f); coagulant=Math.max(0,coagulant-.00008f);
         bodyMassKg=Math.clamp(bodyMassKg+(hydration-oldHydration)*2,35,250);
         mental.tick(e,pain,toxin,Math.clamp(Math.max(gutInfection,Math.max(toxin,(float)radiationGy*.1f)),0,1),
-                brainHealth,fatigue,temperature,Math.max(opiateBurden,stimulant),e.mentalHealthEnabled());
+                brainHealth,fatigue,temperature,Math.max(opiateBurden,stimulant),e.mentalHealthEnabled(),
+                profile,activeBleeding);
     }
     public void feed(float food,float water) {
         if (!Float.isFinite(food)||!Float.isFinite(water)||food<0||water<0) return;
@@ -145,6 +150,7 @@ public final class SurvivalModel {
     public void starvation(float amount) { if (Float.isFinite(amount)&&amount>0) nutrition=unit(nutrition-amount*.02f); }
     public void wakeFromNight() { fatigue=Math.max(0,fatigue-.65f); mental.onNightSleep(); }
     public void cool(float amount) { if(temperature>37.2f)temperature=Math.max(37.2f,temperature-.04f*Math.clamp(amount,0,1)); }
+    public void heatFromLava(float deltaC) { if(Float.isFinite(deltaC)&&deltaC>0)temperature=Math.clamp(temperature+deltaC,25f,45f); }
     public void adminSetSurvival(float hyd, float nut, float temp, float fat, float tox, float rad) {
         if (Float.isFinite(hyd)) hydration = unit(hyd);
         if (Float.isFinite(nut)) nutrition = unit(nut);

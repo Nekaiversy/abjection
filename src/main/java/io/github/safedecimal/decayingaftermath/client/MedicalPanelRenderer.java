@@ -115,8 +115,14 @@ public final class MedicalPanelRenderer {
         lines.add(Component.literal(value).getVisualOrderText());
         if(field.equals("BleedText"))for(String flow:CuMedicalMonitor.bleedingDetails(body))
             lines.add(Component.literal(flow).getVisualOrderText());
-        if(field.equals("Mood")||field.equals("HappinessText"))for(String line:CuMedicalMonitor.moodDetails(body))
-            lines.add(Component.literal(line).getVisualOrderText());
+        if(field.equals("Mood")||field.equals("HappinessText")) {
+            var player = Minecraft.getInstance().player;
+            var profile = player != null
+                    ? io.github.safedecimal.decayingaftermath.medical.CharacterProfile.fromUuid(player.getUUID())
+                    : io.github.safedecimal.decayingaftermath.medical.CharacterProfile.DEFAULT;
+            for(String line:CuMedicalMonitor.moodDetails(body, profile))
+                lines.add(Component.literal(line).getVisualOrderText());
+        }
         graphics.setTooltipForNextFrame(font, lines, mouseX, mouseY);
     }
 

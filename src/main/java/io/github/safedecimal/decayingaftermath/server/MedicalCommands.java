@@ -23,11 +23,15 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/** /abjection command suite (heal, status, set stats/mental/parts, devices) plus /heal, /aftermath, /awake, /suicide, /trynew3dsystem. */
+/** /abjection command suite (heal, status, profile, set stats/mental/parts, devices) plus /heal, /aftermath, /awake, /suicide, /enable2dsystem. */
 public final class MedicalCommands {
-    private static final Set<UUID> ENABLED_3D = new HashSet<>();
+    private static final Set<UUID> ENABLED_2D = new HashSet<>();
     private static boolean registered;
     private MedicalCommands() { }
+
+    public static boolean is2dEnabled(UUID uuid) {
+        return uuid != null && ENABLED_2D.contains(uuid);
+    }
 
     public static void register() {
         if (registered) return;
@@ -43,8 +47,8 @@ public final class MedicalCommands {
             dispatcher.register(Commands.literal("suicide")
                     .executes(context -> execSuicide(context.getSource())));
 
-            dispatcher.register(Commands.literal("trynew3dsystem")
-                    .executes(context -> execTry3d(context.getSource())));
+            dispatcher.register(Commands.literal("enable2dsystem")
+                    .executes(context -> execEnable2d(context.getSource())));
 
             dispatcher.register(Commands.literal("revivenow")
                     .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -65,6 +69,7 @@ public final class MedicalCommands {
                 .executes(context -> execHeal(context.getSource())));
 
         root.then(Commands.literal("status").executes(context -> execStatus(context.getSource())));
+        root.then(Commands.literal("profile").executes(context -> execProfile(context.getSource())));
         root.then(Commands.literal("awake").executes(context -> execAwake(context.getSource())));
 
         root.then(Commands.literal("self_harm")
@@ -307,14 +312,24 @@ public final class MedicalCommands {
         return 1;
     }
 
-    private static int execTry3d(CommandSourceStack source) throws CommandSyntaxException {
+    private static int execEnable2d(CommandSourceStack source) throws CommandSyntaxException {
         var player = source.getPlayerOrException();
-        boolean next = !ENABLED_3D.remove(player.getUUID());
-        if (next) ENABLED_3D.add(player.getUUID());
+        boolean use2d = !ENABLED_2D.remove(player.getUUID());
+        if (use2d) ENABLED_2D.add(player.getUUID());
         if (ServerPlayNetworking.canSend(player, Try3dPayload.TYPE)) {
-            ServerPlayNetworking.send(player, new Try3dPayload(next));
+            ServerPlayNetworking.send(player, new Try3dPayload(!use2d));
         }
-        source.sendSuccess(() -> Component.translatable(next ? "abjection.3d.enabled" : "abjection.3d.disabled"), false);
+        source.sendSuccess(() -> Component.translatable(use2d ? "abjection.2d.enabled" : "abjection.2d.disabled"), false);
+        return 1;
+    }
+
+    private static int execProfile(CommandSourceStack source) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID());
+        source.sendSuccess(() -> Component.literal("Характер: " + profile.trait().labelRu), false);
+        source.sendSuccess(() -> Component.literal("Фобии: " + profile.phobiasText()), false);
+        source.sendSuccess(() -> Component.literal("Любит: " + profile.likesText()), false);
+        source.sendSuccess(() -> Component.literal("Ненавидит: " + profile.dislikesText()), false);
         return 1;
     }
 
@@ -347,6 +362,10 @@ public final class MedicalCommands {
                 "Психика: настроение %d%% | депрессия: %s | ПТСР: %d%% | смертей в памяти: %d",
                 Math.round(MedicalPhysiology.mood(body) * 100), s.depression().id(),
                 Math.round(s.ptsdLoad() * 100), s.rememberedDeaths())), false);
+        CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID());
+        source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
+                "Характер: %s | Фобии: %s | Любит: %s | Ненавидит: %s",
+                profile.trait().labelRu, profile.phobiasText(), profile.likesText(), profile.dislikesText())), false);
         for (BodyPart part : BodyPart.values()) {
             var p = body.part(part);
             if (p.integrity() < .999f || p.infection() > 0 || p.fractured() || p.foreignBody()) {

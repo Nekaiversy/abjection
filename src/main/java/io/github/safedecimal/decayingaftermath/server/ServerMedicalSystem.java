@@ -9,14 +9,21 @@ import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.PartSnapshot;
+import io.github.safedecimal.decayingaftermath.medical.CharacterProfile;
+import io.github.safedecimal.decayingaftermath.medical.FluidImpactTrauma;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.ItemMassPolicy;
+import io.github.safedecimal.decayingaftermath.network.Try3dPayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.tags.ItemTags;
@@ -57,6 +64,13 @@ public final class ServerMedicalSystem {
     private static final Identifier SURVIVAL_SPEED = Identifier.fromNamespaceAndPath("abjection", "survival_speed");
     private static final Map<ServerPlayer,Float> CARRIED_MASS = new WeakHashMap<>();
     private static final Map<ServerPlayer,Integer> SLEEP_TICKS = new WeakHashMap<>();
+    private static final Map<ServerPlayer,FallTracker> FALL_TRACKERS = new WeakHashMap<>();
+    private static final class FallTracker {
+        boolean airborne;
+        double peakY;
+        double lastY;
+        double lastFallDistance;
+    }
     private ServerMedicalSystem() {}
 
     public static void register() {
@@ -65,16 +79,25 @@ public final class ServerMedicalSystem {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) tick(player);
         });
-        ServerPlayerEvents.JOIN.register(player -> { get(player); mirrorHealth(player); syncBody(player, get(player).snapshot()); });
+        ServerPlayerEvents.JOIN.register(player -> {
+            get(player);
+            mirrorHealth(player);
+            syncBody(player, get(player).snapshot());
+            if (ServerPlayNetworking.canSend(player, Try3dPayload.TYPE)) {
+                ServerPlayNetworking.send(player, new Try3dPayload(!MedicalCommands.is2dEnabled(player.getUUID())));
+            }
+        });
         ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
-            owner(newPlayer).decayingAftermath$setBody(alive && get(oldPlayer).mode()!=Mode.DEAD
-                    ? BodyModel.restoreState(get(oldPlayer).saveState()) : get(oldPlayer).respawnAfterDeath());
-            LAST_SOURCE.remove(newPlayer); mirrorHealth(newPlayer);
+            BodyModel next = alive && get(oldPlayer).mode()!=Mode.DEAD
+                    ? BodyModel.restoreState(get(oldPlayer).saveState()) : get(oldPlayer).respawnAfterDeath();
+            next.setProfile(CharacterProfile.fromUuid(newPlayer.getUUID()));
+            owner(newPlayer).decayingAftermath$setBody(next);
+            LAST_SOURCE.remove(newPlayer); FALL_TRACKERS.remove(newPlayer); mirrorHealth(newPlayer);
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> syncBody(player, get(player).snapshot()));
         ServerPlayerEvents.LEAVE.register(player -> {
             LAST_SOURCE.remove(player);
-            CARRIED_MASS.remove(player);SLEEP_TICKS.remove(player);
+            CARRIED_MASS.remove(player);SLEEP_TICKS.remove(player);FALL_TRACKERS.remove(player);
             io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
         });
     }
@@ -82,6 +105,7 @@ public final class ServerMedicalSystem {
     public static BodyModel get(ServerPlayer player) {
         ServerBodyOwner owner = owner(player);
         BodyModel model = owner.decayingAftermath$getBody();
+        model.setProfile(CharacterProfile.fromUuid(player.getUUID()));
         owner.decayingAftermath$setBodyReady(true);
         return model;
     }
@@ -167,11 +191,12 @@ public final class ServerMedicalSystem {
         player.setAirSupply(player.getMaxAirSupply());player.resetFallDistance();
         player.getFoodData().setFoodLevel(20);player.getFoodData().setSaturation(5);
         player.setDeltaMovement(Vec3.ZERO);
-        LAST_SOURCE.remove(player);SLEEP_TICKS.remove(player);CARRIED_MASS.remove(player);
+        LAST_SOURCE.remove(player);SLEEP_TICKS.remove(player);CARRIED_MASS.remove(player);FALL_TRACKERS.remove(player);
         if(announce) {
             owner(player).decayingAftermath$setBody(new BodyModel());
         } else {
             BodyModel next=prior.mode()==Mode.DEAD ? prior.respawnAfterDeath() : prior.withFreshBodyRememberingMental();
+            next.setProfile(CharacterProfile.fromUuid(player.getUUID()));
             owner(player).decayingAftermath$setBody(next);
         }
         applyInjuryModifiers(player,get(player).snapshot(),false);
@@ -282,6 +307,8 @@ public final class ServerMedicalSystem {
             model.damage(BodyPart.RIGHT_ARM, amount * .11f, DamageKind.EXPLOSION);
             model.damage(BodyPart.LEFT_LEG, amount * .15f, DamageKind.EXPLOSION);
             model.damage(BodyPart.RIGHT_LEG, amount * .15f, DamageKind.EXPLOSION);
+        } else if (source.is(DamageTypes.LAVA)) {
+            model.applyLavaImmersion(amount * 2.2f, player.isEyeInFluid(FluidTags.LAVA));
         } else if (source.is(DamageTypeTags.IS_FIRE)) {
             for (BodyPart part : BodyPart.values()) {
                 model.damage(part, amount / BodyPart.values().length, DamageKind.BURN);
@@ -371,11 +398,14 @@ public final class ServerMedicalSystem {
     private static void tick(ServerPlayer player) {
         BodyModel model = get(player);
         if (player.isCreative() || player.isSpectator()) {
+            FALL_TRACKERS.remove(player);
+            model.setLavaImmersion(false);
             if (player.tickCount % 5 == 0) applyInjuryModifiers(player, model.snapshot(), false);
             if (player.tickCount % 5 == 0) syncBody(player, model.snapshot());
             return;
         }
         if (player.isRemoved() || owner(player).decayingAftermath$isVanillaDead()) return;
+        trackFluidFallAndLava(player, model);
         if (model.mode() == Mode.DEAD) {
             DamageSource source = LAST_SOURCE.getOrDefault(player, player.damageSources().generic());
             if (!tryBodyTotem(player, source)) {
@@ -415,6 +445,93 @@ public final class ServerMedicalSystem {
         }
         mirrorHealth(player);
         if (player.tickCount % 5 == 0 || snapshot.mode() == Mode.DEAD) syncBody(player, get(player).snapshot());
+    }
+
+    private static void trackFluidFallAndLava(ServerPlayer player, BodyModel model) {
+        FallTracker tracker = FALL_TRACKERS.computeIfAbsent(player, p -> {
+            FallTracker t = new FallTracker();
+            t.peakY = p.getY();
+            t.lastY = p.getY();
+            return t;
+        });
+        double y = player.getY();
+        boolean suppressed = player.hasEffect(MobEffects.SLOW_FALLING)
+                || player.isPassenger()
+                || player.onClimbable()
+                || player.getAbilities().flying
+                || player.isFallFlying();
+        if (suppressed) {
+            tracker.airborne = false;
+            tracker.peakY = y;
+            tracker.lastY = y;
+            tracker.lastFallDistance = 0;
+        } else if (player.isInWater()) {
+            if (tracker.airborne) {
+                double drop = Math.max(tracker.lastFallDistance, tracker.peakY - y);
+                double vy = Math.max(0, tracker.lastY - y);
+                int depth = waterDepthBelow(player);
+                FluidImpactTrauma.WaterImpact impact = FluidImpactTrauma.assessWaterImpact(drop, vy, depth);
+                if (impact.hasTrauma()) {
+                    LAST_SOURCE.put(player, player.damageSources().fall());
+                    model.applyWaterImpact(impact);
+                }
+            }
+            tracker.airborne = false;
+            tracker.peakY = y;
+            tracker.lastY = y;
+            tracker.lastFallDistance = 0;
+        } else if (player.isInLava()) {
+            if (tracker.airborne && !player.fireImmune()) {
+                double drop = Math.max(tracker.lastFallDistance, tracker.peakY - y);
+                double vy = Math.max(0, tracker.lastY - y);
+                float lavaFall = FluidImpactTrauma.lavaFallEquivalent(drop);
+                if (lavaFall > 0f && vy > 0.30) {
+                    LAST_SOURCE.put(player, player.damageSources().lava());
+                    model.fall(lavaFall);
+                }
+            }
+            tracker.airborne = false;
+            tracker.peakY = y;
+            tracker.lastY = y;
+            tracker.lastFallDistance = 0;
+        } else if (player.onGround()) {
+            tracker.airborne = false;
+            tracker.peakY = y;
+            tracker.lastY = y;
+            tracker.lastFallDistance = 0;
+        } else {
+            if (!tracker.airborne) {
+                tracker.airborne = true;
+                tracker.peakY = Math.max(y, tracker.lastY);
+            } else if (y > tracker.peakY) {
+                tracker.peakY = y;
+            }
+            tracker.lastY = y;
+            tracker.lastFallDistance = player.fallDistance;
+        }
+
+        boolean inLava = player.isInLava() && !player.fireImmune();
+        model.setLavaImmersion(inLava);
+        if (inLava && model.mode() != Mode.DEAD) {
+            LAST_SOURCE.put(player, player.damageSources().lava());
+            DamageSource lavaSrc = player.damageSources().lava();
+            float mitigatedPerTick = owner(player).decayingAftermath$afterMagic(lavaSrc, 0.34f);
+            if (mitigatedPerTick > 0f) {
+                model.applyLavaImmersion(mitigatedPerTick, player.isEyeInFluid(FluidTags.LAVA));
+            }
+        }
+    }
+
+    private static int waterDepthBelow(ServerPlayer player) {
+        var level = player.level();
+        BlockPos base = player.blockPosition();
+        int depth = 0;
+        for (int dy = 0; dy < 4; dy++) {
+            BlockPos check = base.below(dy);
+            if (level.getFluidState(check).is(FluidTags.WATER)) depth++;
+            else if (dy > 0) break;
+        }
+        return depth;
     }
 
     private static void applyInjuryModifiers(ServerPlayer player, BodySnapshot snapshot, boolean active) {

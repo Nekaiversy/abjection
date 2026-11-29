@@ -23,7 +23,7 @@ public abstract class SurvivalFoodMixin {
             int nutrition=((FoodProperties)(Object)this).nutrition();
             var body = ServerMedicalSystem.get(player);
             body.consume(Math.max(0,nutrition)*.05f,0);
-            var impact = FoodMoodPolicy.forStack(stack, nutrition);
+            var impact = FoodMoodPolicy.forStack(stack, nutrition, body.profile());
             if (impact.moodDelta() != 0 || impact.stressDelta() > 0 || impact.psychosisDelta() > 0) {
                 body.consumeMood(impact.moodDelta(), impact.stressDelta(), impact.psychosisDelta());
             }

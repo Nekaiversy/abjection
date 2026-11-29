@@ -185,7 +185,7 @@ public final class SelfHarmScreen extends Screen {
                 ? Math.sin(Math.clamp(1f - (cutAnimTicks - partialTick) / 8f, 0f, 1f) * Math.PI)
                 : 0.0;
 
-        // Player forearm in 3D (/trynew3dsystem) or actual player 2D skin forearm.
+        // Player forearm in 3D (default) or actual player 2D skin forearm.
         int armX = 36, armY = 148, armW = 184, armH = 44;
         if (New3dSystem.enabled()) {
             Minigame3dRenderer.draw3dSelfHarmForearm(g, tension, stabProgress);

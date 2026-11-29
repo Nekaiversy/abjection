@@ -14,17 +14,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class New3dSystemTest {
     @Test
     void toggleFlipsStateCleanlyAndPayloadRoundTrips() {
-        New3dSystem.set(false);
+        New3dSystem.reset();
+        assertTrue(New3dSystem.enabled(), "3D system must be enabled by default");
+        assertFalse(New3dSystem.toggle());
         assertFalse(New3dSystem.enabled());
         assertTrue(New3dSystem.toggle());
         assertTrue(New3dSystem.enabled());
-        assertFalse(New3dSystem.toggle());
-        assertFalse(New3dSystem.enabled());
 
         var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
-            Try3dPayload.CODEC.encode(buf, new Try3dPayload(true));
-            assertTrue(Try3dPayload.CODEC.decode(buf).enabled());
+            Try3dPayload.CODEC.encode(buf, new Try3dPayload(false));
+            assertFalse(Try3dPayload.CODEC.decode(buf).enabled());
             assertEquals(buf.writerIndex(), buf.readerIndex());
         } finally {
             buf.release();
@@ -34,7 +34,8 @@ class New3dSystemTest {
     @Test
     void commandAndSkinHandAnd3dMinigamesAreWired() throws Exception {
         String cmds = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/server/MedicalCommands.java"));
-        assertTrue(cmds.contains("Commands.literal(\"trynew3dsystem\")"));
+        assertFalse(cmds.contains("Commands.literal(\"trynew3dsystem\")"));
+        assertTrue(cmds.contains("Commands.literal(\"enable2dsystem\")"));
 
         String hand = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/CuMedicalHand.java"));
         assertTrue(hand.contains("extractPlayerSkinArm2d"));
@@ -51,15 +52,14 @@ class New3dSystemTest {
     }
 
     @Test
-    void handIsFlippedInBoth2dAnd3dWithFullScaleAndVisibleHitbox() throws Exception {
+    void handIsFlippedInBoth2dAnd3dWithFullScaleAndNo3dHitboxHighlight() throws Exception {
         String hand = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/CuMedicalHand.java"));
         assertTrue(hand.contains("Math.PI"));
-        assertTrue(hand.contains("drawHandHitbox"));
 
         String r3d = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/Minigame3dRenderer.java"));
         assertTrue(r3d.contains("Math.PI + totalAngleRad"));
         assertTrue(r3d.contains("144f * matScale"));
-        assertTrue(r3d.contains("CuMedicalHand.drawHandHitbox"));
+        assertFalse(r3d.contains("drawHandHitbox"));
         assertTrue(r3d.contains("transformPosition(-4f, 50f"));
         assertTrue(r3d.contains("transformPosition(lx1, ly0"));
         assertTrue(r3d.contains("transformPosition(lx0, ly1"));

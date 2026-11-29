@@ -18,6 +18,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         AftermathClient.register();
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientMedicalState.reset(); ClientMedicalVisuals.reset(); PulseState.reset();
+            New3dSystem.reset();
             SelfHarmScreen.reset();
             SuicideClient.reset();
             io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.reset();

@@ -17,7 +17,7 @@ import org.joml.Vector2f;
 
 import java.util.EnumMap;
 
-/** Real 3D textured player limbs and arm cursor via GuiGraphicsExtractor.skin for /trynew3dsystem. */
+/** Real 3D textured player limbs and arm cursor via GuiGraphicsExtractor.skin (default mode; /enable2dsystem switches to 2D). */
 public final class Minigame3dRenderer {
     private static Model.Simple forearmClassic, forearmSlim;
     private static final EnumMap<BodyPart, Model.Simple> LIMBS_CLASSIC = new EnumMap<>(BodyPart.class);
@@ -56,9 +56,7 @@ public final class Minigame3dRenderer {
         float ry = mirrored ? -24f : 24f;
         if (x1 > x0 && y1 > y0) {
             g.skin(model, skin, 144f * matScale, rx, ry, -0.507f, x0, y0, x1, y1);
-            g.nextStratum();
         }
-        CuMedicalHand.drawHandHitbox(g, grasp);
         g.pose().popMatrix();
     }
 

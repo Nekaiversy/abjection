@@ -14,8 +14,18 @@ public final class FoodMoodPolicy {
     private FoodMoodPolicy() { }
 
     public static Impact forStack(ItemStack stack, int nutrition) {
+        return forStack(stack, nutrition, null);
+    }
+
+    public static Impact forStack(ItemStack stack, int nutrition, CharacterProfile profile) {
         if (stack == null || stack.isEmpty()) return Impact.NEUTRAL;
         Item item = stack.getItem();
+        String path = BuiltInRegistries.ITEM.getKey(item).getPath();
+        Impact base = forItem(item, path, nutrition);
+        return adjustForProfile(profile, path, base);
+    }
+
+    private static Impact forItem(Item item, String path, int nutrition) {
         if (item == Items.ROTTEN_FLESH) return new Impact(-0.14f, 0.08f, 0.05f);
         if (item == Items.POISONOUS_POTATO) return new Impact(-0.15f, 0.10f, 0.08f);
         if (item == Items.SPIDER_EYE) return new Impact(-0.18f, 0.12f, 0.10f);
@@ -39,8 +49,42 @@ public final class FoodMoodPolicy {
                 || item == Items.GOLDEN_CARROT || item == SurvivalItems.PEMMICAN) {
             return new Impact(0.065f, 0f, 0f);
         }
-        String path = BuiltInRegistries.ITEM.getKey(item).getPath();
         return forItemId(path, nutrition);
+    }
+
+    public static Impact adjustForProfile(CharacterProfile profile, String path, Impact base) {
+        if (profile == null || path == null) return base;
+        CharacterProfile.Preference category = foodCategory(path);
+        if (category == null) return base;
+        if (profile.likes(category)) {
+            float boostedMood = base.moodDelta() > 0 ? base.moodDelta() * 1.6f : 0.06f;
+            return new Impact(boostedMood, base.stressDelta(), base.psychosisDelta());
+        }
+        if (profile.dislikes(category)) {
+            float penaltyMood = base.moodDelta() > 0 ? -0.05f : base.moodDelta() - 0.04f;
+            return new Impact(penaltyMood, Math.max(base.stressDelta(), 0.03f), base.psychosisDelta());
+        }
+        return base;
+    }
+
+    public static CharacterProfile.Preference foodCategory(String path) {
+        if (path == null) return null;
+        return switch (path) {
+            case "cake", "pumpkin_pie", "cookie", "honey_bottle", "sweet_berries", "glow_berries",
+                    "golden_apple", "enchanted_golden_apple" -> CharacterProfile.Preference.SWEET_FOOD;
+            case "cooked_beef", "cooked_porkchop", "cooked_chicken", "cooked_mutton", "cooked_rabbit", "pemmican" ->
+                    CharacterProfile.Preference.HEARTY_MEAT;
+            case "mushroom_stew", "rabbit_stew", "beetroot_soup", "suspicious_stew", "herbal_tea" ->
+                    CharacterProfile.Preference.SOUPS_AND_TEA;
+            case "cooked_cod", "cooked_salmon" -> CharacterProfile.Preference.FISH_SEAFOOD;
+            case "rotten_flesh", "poisonous_potato", "spider_eye", "pufferfish",
+                    "beef", "porkchop", "chicken", "mutton", "rabbit", "cod", "salmon" ->
+                    CharacterProfile.Preference.RAW_OR_SPOILED;
+            default -> {
+                if (path.contains("rotten") || path.contains("raw")) yield CharacterProfile.Preference.RAW_OR_SPOILED;
+                yield null;
+            }
+        };
     }
 
     public static Impact forItemId(String path, int nutrition) {

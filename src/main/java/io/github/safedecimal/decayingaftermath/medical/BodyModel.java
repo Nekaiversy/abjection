@@ -54,6 +54,8 @@ public final class BodyModel {
     private boolean voluntarySleeping;
     private int voluntarySleepTicks;
     private boolean headBlownOff;
+    private CharacterProfile profile = CharacterProfile.DEFAULT;
+    private boolean inLavaNow;
 
     public BodyModel() { reset(); }
 
@@ -74,7 +76,14 @@ public final class BodyModel {
         lastStandingTicks = wakeTicks = stableTicks = cardiacTicks = 0; lastStandingSpent = false;
         lastStandingBoostTicks = 0; dyingTicks = -1; faintRecovered = false;
         voluntarySleeping = false; voluntarySleepTicks = 0; headBlownOff = false;
+        inLavaNow = false;
     }
+
+    public CharacterProfile profile() { return profile; }
+    public void setProfile(CharacterProfile profile) {
+        this.profile = Objects.requireNonNullElse(profile, CharacterProfile.DEFAULT);
+    }
+    public void setLavaImmersion(boolean inLava) { this.inLavaNow = inLava; }
 
     /** Input is already mitigated vanilla damage units, not normalized tissue damage. */
     public void damage(BodyPart part, float amount) {
@@ -236,6 +245,48 @@ public final class BodyModel {
         if (!Float.isFinite(amount) || amount <= 0 || mode == Mode.DEAD) return;
         for(var hit:FallTrauma.hits(amount))if(hit.amount()>0)damage(hit.part(),hit.amount(),hit.kind());
     }
+
+    /** Realistic hydrodynamic water-entry slamming trauma (shallow puddles and high dives). */
+    public void applyWaterImpact(FluidImpactTrauma.WaterImpact impact) {
+        if (impact == null || !impact.hasTrauma() || mode == Mode.DEAD) return;
+        if (impact.fallDamageEquivalent() > 0) {
+            fall(impact.fallDamageEquivalent());
+        }
+        if (mode == Mode.DEAD) return;
+        int torso = BodyPart.TORSO.ordinal();
+        if (impact.torsoInternalBleed() > 0) {
+            internalBleeding[torso] = unit(internalBleeding[torso] + impact.torsoInternalBleed());
+        }
+        if (impact.lungCollapse() > 0) {
+            lungCollapse = unit(lungCollapse + impact.lungCollapse());
+        }
+        if (impact.oxygenDrop() > 0) {
+            reduceOxygen(impact.oxygenDrop());
+        } else {
+            evaluateAndAlign(false);
+        }
+    }
+
+    /** Realistic lava immersion: intense 4th-degree burns, steam/toxic-gas airway collapse, and hyperthermia. */
+    public void applyLavaImmersion(float totalThermalLoad, boolean headSubmerged) {
+        if (mode == Mode.DEAD || !Float.isFinite(totalThermalLoad) || totalThermalLoad <= 0) return;
+        inLavaNow = true;
+        float clamped = Math.min(totalThermalLoad, 200f);
+        float legShare = headSubmerged ? 0.18f : 0.24f;
+        float torsoShare = 0.26f;
+        float armShare = 0.10f;
+        float headShare = headSubmerged ? 0.18f : 0.06f;
+        damage(BodyPart.LEFT_LEG, clamped * legShare, DamageKind.BURN);
+        damage(BodyPart.RIGHT_LEG, clamped * legShare, DamageKind.BURN);
+        damage(BodyPart.TORSO, clamped * torsoShare, DamageKind.BURN);
+        damage(BodyPart.LEFT_ARM, clamped * armShare, DamageKind.BURN);
+        damage(BodyPart.RIGHT_ARM, clamped * armShare, DamageKind.BURN);
+        damage(BodyPart.HEAD, clamped * headShare, DamageKind.BURN);
+        if (mode == Mode.DEAD) return;
+        lungCollapse = unit(lungCollapse + clamped * (headSubmerged ? 0.008f : 0.003f));
+        survival.heatFromLava(clamped * (headSubmerged ? 0.07f : 0.035f));
+        reduceOxygen(clamped * (headSubmerged ? 0.012f : 0.0045f));
+    }
     public void projectile(BodyPart part,float amount,boolean embedded) {
         boolean existing=foreignBodies[Objects.requireNonNull(part).ordinal()];
         damage(part,amount,DamageKind.PUNCTURE);
@@ -360,7 +411,8 @@ public final class BodyModel {
                         environment.metabolismEnabled(), environment.temperatureEnabled(),
                         environment.lightLevel(), environment.daylightSurface(), environment.nearCampfire(),
                         environment.undergroundCave(), environment.naturalGreenery(), environment.hostileMobsNearby(),
-                        environment.jukeboxMood(), environment.sleepDeprivedTicks(), environment.mentalHealthEnabled())
+                        environment.jukeboxMood(), environment.sleepDeprivedTicks(), environment.mentalHealthEnabled(),
+                        environment.nearLavaOrFire(), environment.highAltitude())
                 : environment;
         sprinting = effectiveEnv.sprinting();
         moving = effectiveEnv.moving();
@@ -449,7 +501,7 @@ public final class BodyModel {
         }
         survival.tick(effectiveEnv,MedicalPhysiology.bloodLossPerTick(totalBleedFlow),sepsis(),
                 cardiacTicks<0?0:Math.clamp(blood/.5f,0,1),mode==Mode.LAST_STANDING,
-                effectivePain(),brainHealth,drug);
+                effectivePain(),brainHealth,drug,profile,totalBleedFlow>.001f);
         blood=survival.bloodVolume();
         if(chestDrain) lungCollapse=Math.max(0,lungCollapse-.0006f);
         drug = Math.max(0, drug - .0002f);
@@ -686,6 +738,7 @@ public final class BodyModel {
         BodyModel recovered = restore(new BodySnapshot(.25f, Math.max(.5f, old.blood()), Math.max(.6f, old.oxygen()),
                 old.pain() * .5f, Math.min(.4f, old.drug()), 85, Mode.UNCONSCIOUS, 0,
                 Math.max(.5f, old.energy()), .4f, parts).withBrainHealth(old.brainHealth()));
+        recovered.setProfile(this.profile);
         recovered.survival = SurvivalModel.restore(survival.save(totalInternalBleeding(), 1 - lungCollapse));
         recovered.survival.mental().onNearDeath(0.25f);
         recovered.blood = Math.max(.5f, old.blood());
@@ -697,6 +750,7 @@ public final class BodyModel {
     /** Create a fresh physical body after death while remembering depression, PTSD, and death trauma. */
     public BodyModel respawnAfterDeath() {
         BodyModel fresh = new BodyModel();
+        fresh.setProfile(this.profile);
         fresh.survival.setMental(this.survival.mental().rememberOnDeath());
         return fresh;
     }
@@ -704,6 +758,7 @@ public final class BodyModel {
     /** Create a fresh physical body preserving current mental memory without counting another death. */
     public BodyModel withFreshBodyRememberingMental() {
         BodyModel fresh = new BodyModel();
+        fresh.setProfile(this.profile);
         fresh.survival.setMental(this.survival.mental().copyMemory());
         return fresh;
     }
@@ -858,19 +913,36 @@ public final class BodyModel {
         boolean extreme = vitalIntegrity() <= .08f || oxygen <= .15f || blood <= .04f
                 || blood <= .16f && totalBleeding() > .001f;
         if (mode == Mode.LAST_STANDING) {
-            if (elapsedTick && lastStandingTicks > 0) lastStandingTicks--;
-            if (lastStandingTicks > 0) return;
+            if (inLavaNow) {
+                // Molten rock negates any adrenaline reprieve while still immersed.
+                lastStandingTicks = 0;
+            } else {
+                if (elapsedTick && lastStandingTicks > 0) lastStandingTicks--;
+                if (lastStandingTicks > 0) return;
+            }
             mode = Mode.CONSCIOUS; // Intro expiry is not death or loss of the restored reserves.
         }
         if (mode == Mode.DYING) {
             if (!extreme) { mode = Mode.UNCONSCIOUS; wakeTicks = 0; }
             else {
-                if (elapsedTick && dyingTicks > 0) dyingTicks--;
+                if (inLavaNow) {
+                    if (elapsedTick) dyingTicks -= 15;
+                    if (vitalIntegrity() <= .04f || oxygen <= .08f) dyingTicks = 0;
+                } else if (elapsedTick && dyingTicks > 0) {
+                    dyingTicks--;
+                }
                 if (dyingTicks <= 0) kill();
                 return;
             }
         }
         if (extreme) {
+            if (inLavaNow) {
+                lastStandingSpent = true;
+                if (dyingTicks < 0) dyingTicks = 40;
+                mode = Mode.DYING; wakeTicks = stableTicks = 0;
+                if (vitalIntegrity() <= .04f || oxygen <= .08f) kill();
+                return;
+            }
             if (lastStandingSpent) {
                 if (dyingTicks < 0) dyingTicks = DYING_TICKS;
                 mode = Mode.DYING; wakeTicks = stableTicks = 0;
