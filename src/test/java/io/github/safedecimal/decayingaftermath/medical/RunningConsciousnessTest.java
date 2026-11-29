@@ -34,6 +34,20 @@ class RunningConsciousnessTest {
         var sedated=new BodyModel();sedated.treat(BodyPart.LEFT_ARM,TreatmentKind.FENTANYL,1);
         assertTrue(sedated.snapshot().consciousness()<1);
     }
+
+    @Test void fullFentanylSyringeCausesOverdoseWhilePartialDoseIsSafe() {
+        var safe = new BodyModel();
+        safe.damage(BodyPart.LEFT_ARM, 8f, DamageKind.CUT);
+        safe.treat(BodyPart.LEFT_ARM, TreatmentKind.FENTANYL, 0.25f);
+        for (int i = 0; i < 100; i++) safe.tick(false, false);
+        assertTrue(safe.snapshot().oxygen() > 0.90f, "25% therapeutic fentanyl dose should not depress breathing");
+
+        var od = new BodyModel();
+        od.treat(BodyPart.LEFT_ARM, TreatmentKind.FENTANYL, 1.0f);
+        assertTrue(od.snapshot().drug() >= 1.8f, "Full fentanyl syringe must cause high opiate overload");
+        for (int i = 0; i < 250; i++) od.tick(false, false);
+        assertTrue(od.snapshot().oxygen() < 0.70f, "Full fentanyl syringe must cause severe respiratory depression");
+    }
     @Test void exhaustedBodiesRemainExhaustedAndConsciousAfterSaveRestore() {
         var b=new BodyModel();for(int i=0;i<1200;i++)b.tick(true,true);
         var restored=BodyModel.restoreState(b.saveState());assertEquals(b.snapshot().energy(),restored.snapshot().energy());

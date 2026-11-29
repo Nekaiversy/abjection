@@ -14,9 +14,11 @@ import net.minecraft.resources.Identifier;
 public final class UnconsciousPresentationPolicy {
     private UnconsciousPresentationPolicy() {}
 
-    /** Every sound from outside this mod is silenced while fainted; CU cues stay audible. */
+    /** Every sound from outside this mod is silenced during any sleep circle (unconscious, voluntary sleep, dying, arrest). */
     public static boolean worldSoundsMuted(BodySnapshot body) {
-        return body != null && body.mode() == BodySnapshot.Mode.UNCONSCIOUS;
+        return body != null && body.mode() != BodySnapshot.Mode.DEAD && body.mode() != BodySnapshot.Mode.LAST_STANDING
+                && (body.voluntarySleeping() || body.mode() == BodySnapshot.Mode.UNCONSCIOUS
+                || body.mode() == BodySnapshot.Mode.DYING || body.cardiacArrest());
     }
 
     /** Blackout, critical physiology and death own the audio, so vanilla music stays off. */

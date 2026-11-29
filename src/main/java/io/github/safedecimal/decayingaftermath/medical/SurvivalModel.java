@@ -120,7 +120,7 @@ public final class SurvivalModel {
         }
         float excess=Math.max(0,stimulant-1)+Math.max(0,antibiotic-1.5f)+Math.max(0,coagulant-1)
                 +Math.max(0,mental.antidepressant()-1.5f)+Math.max(0,mental.anxiolytic()-1.4f);
-        toxin=Math.clamp(toxin+excess*.00004f-.00001f*Math.min(1,hydration*2),0,3);
+        toxin=Math.clamp(toxin+excess*.00025f-.00001f*Math.min(1,hydration*2),0,3);
         antibiotic=Math.max(0,antibiotic-.00006f); stimulant=Math.max(0,stimulant-.00012f);
         antagonist=Math.max(0,antagonist-.00020f); coagulant=Math.max(0,coagulant-.00008f);
         bodyMassKg=Math.clamp(bodyMassKg+(hydration-oldHydration)*2,35,250);
@@ -170,7 +170,7 @@ public final class SurvivalModel {
         amount=unit(amount);
         switch(kind) {
             case ANTIBIOTICS -> antibiotic=Math.clamp(antibiotic+amount*.9f,0,3);
-            case COMBAT_STIMULANT -> stimulant=Math.clamp(stimulant+amount*.9f,0,3);
+            case COMBAT_STIMULANT -> stimulant=Math.clamp(stimulant+amount*1.35f,0,3);
             case NALOXONE -> antagonist=Math.clamp(antagonist+amount,0,3);
             case COAGULANT -> coagulant=Math.clamp(coagulant+amount*.8f,0,3);
             case BLOOD_BAG -> { plasma=unit(plasma+amount*.3f); redCells=unit(redCells+amount*.3f); }

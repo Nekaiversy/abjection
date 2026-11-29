@@ -401,6 +401,8 @@ public final class MedicalProcedureScreen extends Screen {
         float bar=kind.reusable()?(source().getMaxDamage()-source().getDamageValue())/(float)Math.max(1,source().getMaxDamage()):remaining;
         graphics.fill(89,259,167,261,0xFF414A43);graphics.fill(89,259,89+Math.round(78*bar),261,0xFFC3CFC4);
         if(errorTicks>0)graphics.centeredText(font,Component.translatable("abjection.procedure.guide.steady").getString(),128,222,0xFFF08888);
+        else if((kind==TreatmentKind.FENTANYL||kind==TreatmentKind.COMBAT_STIMULANT)&&delivered>0.40f)
+            graphics.centeredText(font,Component.translatable("abjection.procedure.high_dose_warning",Math.round(delivered*100)).getString(),128,222,0xFFFF9A62);
         graphics.pose().popMatrix();
         var lines=ProcedureVisuals.lines(guide()+" "+Component.translatable("abjection.procedure.rotate_hand").getString(),280,font::width);
         graphics.pose().pushMatrix();graphics.pose().translate(ox,oy);graphics.pose().scale(scale,scale);

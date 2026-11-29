@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import io.github.safedecimal.decayingaftermath.medical.BodyModel;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,21 @@ class UnconsciousPresentationPolicyTest {
         var fainted = body(BodySnapshot.Mode.UNCONSCIOUS, 1, 1, 72);
         assertFalse(UnconsciousPresentationPolicy.keepsPlayback(fainted, sound("sodium:ui.click")));
         assertFalse(UnconsciousPresentationPolicy.keepsPlayback(fainted, null));
+    }
+
+    @Test void voluntarySleepAndAnySleepCircleMuteWorldSoundsExceptModSounds() {
+        var healthy = new BodyModel();
+        healthy.adminSetVitals(1f, 1f, 0.5f, 1f);
+        assertTrue(healthy.startVoluntarySleep());
+        var sleeping = healthy.snapshot();
+        assertTrue(UnconsciousPresentationPolicy.worldSoundsMuted(sleeping));
+        assertFalse(UnconsciousPresentationPolicy.keepsPlayback(sleeping, sound("minecraft:entity.zombie.ambient")));
+        assertTrue(UnconsciousPresentationPolicy.keepsPlayback(sleeping, sound("abjection:heartbeat")));
+
+        var dying = body(BodySnapshot.Mode.DYING, 0.3f, 0.2f, 60);
+        assertTrue(UnconsciousPresentationPolicy.worldSoundsMuted(dying));
+        assertFalse(UnconsciousPresentationPolicy.keepsPlayback(dying, sound("minecraft:block.stone.break")));
+        assertTrue(UnconsciousPresentationPolicy.keepsPlayback(dying, sound("abjection:dying_drone")));
     }
 
     private static net.minecraft.client.resources.sounds.SoundInstance sound(String id) {

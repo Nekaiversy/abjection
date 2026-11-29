@@ -387,8 +387,11 @@ public final class BodyModel {
                     bleeding[i] = BleedProfile.NONE;
                 } else if (!tourniquet[i]) bleeding[i] = bleeding[i].reduce(amount);
             }
-            case FENTANYL -> drug = Math.clamp(drug + amount * .65f, 0, 3);
-            case PAINKILLERS -> drug = Math.clamp(drug + amount * .30f, 0, 3);
+            case FENTANYL -> drug = Math.clamp(drug + amount * 1.95f, 0, 3);
+            case PAINKILLERS -> {
+                drug = Math.clamp(drug + amount * .32f, 0, 3);
+                if (drug > 1.1f) survival.poison((drug - 1.1f) * .12f);
+            }
             case ANTIBIOTICS,NALOXONE,COAGULANT,COMBAT_STIMULANT,BLOOD_BAG,SALINE -> {
                 survival.treat(treatment,amount); blood=survival.bloodVolume();
             }

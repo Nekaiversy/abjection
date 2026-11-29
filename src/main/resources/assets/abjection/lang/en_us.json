@@ -227,5 +227,6 @@
   "abjection.procedure.amputation_progress": "Amputation: %s%%",
   "abjection.thought.cannot_amputate_vital": "I cannot amputate my head or torso!",
   "abjection.thought.already_amputated": "This limb has already been amputated.",
-  "abjection.thought.amputated": "The limb is severed... I need to stop the bleeding on the stump immediately!"
+  "abjection.thought.amputated": "The limb is severed... I need to stop the bleeding on the stump immediately!",
+  "abjection.procedure.high_dose_warning": "High dose (%s%%) — overdose risk!"
 }

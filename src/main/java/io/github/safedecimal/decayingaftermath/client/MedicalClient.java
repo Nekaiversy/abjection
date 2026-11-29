@@ -43,6 +43,7 @@ public final class MedicalClient {
     private static int ptsdThoughtIndex;
     private static int hungerGrowlTicks = 120;
     private static int hungerThoughtIndex;
+    private static boolean previousWorldMuted;
     private static boolean lastPtsd;
     private static boolean lastPtsdFlashback;
     private static io.github.safedecimal.decayingaftermath.medical.DepressionType lastDepression =
@@ -82,6 +83,11 @@ public final class MedicalClient {
         updateUnconsciousControls(client);
         if(body.mode()==BodySnapshot.Mode.DEAD||!client.player.isAlive())PAIN.reset();
         else PAIN.advance(body.pain(),client.isPaused()?0:seconds);
+        boolean worldMutedNow = UnconsciousPresentationPolicy.worldSoundsMuted(body);
+        if (worldMutedNow && !previousWorldMuted) {
+            ClientAudioGate.silenceWorldSounds(client, body);
+        }
+        previousWorldMuted = worldMutedNow;
         if (body.mode() != previousMode) {
             previousMode = body.mode();
             // A blackout cuts the player off from the world: stop what is already sounding and
@@ -301,6 +307,7 @@ public final class MedicalClient {
         SuicideClient.reset();
         depressionThoughtTicks=0; ptsdThoughtTicks=0; ptsdThoughtIndex=0;
         hungerGrowlTicks=120; hungerThoughtIndex=0;
+        previousWorldMuted=false;
         lastPtsd=false; lastPtsdFlashback=false;
         lastDepression=io.github.safedecimal.decayingaftermath.medical.DepressionType.NONE;
         TIMELINE.reset();CONSCIOUSNESS_ECG.reset();PAIN.reset();previousMode=BodySnapshot.Mode.CONSCIOUS;

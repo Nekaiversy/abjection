@@ -99,9 +99,9 @@ class BodyModelTest {
         float pain = model.snapshot().pain(); float tissue = model.snapshot().part(TORSO).integrity();
         assertTrue(model.treat(LEFT_ARM, FENTANYL, .5f));
         assertTrue(model.snapshot().pain() < pain);
-        assertEquals(.325, model.snapshot().drug(), .0001);
+        assertEquals(.975, model.snapshot().drug(), .0001);
         assertTrue(model.treat(LEFT_ARM, FENTANYL, .5f));
-        assertEquals(.65, model.snapshot().drug(), .0001);
+        assertEquals(1.95, model.snapshot().drug(), .0001);
         assertEquals(tissue, model.snapshot().part(TORSO).integrity());
     }
 

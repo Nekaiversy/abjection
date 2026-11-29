@@ -22,10 +22,14 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
 /**
  * 3D Minecraft voxel medical overlays on player bodies:
  * - Severed limb stumps (bloody flesh, protruding bone voxel, torso bloodstain)
- * - Clean and blood-soaked bandages
+ * - Clean and blood-soaked bandages (with non-symmetric random placement)
  * - Wooden splints & straps
  * - Tourniquets with windlass
  * - Open wounds, cuts, and severe burn patches
@@ -33,6 +37,27 @@ import net.minecraft.world.entity.LivingEntity;
 public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
     private static final Identifier ATLAS = Identifier.fromNamespaceAndPath("abjection", "textures/entity/medical_voxels.png");
     private static final int TEX_W = 128, TEX_H = 128;
+
+    private record PartJitter(float dy, float dx, float dz, float rollRad, int lastMask) { }
+    private static final Map<Long, PartJitter> RANDOM_PLACEMENTS = new HashMap<>();
+
+    private static PartJitter jitterFor(int entityId, BodyPart part, int mask) {
+        if (RANDOM_PLACEMENTS.size() > 512) RANDOM_PLACEMENTS.clear();
+        long key = ((long) entityId << 4) | (part.ordinal() & 0xF);
+        int relevant = mask & (MedicalVisualPayload.FLAG_BANDAGED | MedicalVisualPayload.FLAG_OPEN_WOUND
+                | MedicalVisualPayload.FLAG_BLEEDING | MedicalVisualPayload.FLAG_SPLINTED | MedicalVisualPayload.FLAG_TOURNIQUET);
+        PartJitter existing = RANDOM_PLACEMENTS.get(key);
+        if (existing != null && existing.lastMask() == relevant) return existing;
+        // Genuine non-scripted random wrap/wound shift so left and right limbs never look mirrored.
+        var rng = ThreadLocalRandom.current();
+        float dy = (rng.nextFloat() * 2f - 1f) * 0.14f;
+        float dx = (rng.nextFloat() * 2f - 1f) * 0.025f;
+        float dz = (rng.nextFloat() * 2f - 1f) * 0.025f;
+        float roll = (rng.nextFloat() * 2f - 1f) * 0.075f;
+        PartJitter created = new PartJitter(dy, dx, dz, roll, relevant);
+        RANDOM_PLACEMENTS.put(key, created);
+        return created;
+    }
 
     private final boolean slim;
     private final ModelPart headBandageClean, headBandageBloody, headWound, headBurn;
@@ -166,22 +191,34 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
             if (part == BodyPart.RIGHT_ARM) poseStack.translate(slim ? -0.03125f : -0.0625f, 0f, 0f);
             else if (part == BodyPart.LEFT_ARM) poseStack.translate(slim ? 0.03125f : 0.0625f, 0f, 0f);
 
+            PartJitter jitter = jitterFor(state.id, part, flags);
+
             if (burn) {
                 collector.submitModelPart(burnPart(part), poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
             }
             if (wound) {
+                poseStack.pushPose();
+                poseStack.translate(jitter.dx(), jitter.dy() * 0.8f, jitter.dz());
                 collector.submitModelPart(woundPart(part), poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
+                poseStack.popPose();
             }
             if (bandaged) {
+                poseStack.pushPose();
+                poseStack.translate(0f, jitter.dy(), 0f);
+                poseStack.rotate(com.mojang.math.Axis.ZP, jitter.rollRad());
                 collector.submitModelPart(bandagePart(part, soaked), poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
+                poseStack.popPose();
             }
             if (splinted && part.isLimb()) {
                 collector.submitModelPart(part == BodyPart.LEFT_ARM || part == BodyPart.RIGHT_ARM ? armSplint : legSplint,
                         poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
             }
             if (tourniquet && part.isLimb()) {
+                poseStack.pushPose();
+                poseStack.translate(0f, jitter.dy() * 0.4f, 0f);
                 collector.submitModelPart(part == BodyPart.LEFT_ARM || part == BodyPart.RIGHT_ARM ? armTourniquet : legTourniquet,
                         poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
+                poseStack.popPose();
             }
             poseStack.popPose();
         }
