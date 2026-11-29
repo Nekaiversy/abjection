@@ -50,9 +50,9 @@ public final class CuMedicalHand {
         int tint = grasp ? 0xFFE6FFF0 : 0xFFFFFFFF;
         int sideTint = grasp ? 0xFFAED0BE : 0xFFC0C0C0;
         g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y + graspAnim * 4.0f);
-        g.pose().rotate(rotation);
-        float pressScale = 1.0f - 0.03f * graspAnim;
+        g.pose().translate((float) x, (float) y + graspAnim * 5.0f);
+        g.pose().rotate(rotation - 0.35f);
+        float pressScale = 1.0f - 0.04f * graspAnim;
         g.pose().scale(pressScale, pressScale);
         int bx = -GRIP_X, by = -GRIP_Y;
         // Rotate 180 degrees around the arm's center so fingers/palm sit at the cursor/grip (0, 0) and shoulder extends down.

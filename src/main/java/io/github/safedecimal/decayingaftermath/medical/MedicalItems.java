@@ -9,12 +9,19 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ThrowablePotionItem;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
 
 /** Registered Minecraft items; all procedures consume inventory on the server. */
 public final class MedicalItems {
@@ -27,6 +34,16 @@ public final class MedicalItems {
     public static final Item ANTISEPTIC = item("antiseptic", 16);
     public static final Item MANUAL_DEFIBRILLATOR = defibrillator("manual_defibrillator",12,false);
     public static final Item AED = defibrillator("aed",8,true);
+    public static final Item EMPTY_SYRINGE = item("empty_syringe", 16);
+    public static final Item EMPTY_IV_BAG = item("empty_iv_bag", 16);
+    public static final Item BOTCHED_SYRINGE = botchedItem("botched_syringe", true);
+    public static final Item BOTCHED_BOTTLE = botchedItem("botched_bottle", false);
+    public static final Block CHEMICAL_WORKBENCH_BLOCK = registerWorkbenchBlock();
+    public static final Item CHEMICAL_WORKBENCH = registerWorkbenchItem();
+    public static final MenuType<ChemicalWorkbenchMenu> CHEMICAL_WORKBENCH_MENU = Registry.register(
+            BuiltInRegistries.MENU,
+            Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID, "chemical_workbench"),
+            new MenuType<>(ChemicalWorkbenchMenu::new, FeatureFlags.VANILLA_SET));
     private static boolean registered;
 
     private MedicalItems() { }
@@ -44,6 +61,9 @@ public final class MedicalItems {
             output.accept(ANTISEPTIC);
             output.accept(MANUAL_DEFIBRILLATOR);
             output.accept(AED);
+            output.accept(CHEMICAL_WORKBENCH);
+            output.accept(EMPTY_SYRINGE);
+            output.accept(EMPTY_IV_BAG);
         });
     }
 
@@ -108,5 +128,27 @@ public final class MedicalItems {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
         return Registry.register(BuiltInRegistries.ITEM, key,
                 new Item(new Item.Properties().setId(key).stacksTo(stackSize)));
+    }
+
+    private static Item botchedItem(String name, boolean syringe) {
+        Identifier id = Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID, name);
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
+        return Registry.register(BuiltInRegistries.ITEM, key,
+                new BotchedChemistryItem(new Item.Properties().setId(key).stacksTo(1), syringe));
+    }
+
+    private static Block registerWorkbenchBlock() {
+        Identifier id = Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID, "chemical_workbench");
+        ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id);
+        return Registry.register(BuiltInRegistries.BLOCK, key,
+                new ChemicalWorkbenchBlock(BlockBehaviour.Properties.of()
+                        .setId(key).mapColor(MapColor.METAL).strength(2.5f).sound(SoundType.COPPER)));
+    }
+
+    private static Item registerWorkbenchItem() {
+        Identifier id = Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID, "chemical_workbench");
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
+        return Registry.register(BuiltInRegistries.ITEM, key,
+                new BlockItem(CHEMICAL_WORKBENCH_BLOCK, new Item.Properties().setId(key)));
     }
 }

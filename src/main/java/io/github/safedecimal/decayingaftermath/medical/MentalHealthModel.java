@@ -111,47 +111,47 @@ public final class MentalHealthModel {
         if (env != null && Math.abs(env.jukeboxMood()) > 0.1f && !effective.dislikes(CharacterProfile.Preference.GOOD_MUSIC)) {
             acquiredDislikesMask |= 1 << CharacterProfile.Preference.GOOD_MUSIC.ordinal();
             complicationCooldown = 1200;
-            return "После пережитого ужаса я больше не выношу музыку...";
+            return "Выключите это... Эта мелодия теперь до тошноты напоминает мне тот кошмар.";
         }
         if (env != null && env.nearCampfire() && !burnTrauma && !effective.dislikes(CharacterProfile.Preference.CAMPFIRE_WARMTH)) {
             acquiredDislikesMask |= 1 << CharacterProfile.Preference.CAMPFIRE_WARMTH.ordinal();
             complicationCooldown = 1200;
-            return "Этот треск костра теперь вызывает только тревогу...";
+            return "Треск углей режет по нервам... Я больше не могу сидеть у огня.";
         }
         if ((burnTrauma || (env != null && env.nearLavaOrFire())) && !effective.hasPhobia(CharacterProfile.Phobia.PYROPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.PYROPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "После этого жара у меня появилась пирофобия.";
+            return "Всё горит... Я до сих пор чувствую, как плавится кожа. Уберите от меня огонь!";
         }
         if (env != null && env.wet() && !effective.hasPhobia(CharacterProfile.Phobia.AQUAPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.AQUAPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "Я больше не могу спокойно заходить в воду — началась аквафобия.";
+            return "Вода тянет на дно... Горло сжимается, стоит только на неё посмотреть.";
         }
         if ((fallTrauma || (env != null && env.highAltitude())) && !effective.hasPhobia(CharacterProfile.Phobia.ACROPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.ACROPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "После падения меня трясёт от высоты — развилась акрофобия.";
+            return "Земля слишком далеко внизу... Ещё шаг к краю — и я снова сорвусь.";
         }
         if (heavyBleed && !effective.hasPhobia(CharacterProfile.Phobia.HEMOPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.HEMOPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "От вида крови темнеет в глазах... развилась гемофобия.";
+            return "Столько крови... К горлу подступает ком, я сейчас отключусь от одного её вида.";
         }
         if (env != null && env.hostileMobsNearby() > 0 && !effective.hasPhobia(CharacterProfile.Phobia.TERATOPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.TERATOPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "Эта тварь довела меня до паники — теперь я боюсь любых чудовищ.";
+            return "Они повсюду... Я слышу их шаги, даже когда вокруг никого нет.";
         }
         if (env != null && env.undergroundCave() && !effective.hasPhobia(CharacterProfile.Phobia.CLAUSTROPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.CLAUSTROPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "Стены давят на грудь... в пещерах началась клаустрофобия.";
+            return "Потолок давит на грудь... Воздуха не хватает, мне срочно нужно наружу!";
         }
         if (env != null && env.lightLevel() <= 4 && !effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "Я больше не могу находиться в темноте — появилась никтофобия.";
+            return "В этой темноте точно кто-то есть... Я не останусь без света ни на секунду.";
         }
         if (toxicSickness && recentFoodTicks > 0 && recentFoodPrefOrdinal >= 0
                 && recentFoodPrefOrdinal < CharacterProfile.Preference.values().length) {
@@ -159,13 +159,13 @@ public final class MentalHealthModel {
             if (!effective.dislikes(pref)) {
                 acquiredDislikesMask |= 1 << pref.ordinal();
                 complicationCooldown = 1200;
-                return "Меня выворачивает от одной мысли об этой еде (" + pref.labelRu + ")...";
+                return "Меня выворачивает от одного запаха (" + pref.labelRu + ")... Больше в рот это не возьму.";
             }
         }
         if (toxicSickness && !effective.hasPhobia(CharacterProfile.Phobia.NOSOPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.NOSOPHOBIA.ordinal();
             complicationCooldown = 1200;
-            return "После отравления я панически боюсь заболеть снова.";
+            return "Что-то внутри меня гниёт... Каждый укус и рана кажутся смертельными.";
         }
         return null;
     }

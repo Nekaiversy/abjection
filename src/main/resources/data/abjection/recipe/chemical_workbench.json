@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BGB",
+    "ICI",
+    "IWI"
+  ],
+  "key": {
+    "B": "minecraft:glass_bottle",
+    "G": "minecraft:glass_pane",
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:copper_ingot",
+    "W": "minecraft:crafting_table"
+  },
+  "result": {
+    "id": "abjection:chemical_workbench",
+    "count": 1
+  }
+}

@@ -211,5 +211,14 @@
   "abjection.2d.enabled": "2D-режим мини-игр включён.",
   "abjection.2d.disabled": "2D-режим мини-игр выключен (активен 3D).",
   "abjection.revivenow.done": "Игрок %s мгновенно реанимирован.",
-  "abjection.revivenow.done_multiple": "Реанимировано игроков: %s."
+  "abjection.revivenow.done_multiple": "Реанимировано игроков: %s.",
+  "block.abjection.chemical_workbench": "Химический верстак",
+  "item.abjection.chemical_workbench": "Химический верстак",
+  "item.abjection.empty_syringe": "Пустой шприц",
+  "item.abjection.empty_iv_bag": "Пустой пакет для инфузии",
+  "item.abjection.botched_syringe": "Сомнительный шприц",
+  "item.abjection.botched_bottle": "Мутная химическая смесь",
+  "container.abjection.chemical_workbench": "Химический верстак",
+  "abjection.chem.book_title": "Книга рецептов",
+  "abjection.chem.book_toggle": "Открыть / закрыть книгу рецептов"
 }

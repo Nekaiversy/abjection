@@ -16,6 +16,9 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         ClientMedicalVisuals.register();
         MedicalClient.register();
         AftermathClient.register();
+        net.minecraft.client.gui.screens.MenuScreens.register(
+                io.github.safedecimal.decayingaftermath.medical.MedicalItems.CHEMICAL_WORKBENCH_MENU,
+                ChemicalWorkbenchScreen::new);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientMedicalState.reset(); ClientMedicalVisuals.reset(); PulseState.reset();
             New3dSystem.reset();

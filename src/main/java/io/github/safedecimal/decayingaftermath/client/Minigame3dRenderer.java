@@ -36,18 +36,20 @@ public final class Minigame3dRenderer {
         Identifier skin = player.getSkin().body().texturePath();
 
         g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y + graspAnim * 5.0f);
+        g.pose().translate((float) x, (float) y + graspAnim * 6.0f);
         g.pose().rotate(rotationRad);
 
         float m00 = g.pose().m00(), m01 = g.pose().m01();
         float m10 = g.pose().m10(), m11 = g.pose().m11();
         boolean mirrored = (m00 * m11 - m01 * m10) < 0f;
-        float matScale = Math.max(0.15f, (float) Math.hypot(m00, m01));
-        float totalAngleRad = (float) Math.atan2(-m10, m11);
+        // Apply Minecraft first-person diagonal tilt around (0, 0) so fingertips stay on the cursor/grip point.
+        float firstPersonRoll = mirrored ? 0.45f : -0.45f;
+        g.pose().rotate(firstPersonRoll);
 
-        // Minecraft first-person arm pose: pitched forward and angled inward, dipping smoothly when grabbing.
-        float firstPersonRoll = mirrored ? 0.14f : -0.14f;
-        float zRot = (float) Math.PI + totalAngleRad + firstPersonRoll;
+        float matScale = Math.max(0.15f, (float) Math.hypot(g.pose().m00(), g.pose().m01()));
+        float totalAngleRad = (float) Math.atan2(-g.pose().m10(), g.pose().m11());
+
+        float zRot = (float) Math.PI + totalAngleRad;
         Model.Simple model = buildHandModel(slim, mirrored, zRot);
 
         Vector2f center = g.pose().transformPosition(-4f, 50f, new Vector2f());
@@ -57,9 +59,10 @@ public final class Minigame3dRenderer {
         int x1 = Math.round(center.x + halfExtent);
         int y1 = Math.round(center.y + halfExtent);
 
-        float rx = -26f + graspAnim * 15f;
-        float ry = (mirrored ? -1f : 1f) * (42f - graspAnim * 6f);
-        float pressScale = 1.0f - 0.04f * graspAnim;
+        // Positive rx pitches downward when grabbing; idle stays relaxed upright-back.
+        float rx = 14f - graspAnim * 26f;
+        float ry = (mirrored ? -1f : 1f) * (34f - graspAnim * 6f);
+        float pressScale = 1.0f - 0.05f * graspAnim;
         if (x1 > x0 && y1 > y0) {
             g.skin(model, skin, 144f * matScale * pressScale, rx, ry, -0.507f, x0, y0, x1, y1);
         }

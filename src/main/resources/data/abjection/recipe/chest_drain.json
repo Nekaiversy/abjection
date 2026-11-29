@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "KIK",
+    "G G",
+    "KIK"
+  ],
+  "key": {
+    "K": "minecraft:dried_kelp",
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane"
+  },
+  "result": {
+    "id": "abjection:chest_drain",
+    "count": 1
+  }
+}

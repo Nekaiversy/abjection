@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " N ",
+    "KPK",
+    " K "
+  ],
+  "key": {
+    "N": "minecraft:iron_nugget",
+    "K": "minecraft:dried_kelp",
+    "P": "minecraft:glass_pane"
+  },
+  "result": {
+    "id": "abjection:empty_iv_bag",
+    "count": 2
+  }
+}

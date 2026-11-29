@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "abjection:block/chemical_workbench_top",
+    "bottom": "abjection:block/chemical_workbench_bottom",
+    "side": "abjection:block/chemical_workbench_side"
+  }
+}

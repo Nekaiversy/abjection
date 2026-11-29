@@ -211,5 +211,14 @@
   "abjection.2d.enabled": "2D minigame mode enabled.",
   "abjection.2d.disabled": "2D minigame mode disabled (3D active).",
   "abjection.revivenow.done": "Revived %s immediately.",
-  "abjection.revivenow.done_multiple": "Revived %s players immediately."
+  "abjection.revivenow.done_multiple": "Revived %s players immediately.",
+  "block.abjection.chemical_workbench": "Chemical Workbench",
+  "item.abjection.chemical_workbench": "Chemical Workbench",
+  "item.abjection.empty_syringe": "Empty Syringe",
+  "item.abjection.empty_iv_bag": "Empty IV Bag",
+  "item.abjection.botched_syringe": "Botched Chemical Syringe",
+  "item.abjection.botched_bottle": "Botched Chemical Mixture",
+  "container.abjection.chemical_workbench": "Chemical Workbench",
+  "abjection.chem.book_title": "Chem. Recipes",
+  "abjection.chem.book_toggle": "Toggle Chemical Recipe Book"
 }
