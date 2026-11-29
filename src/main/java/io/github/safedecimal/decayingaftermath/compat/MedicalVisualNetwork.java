@@ -39,7 +39,8 @@ public final class MedicalVisualNetwork {
             if (p.bleeding() > 0.002f) f |= MedicalVisualPayload.FLAG_BLEEDING;
             if (p.burn() >= 0.25f) f |= MedicalVisualPayload.FLAG_BURN;
             if (p.bandaged()) f |= MedicalVisualPayload.FLAG_BANDAGED;
-            if (p.bandaged() && (p.bandageSoak() >= 0.15f || p.bleeding() > 0.002f)) f |= MedicalVisualPayload.FLAG_BANDAGE_SOAKED;
+            if (p.bandaged() && (p.bandageSoak() >= 0.12f || p.bleeding() > 0.002f)) f |= MedicalVisualPayload.FLAG_BANDAGE_SOAKED;
+            if (p.bandaged() && p.bandageSoak() >= 0.50f) f |= MedicalVisualPayload.FLAG_BANDAGE_HEAVY_SOAK;
             if (p.splinted()) f |= MedicalVisualPayload.FLAG_SPLINTED;
             if (p.tourniquet()) f |= MedicalVisualPayload.FLAG_TOURNIQUET;
             if (p.amputated()) f |= MedicalVisualPayload.FLAG_AMPUTATED;

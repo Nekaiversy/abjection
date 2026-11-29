@@ -19,6 +19,7 @@ public record MedicalVisualPayload(int entityId, UUID playerId, float bleeding, 
     public static final int FLAG_SPLINTED = 1 << 5;
     public static final int FLAG_TOURNIQUET = 1 << 6;
     public static final int FLAG_AMPUTATED = 1 << 7;
+    public static final int FLAG_BANDAGE_HEAVY_SOAK = 1 << 8;
     public static final java.util.List<Integer> ZERO_FLAGS = java.util.List.of(0, 0, 0, 0, 0, 0);
 
     public static final Type<MedicalVisualPayload> TYPE = new Type<>(

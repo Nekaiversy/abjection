@@ -56,6 +56,15 @@ class AmputationAndVoxelTest {
         int legFlags = flags.get(BodyPart.LEFT_LEG.ordinal());
         assertTrue((legFlags & MedicalVisualPayload.FLAG_BANDAGED) != 0);
         assertTrue((legFlags & MedicalVisualPayload.FLAG_BANDAGE_SOAKED) != 0);
+
+        // Continued heavy bleeding saturates bandage to heavy soak stage
+        for (int t = 0; t < 200; t++) {
+            body.tick(BodyEnvironment.temperate(false, false));
+        }
+        if (body.snapshot().part(BodyPart.LEFT_LEG).bandageSoak() >= 0.50f) {
+            int heavyFlags = MedicalVisualNetwork.flagsFor(body.snapshot()).get(BodyPart.LEFT_LEG.ordinal());
+            assertTrue((heavyFlags & MedicalVisualPayload.FLAG_BANDAGE_HEAVY_SOAK) != 0);
+        }
     }
 
     @Test
