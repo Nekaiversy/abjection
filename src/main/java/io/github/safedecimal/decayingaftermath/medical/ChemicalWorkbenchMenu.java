@@ -1,7 +1,10 @@
 package io.github.safedecimal.decayingaftermath.medical;
 
+import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
+import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -27,7 +30,7 @@ import net.minecraft.world.item.Items;
 public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
     public static final int SLOT_VESSEL = 0;
     public static final int SLOT_OUTPUT = 1;
-    public static final int DATA_COUNT = 10; // 0..7 substances, 8 heat, 9 selectedRecipe
+    public static final int DATA_COUNT = 11; // 0..7 substances, 8 heat, 9 selectedRecipe, 10 discoveredMask
 
     private final Container container;
     private final ContainerLevelAccess access;
@@ -47,13 +50,22 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
             }
         };
         this.data = new SimpleContainerData(DATA_COUNT);
+        this.data.set(9, 4); // Start on unlocked starter recipe (saline)
+        if (playerInventory.player instanceof ServerPlayer server) {
+            int mask = server.getAbilities().instabuild
+                    ? ChemicalRecipeBook.ALL_MASK
+                    : ServerMedicalSystem.get(server).discoveredChemRecipes();
+            this.data.set(10, mask);
+        } else {
+            this.data.set(10, ChemicalRecipeBook.STARTER_MASK);
+        }
         addDataSlots(data);
 
-        // Vessel slot (syringe / glass bottle / IV bag)
+        // Vessel / sample slot (empty syringe / glass bottle / IV bag, or med sample to analyze)
         addSlot(new Slot(container, SLOT_VESSEL, 126, 24) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return vesselTypeFor(stack) != null;
+                return vesselTypeFor(stack) != null || analyzableRecipeIndex(stack) >= 0;
             }
         });
 
@@ -100,6 +112,21 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
         return ChemicalRecipeBook.RECIPES.get(selectedRecipeIndex());
     }
 
+    public int discoveredMask() {
+        return data.get(10) | ChemicalRecipeBook.STARTER_MASK;
+    }
+
+    public boolean isRecipeUnlocked(int index) {
+        return ChemicalRecipeBook.isUnlocked(discoveredMask(), index);
+    }
+
+    public static int analyzableRecipeIndex(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return -1;
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (!"abjection".equals(key.getNamespace())) return -1;
+        return ChemicalRecipeBook.recipeIndexByResultItem(key.getPath());
+    }
+
     public static ChemicalRecipeBook.VesselType vesselTypeFor(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return null;
         Item item = stack.getItem();
@@ -134,12 +161,40 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
             return true;
         }
         if (id == 21) {
-            return trySynthesizeAndPour();
+            return trySynthesizeAndPour(player);
+        }
+        if (id == 22) {
+            return tryAnalyzeSample(player);
         }
         return false;
     }
 
-    private boolean trySynthesizeAndPour() {
+    private boolean tryAnalyzeSample(Player player) {
+        ItemStack sample = container.getItem(SLOT_VESSEL);
+        int idx = analyzableRecipeIndex(sample);
+        if (idx < 0) return false;
+        if (player instanceof ServerPlayer server) {
+            BodyModel body = ServerMedicalSystem.get(server);
+            if (!body.unlockChemRecipe(idx)) {
+                MedicalNetwork.thought(server, "Этот рецепт уже изучен.");
+                return true;
+            }
+            data.set(10, body.discoveredChemRecipes());
+            data.set(9, idx);
+            if (!server.getAbilities().instabuild) {
+                sample.shrink(1);
+                if (sample.isEmpty()) container.setItem(SLOT_VESSEL, ItemStack.EMPTY);
+                container.setChanged();
+            }
+            var recipe = ChemicalRecipeBook.RECIPES.get(idx);
+            MedicalNetwork.sync(server, body.snapshot());
+            MedicalNetwork.thought(server, "Изучен состав: " + recipe.titleRu() + " (" + recipe.formulaText() + ")");
+            broadcastChanges();
+        }
+        return true;
+    }
+
+    private boolean trySynthesizeAndPour(Player player) {
         int[] counts = substanceCounts();
         if (ChemicalRecipeBook.totalUnits(counts) == 0) return false;
         ItemStack vesselStack = container.getItem(SLOT_VESSEL);
@@ -153,6 +208,15 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
                     Identifier.fromNamespaceAndPath("abjection", result.recipe().resultItemId()));
             if (outItem == Items.AIR) return false;
             produced = new ItemStack(outItem);
+            if (player instanceof ServerPlayer server) {
+                int idx = ChemicalRecipeBook.recipeIndex(result.recipe().id());
+                BodyModel body = ServerMedicalSystem.get(server);
+                if (idx >= 0 && body.unlockChemRecipe(idx)) {
+                    data.set(10, body.discoveredChemRecipes());
+                    MedicalNetwork.sync(server, body.snapshot());
+                    MedicalNetwork.thought(server, "Открыт новый рецепт: " + result.recipe().titleRu() + "!");
+                }
+            }
         } else {
             boolean useSyringe = vessel == ChemicalRecipeBook.VesselType.SYRINGE
                     || vessel == ChemicalRecipeBook.VesselType.IV_BAG;
@@ -191,7 +255,7 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
         } else if (index == SLOT_VESSEL) {
             if (!moveItemStackTo(stack, 2, 38, false)) return ItemStack.EMPTY;
         } else {
-            if (vesselTypeFor(stack) != null) {
+            if (vesselTypeFor(stack) != null || analyzableRecipeIndex(stack) >= 0) {
                 if (!moveItemStackTo(stack, SLOT_VESSEL, SLOT_VESSEL + 1, false)) return ItemStack.EMPTY;
             } else if (index >= 2 && index < 29) {
                 if (!moveItemStackTo(stack, 29, 38, false)) return ItemStack.EMPTY;

@@ -70,6 +70,17 @@ public final class MedicalCommands {
 
         root.then(Commands.literal("status").executes(context -> execStatus(context.getSource())));
         root.then(Commands.literal("profile").executes(context -> execProfile(context.getSource())));
+        root.then(Commands.literal("unlock_recipes")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .executes(context -> {
+                    var source = checkGamemaster(context.getSource());
+                    var player = source.getPlayerOrException();
+                    var body = ServerMedicalSystem.get(player);
+                    body.unlockAllChemRecipes();
+                    ServerMedicalSystem.syncNow(player);
+                    source.sendSuccess(() -> Component.literal("Abjection: все химические рецепты изучены."), false);
+                    return 1;
+                }));
         root.then(Commands.literal("awake").executes(context -> execAwake(context.getSource())));
 
         root.then(Commands.literal("self_harm")

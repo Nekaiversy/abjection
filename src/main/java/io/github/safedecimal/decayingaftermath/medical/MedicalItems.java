@@ -38,6 +38,7 @@ public final class MedicalItems {
     public static final Item EMPTY_IV_BAG = item("empty_iv_bag", 16);
     public static final Item BOTCHED_SYRINGE = botchedItem("botched_syringe", true);
     public static final Item BOTCHED_BOTTLE = botchedItem("botched_bottle", false);
+    public static final Item CHEM_NOTES = chemNotesItem("chem_notes");
     public static final Block CHEMICAL_WORKBENCH_BLOCK = registerWorkbenchBlock();
     public static final Item CHEMICAL_WORKBENCH = registerWorkbenchItem();
     public static final MenuType<ChemicalWorkbenchMenu> CHEMICAL_WORKBENCH_MENU = Registry.register(
@@ -64,6 +65,7 @@ public final class MedicalItems {
             output.accept(CHEMICAL_WORKBENCH);
             output.accept(EMPTY_SYRINGE);
             output.accept(EMPTY_IV_BAG);
+            output.accept(CHEM_NOTES);
         });
     }
 
@@ -85,6 +87,7 @@ public final class MedicalItems {
         if(item==SurvivalItems.ICE_PACK)return TreatmentKind.ICE_PACK;
         if(item==SurvivalItems.CHEST_DRAIN)return TreatmentKind.CHEST_DRAIN;
         if(item==SurvivalItems.TWEEZERS)return TreatmentKind.REMOVE_FOREIGN_BODY;
+        if(item==BOTCHED_SYRINGE)return TreatmentKind.BOTCHED_INJECTION;
         if (!isRegularPotion(stack)) return null;
 
         PotionContents contents = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
@@ -135,6 +138,13 @@ public final class MedicalItems {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
         return Registry.register(BuiltInRegistries.ITEM, key,
                 new BotchedChemistryItem(new Item.Properties().setId(key).stacksTo(1), syringe));
+    }
+
+    private static Item chemNotesItem(String name) {
+        Identifier id = Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID, name);
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
+        return Registry.register(BuiltInRegistries.ITEM, key,
+                new ChemNotesItem(new Item.Properties().setId(key).stacksTo(16)));
     }
 
     private static Block registerWorkbenchBlock() {

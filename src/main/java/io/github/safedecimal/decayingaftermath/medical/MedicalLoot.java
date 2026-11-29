@@ -48,6 +48,7 @@ public final class MedicalLoot {
             table.withPool(pool(SurvivalItems.WATER_BOTTLE,.12f,1,2));
             table.withPool(pool(SurvivalItems.COFFEE,.06f,1,1));
             table.withPool(pool(SurvivalItems.PEMMICAN,.12f,1,3));
+            table.withPool(pool(MedicalItems.CHEM_NOTES,.22f,1,2));
         });
     }
 

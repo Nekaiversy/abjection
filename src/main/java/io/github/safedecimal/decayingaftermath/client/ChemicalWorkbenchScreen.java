@@ -74,14 +74,15 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
         // 8 substance wells (2 rows x 4 columns)
         var subs = ChemicalRecipeBook.Substance.values();
         var selected = menu.selectedRecipe();
+        boolean selectedUnlocked = menu.isRecipeUnlocked(menu.selectedRecipeIndex());
         int[] current = menu.substanceCounts();
         for (int i = 0; i < subs.length; i++) {
             int col = i % 4, row = i / 4;
             int sx = x + 28 + col * 13, sy = y + 19 + row * 22;
             boolean hover = inRect(mouseX, mouseY, sx, sy, 12, 20);
-            int targetNeed = selected.counts()[i];
+            int targetNeed = selectedUnlocked ? selected.counts()[i] : 0;
             int have = current[i];
-            boolean needMore = bookOpen && targetNeed > have;
+            boolean needMore = bookOpen && selectedUnlocked && targetNeed > have;
 
             g.fill(sx, sy, sx + 12, sy + 20, hover ? 0xFF5A5E62 : 0xFF424549);
             g.outline(sx, sy, 12, 20, needMore ? 0xFF63E686 : (hover ? 0xFFFFFFFF : 0xFF2B2D30));
@@ -124,19 +125,25 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
         g.text(font, heatShort, hx + 8, hy + 3, 0xFF222222, false);
 
         // Vessel ghost hint in empty vessel slot
-        if (menu.getSlot(ChemicalWorkbenchMenu.SLOT_VESSEL).getItem().isEmpty()) {
+        if (selectedUnlocked && menu.getSlot(ChemicalWorkbenchMenu.SLOT_VESSEL).getItem().isEmpty()) {
             Item ghost = vesselItem(selected.vessel());
             g.item(ghost.getDefaultInstance(), x + 126, y + 24);
             g.fill(x + 126, y + 24, x + 142, y + 40, 0x778B8B8B);
         }
 
-        // Pour ("Перелить") & Clear ("Слить") buttons
-        int px = x + 146, py = y + 24, pw = 24, ph = 16;
+        // Pour ("Лит"), Analyze sample ("Изуч"), & Clear ("Сбр") buttons
+        int px = x + 146, py = y + 22, pw = 24, ph = 14;
         boolean pourHover = inRect(mouseX, mouseY, px, py, pw, ph);
         drawVanillaButton(g, px, py, pw, ph, pourHover, false);
-        g.text(font, "Лит", px + 3, py + 4, total > 0 ? 0xFF1F3B1F : 0xFF666666, false);
+        g.text(font, "Лит", px + 3, py + 3, total > 0 ? 0xFF1F3B1F : 0xFF666666, false);
 
-        int cx = x + 146, cy = y + 44, cw = 24, ch = 12;
+        int ax = x + 146, ay = y + 38, aw = 24, ah = 13;
+        boolean analyzeReady = ChemicalWorkbenchMenu.analyzableRecipeIndex(
+                menu.getSlot(ChemicalWorkbenchMenu.SLOT_VESSEL).getItem()) >= 0;
+        drawVanillaButton(g, ax, ay, aw, ah, inRect(mouseX, mouseY, ax, ay, aw, ah), analyzeReady);
+        g.text(font, "Изу", ax + 3, ay + 2, analyzeReady ? 0xFF183A4E : 0xFF666666, false);
+
+        int cx = x + 146, cy = y + 53, cw = 24, ch = 12;
         boolean clearHover = inRect(mouseX, mouseY, cx, cy, cw, ch);
         drawVanillaButton(g, cx, cy, cw, ch, clearHover, false);
         g.text(font, "Сбр", cx + 3, cy + 2, 0xFF402020, false);
@@ -161,21 +168,27 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
             int idx = start + i;
             if (idx >= recipes.size()) break;
             var r = recipes.get(idx);
+            boolean unlocked = menu.isRecipeUnlocked(idx);
             int rx = bx + 7, ry = by + 20 + i * 20, rw = BOOK_W - 14, rh = 18;
             boolean sel = idx == selectedIdx;
             boolean hover = inRect(mouseX, mouseY, rx, ry, rw, rh);
             drawVanillaButton(g, rx, ry, rw, rh, hover, sel);
 
-            Item outItem = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("abjection", r.resultItemId()));
-            g.item(outItem.getDefaultInstance(), rx + 2, ry + 1);
-            String label = r.titleRu();
+            if (unlocked) {
+                Item outItem = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("abjection", r.resultItemId()));
+                g.item(outItem.getDefaultInstance(), rx + 2, ry + 1);
+            } else {
+                g.item(Items.PAPER.getDefaultInstance(), rx + 2, ry + 1);
+            }
+            String label = unlocked ? r.titleRu() : "??? (не изучено)";
             if (font.width(label) > rw - 24) {
                 while (label.length() > 3 && font.width(label + "..") > rw - 24) {
                     label = label.substring(0, label.length() - 1);
                 }
                 label += "..";
             }
-            g.text(font, label, rx + 20, ry + 5, sel ? 0xFF144014 : 0xFF2B2B2B, false);
+            int textCol = !unlocked ? 0xFF5A5A5A : (sel ? 0xFF144014 : 0xFF2B2B2B);
+            g.text(font, label, rx + 20, ry + 5, textCol, false);
         }
 
         // Page buttons
@@ -190,23 +203,26 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
 
         // Selected recipe detail box at bottom of recipe book
         var selRecipe = menu.selectedRecipe();
+        boolean selUnlocked = menu.isRecipeUnlocked(selectedIdx);
         int dx = bx + 7, dy = by + 136, dw = BOOK_W - 14, dh = 24;
         g.fill(dx, dy, dx + dw, dy + dh, 0xFF373737);
         g.outline(dx, dy, dw, dh, 0xFF8B8B8B);
-        String line1 = selRecipe.formulaText();
-        String line2 = selRecipe.heat().labelRu + " · " + selRecipe.vessel().labelRu;
+        String line1 = selUnlocked ? selRecipe.formulaText() : "Формула неизвестна";
+        String line2 = selUnlocked
+                ? selRecipe.heat().labelRu + " · " + selRecipe.vessel().labelRu
+                : "Записи / анализ образца / подбор";
         g.pose().pushMatrix();
         g.pose().translate(dx + 3, dy + 3);
         float s1 = Math.min(1f, (dw - 6f) / Math.max(1, font.width(line1)));
         g.pose().scale(s1, s1);
-        g.text(font, line1, 0, 0, 0xFF9DF0A8, false);
+        g.text(font, line1, 0, 0, selUnlocked ? 0xFF9DF0A8 : 0xFFA0A0A0, false);
         g.pose().popMatrix();
 
         g.pose().pushMatrix();
         g.pose().translate(dx + 3, dy + 13);
         float s2 = Math.min(1f, (dw - 6f) / Math.max(1, font.width(line2)));
         g.pose().scale(s2, s2);
-        g.text(font, line2, 0, 0, 0xFFE6D48A, false);
+        g.text(font, line2, 0, 0, selUnlocked ? 0xFFE6D48A : 0xFF8C8C8C, false);
         g.pose().popMatrix();
     }
 
@@ -245,13 +261,19 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
                     Component.literal("§7ЛКМ: переключить").getVisualOrderText()), mouseX, mouseY);
             return;
         }
-        if (inRect(mouseX, mouseY, x + 146, y + 24, 24, 16)) {
+        if (inRect(mouseX, mouseY, x + 146, y + 22, 24, 14)) {
             g.setTooltipForNextFrame(font, List.of(
                     Component.literal("Перелить в тару").getVisualOrderText(),
                     Component.literal("§7Синтезирует и наполняет шприц/бутылку/пакет").getVisualOrderText()), mouseX, mouseY);
             return;
         }
-        if (inRect(mouseX, mouseY, x + 146, y + 44, 24, 12)) {
+        if (inRect(mouseX, mouseY, x + 146, y + 38, 24, 13)) {
+            g.setTooltipForNextFrame(font, List.of(
+                    Component.literal("Изучить образец").getVisualOrderText(),
+                    Component.literal("§7Положите найденный препарат в слот сверху и изучите формулу").getVisualOrderText()), mouseX, mouseY);
+            return;
+        }
+        if (inRect(mouseX, mouseY, x + 146, y + 53, 24, 12)) {
             g.setTooltipForNextFrame(font, List.of(Component.literal("Слить реагенты из колбы").getVisualOrderText()), mouseX, mouseY);
         }
     }
@@ -279,11 +301,15 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
                 clickButton(10 + nextHeat);
                 return true;
             }
-            if (inRect(mx, my, x + 146, y + 24, 24, 16)) {
+            if (inRect(mx, my, x + 146, y + 22, 24, 14)) {
                 clickButton(21);
                 return true;
             }
-            if (inRect(mx, my, x + 146, y + 44, 24, 12)) {
+            if (inRect(mx, my, x + 146, y + 38, 24, 13)) {
+                clickButton(22);
+                return true;
+            }
+            if (inRect(mx, my, x + 146, y + 53, 24, 12)) {
                 clickButton(20);
                 return true;
             }

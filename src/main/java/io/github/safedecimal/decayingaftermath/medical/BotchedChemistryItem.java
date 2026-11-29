@@ -48,43 +48,43 @@ public final class BotchedChemistryItem extends Item {
 
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        if (syringe) {
+            // Syringes must be applied via medical inventory onto a body part, never hotbar RMB.
+            return InteractionResult.PASS;
+        }
         if (player instanceof ServerPlayer server && !ServerMedicalSystem.canAct(server)) {
             return InteractionResult.FAIL;
         }
         player.startUsingItem(hand);
-        if (syringe && level.isClientSide()) {
-            player.playSound(SoundEvent.createVariableRangeEvent(
-                    Identifier.fromNamespaceAndPath("abjection", "procedure_syringe")), 0.65f, 1.0f);
-        }
         return InteractionResult.CONSUME;
     }
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return syringe ? 24 : 32;
+        return syringe ? 0 : 32;
     }
 
     @Override
     public ItemUseAnimation getUseAnimation(ItemStack stack) {
-        return syringe ? ItemUseAnimation.BOW : ItemUseAnimation.DRINK;
+        return syringe ? ItemUseAnimation.NONE : ItemUseAnimation.DRINK;
     }
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+        if (syringe) return stack;
         if (entity instanceof ServerPlayer player) {
             if (!ServerMedicalSystem.canAct(player)) return stack;
             var error = getError(stack);
             BodyModel body = ServerMedicalSystem.get(player);
-            BodyPart site = syringe ? BodyPart.LEFT_ARM : BodyPart.TORSO;
-            String thought = ChemicalRecipeBook.applyBotchedChemistry(body, site, error, syringe);
+            String thought = ChemicalRecipeBook.applyBotchedChemistry(body, BodyPart.TORSO, error, false);
             ServerMedicalSystem.mirrorHealth(player);
             MedicalNetwork.sync(player, body.snapshot());
             if (thought != null) MedicalNetwork.thought(player, thought);
-            if (!syringe) player.playSound(SoundEvents.GENERIC_DRINK.value(), 1.0f, 0.9f);
+            player.playSound(SoundEvents.GENERIC_DRINK.value(), 1.0f, 0.9f);
         }
         if (entity instanceof Player player && !player.getAbilities().instabuild) {
             stack.shrink(1);
-            ItemStack returned = new ItemStack(syringe ? MedicalItems.EMPTY_SYRINGE : Items.GLASS_BOTTLE);
+            ItemStack returned = new ItemStack(Items.GLASS_BOTTLE);
             if (stack.isEmpty()) return returned;
             if (!player.getInventory().add(returned)) {
                 player.drop(returned, false, net.minecraft.util.Prediction.SERVER_ONLY);
@@ -100,5 +100,8 @@ public final class BotchedChemistryItem extends Item {
         var error = getError(stack);
         tooltip.accept(Component.literal("§c" + error.titleRu));
         tooltip.accept(Component.literal("§7" + error.noteRu));
+        if (syringe) {
+            tooltip.accept(Component.literal("§eПрименить в мед. инвентаре на часть тела (торс/конечность)"));
+        }
     }
 }

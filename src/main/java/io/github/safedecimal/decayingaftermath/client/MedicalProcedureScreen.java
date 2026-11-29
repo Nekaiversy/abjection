@@ -382,7 +382,8 @@ public final class MedicalProcedureScreen extends Screen {
         graphics.fill(-15,-SYRINGE_HEIGHT+Math.round((1-remaining)*20)-1,14,-SYRINGE_HEIGHT+Math.round((1-remaining)*20)+1,0xFFEAEAEA);graphics.pose().popMatrix();
     }
     private int syringeColor(){return switch(kind){case ANESTHETIC->0xFF9B58C9;case BLOOD_BAG->0xFFB43A35;
-        case SALINE->0xFFB7DAE3;case NALOXONE->0xFFDCB559;case COMBAT_STIMULANT->0xFFE59A45;default->0xFF0084AD;};}
+        case SALINE->0xFFB7DAE3;case NALOXONE->0xFFDCB559;case COMBAT_STIMULANT->0xFFE59A45;
+        case BOTCHED_INJECTION->0xFF84AF3E;default->0xFF0084AD;};}
     private void drawSimpleTool(GuiGraphicsExtractor graphics,double x,double y) {
         graphics.pose().pushMatrix();graphics.pose().translate((float)x+16,(float)y+16);graphics.pose().scale(2,2);
         graphics.item(source(),-8,-8);graphics.pose().popMatrix();

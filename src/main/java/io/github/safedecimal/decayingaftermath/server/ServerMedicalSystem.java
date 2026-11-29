@@ -208,6 +208,7 @@ public final class ServerMedicalSystem {
         LAST_SOURCE.remove(player);SLEEP_TICKS.remove(player);CARRIED_MASS.remove(player);FALL_TRACKERS.remove(player);
         if(announce) {
             owner(player).decayingAftermath$setBody(new BodyModel());
+            get(player).setDiscoveredChemRecipes(prior.discoveredChemRecipes());
         } else {
             BodyModel next=prior.mode()==Mode.DEAD ? prior.respawnAfterDeath() : prior.withFreshBodyRememberingMental();
             next.setProfile(CharacterProfile.fromUuid(player.getUUID()));

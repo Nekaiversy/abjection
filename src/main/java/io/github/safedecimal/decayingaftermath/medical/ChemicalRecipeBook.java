@@ -143,7 +143,44 @@ public final class ChemicalRecipeBook {
                     1, 2, 0, 0, 0, 0, 0, 1)
     );
 
+    public static final int STARTER_MASK = (1 << 4) | (1 << 11); // saline + antiseptic
+    public static final int ALL_MASK = (1 << RECIPES.size()) - 1;
+
     private ChemicalRecipeBook() { }
+
+    public static int recipeIndex(String id) {
+        for (int i = 0; i < RECIPES.size(); i++) {
+            if (RECIPES.get(i).id().equals(id)) return i;
+        }
+        return -1;
+    }
+
+    public static int recipeIndexByResultItem(String itemId) {
+        for (int i = 0; i < RECIPES.size(); i++) {
+            if (RECIPES.get(i).resultItemId().equals(itemId)) return i;
+        }
+        return -1;
+    }
+
+    public static boolean isUnlocked(int mask, int index) {
+        return index >= 0 && index < RECIPES.size() && ((mask | STARTER_MASK) & (1 << index)) != 0;
+    }
+
+    public static int unlock(int mask, int index) {
+        if (index < 0 || index >= RECIPES.size()) return mask | STARTER_MASK;
+        return mask | STARTER_MASK | (1 << index);
+    }
+
+    public static int nextLockedIndex(int mask, long seed) {
+        int effective = mask | STARTER_MASK;
+        int[] locked = new int[RECIPES.size()];
+        int count = 0;
+        for (int i = 0; i < RECIPES.size(); i++) {
+            if ((effective & (1 << i)) == 0) locked[count++] = i;
+        }
+        if (count == 0) return -1;
+        return locked[Math.floorMod(seed, count)];
+    }
 
     private static ChemRecipe recipe(String id, String resultItemId, String titleRu, String titleEn,
             HeatLevel heat, VesselType vessel,
@@ -215,43 +252,56 @@ public final class ChemicalRecipeBook {
 
     /** Real-life physiological reaction when a botched chemical mixture is injected or ingested. */
     public static String applyBotchedChemistry(BodyModel body, BodyPart targetPart, ChemErrorType error, boolean injected) {
-        if (body == null || error == null) return null;
+        return applyBotchedChemistry(body, targetPart, error, injected, 1.0f);
+    }
+
+    public static String applyBotchedChemistry(BodyModel body, BodyPart targetPart, ChemErrorType error,
+            boolean injected, float fraction) {
+        if (body == null || error == null || !Float.isFinite(fraction) || fraction <= 0f) return null;
+        float f = Math.clamp(fraction, 0.05f, 1.0f);
         BodyPart site = targetPart != null ? targetPart : (injected ? BodyPart.LEFT_ARM : BodyPart.TORSO);
-        float routeMult = injected ? 1.20f : 0.90f;
+        float routeMult = (injected ? 1.20f : 0.90f) * f;
         switch (error) {
             case OVERDOSE_DEPRESSION -> {
-                body.treat(site, TreatmentKind.FENTANYL, 1.0f);
-                body.treat(site, TreatmentKind.FENTANYL, 1.0f);
-                body.treat(site, TreatmentKind.FENTANYL, 0.7f);
+                float totalFent = 2.7f * f;
+                while (totalFent > 0f) {
+                    float dose = Math.min(1f, totalFent);
+                    body.treat(site, TreatmentKind.FENTANYL, dose);
+                    totalFent -= dose;
+                }
                 body.reduceOxygen(0.38f * routeMult);
                 body.poison(0.55f * routeMult);
                 return "Дыхание резко пропадает... в растворе была смертельная концентрация опиоида!";
             }
             case CAUSTIC_BURN -> {
                 body.damage(site, 10.5f * routeMult, DamageKind.CHEMICAL);
-                if (!injected) body.damage(BodyPart.HEAD, 3.5f, DamageKind.CHEMICAL);
-                body.poison(0.35f);
+                if (!injected) body.damage(BodyPart.HEAD, 3.5f * f, DamageKind.CHEMICAL);
+                body.poison(0.35f * f);
                 return "Жгучая боль разливается по телу — состав разъедает ткани изнутри!";
             }
             case HYPERTONIC_SHOCK -> {
                 body.poison(0.85f * routeMult);
-                body.contaminateWound(site, injected ? 0.35f : 0.15f);
+                body.contaminateWound(site, (injected ? 0.35f : 0.15f) * f);
                 body.damage(site, 4.5f * routeMult, DamageKind.CHEMICAL);
-                body.treat(BodyPart.TORSO, TreatmentKind.COMBAT_STIMULANT, 0.85f);
+                body.treat(BodyPart.TORSO, TreatmentKind.COMBAT_STIMULANT, Math.min(1f, 0.85f * f));
                 return "Сердце бешено колотится и сбивается с ритма — нестерильная гипертоническая смесь!";
             }
             case ADRENERGIC_CRISIS -> {
-                body.treat(BodyPart.TORSO, TreatmentKind.COMBAT_STIMULANT, 1.0f);
-                body.treat(BodyPart.TORSO, TreatmentKind.COMBAT_STIMULANT, 1.0f);
-                body.survival().heatFromLava(2.4f);
+                float totalStim = 2.0f * f;
+                while (totalStim > 0f) {
+                    float dose = Math.min(1f, totalStim);
+                    body.treat(BodyPart.TORSO, TreatmentKind.COMBAT_STIMULANT, dose);
+                    totalStim -= dose;
+                }
+                body.survival().heatFromLava(2.4f * f);
                 body.poison(0.45f * routeMult);
-                body.survival().mental().onTrauma(9f);
+                body.survival().mental().onTrauma(9f * f);
                 return "Давление зашкаливает, в ушах звенит, сердце сейчас разорвётся!";
             }
             case SOLVENT_TOXICITY -> {
                 body.poison(1.25f * routeMult);
                 body.damage(BodyPart.HEAD, 4.5f * routeMult, DamageKind.CHEMICAL);
-                body.drinkContaminated(0.25f, 0.35f);
+                body.drinkContaminated(0.25f * f, 0.35f * f);
                 return "Всё плывёт, к горлу подкатывает тошнота... это был чистый яд!";
             }
         }

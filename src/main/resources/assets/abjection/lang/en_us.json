@@ -218,6 +218,7 @@
   "item.abjection.empty_iv_bag": "Empty IV Bag",
   "item.abjection.botched_syringe": "Botched Chemical Syringe",
   "item.abjection.botched_bottle": "Botched Chemical Mixture",
+  "item.abjection.chem_notes": "Pharmacist's Field Notes",
   "container.abjection.chemical_workbench": "Chemical Workbench",
   "abjection.chem.book_title": "Chem. Recipes",
   "abjection.chem.book_toggle": "Toggle Chemical Recipe Book"

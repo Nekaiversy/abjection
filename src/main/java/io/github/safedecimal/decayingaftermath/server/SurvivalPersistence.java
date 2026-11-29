@@ -12,6 +12,7 @@ public final class SurvivalPersistence {
         node.putBoolean("faint_recovered",state.faintRecovered());
         node.putBoolean("voluntary_sleeping",state.voluntarySleeping());
         node.putInt("voluntary_sleep_ticks",state.voluntarySleepTicks());
+        node.putInt("chem_recipes_mask",state.discoveredChemRecipes());
         var s=state.survivalState();var v=s.snapshot();ValueOutput out=node.child("survival");
         out.putFloat("hydration",v.hydration());out.putFloat("nutrition",v.nutrition());out.putFloat("temperature",v.temperature());
         out.putFloat("fatigue",v.fatigue());out.putFloat("toxin",v.toxin());out.putFloat("plasma",v.plasma());out.putFloat("red_cells",v.redCells());
@@ -96,11 +97,12 @@ public final class SurvivalPersistence {
                 flashbackTicks,flashbackCooldown);
         boolean volSleep=node.getBooleanOr("voluntary_sleeping",false);
         int volSleepTicks=Math.clamp(node.getIntOr("voluntary_sleep_ticks",0),0,BodyModel.FULL_SLEEP_TICKS);
+        int chemMask=node.getIntOr("chem_recipes_mask",ChemicalRecipeBook.STARTER_MASK);
         return new BodyModel.SavedState(legacy.snapshot().withParts(parts),legacy.careTicks(),legacy.regenerationTicks(),legacy.tourniquetTicks(),
                 legacy.lastStandingSpent(),legacy.stableTicks(),legacy.lastStandingTicks(),legacy.lastStandingBoostTicks(),
                 legacy.dyingTicks(),legacy.disinfectionTicks(),legacy.anestheticTicks(),legacy.infectionAgeTicks(),
                 legacy.skinHealAmount(),legacy.bandageSlowAmount(),legacy.rawLocalPain(),wounds,survival,node.getBooleanOr("faint_recovered",false),
-                volSleep,volSleepTicks);
+                volSleep,volSleepTicks,chemMask);
     }
     private static void putFlow(ValueOutput node,String prefix,BleedProfile flow) {
         node.putFloat(prefix+"capillary",flow.capillary());

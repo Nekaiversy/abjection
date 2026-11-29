@@ -57,6 +57,7 @@ public final class BodyModel {
     private int voluntarySleepTicks;
     private boolean headBlownOff;
     private CharacterProfile profile = CharacterProfile.DEFAULT;
+    private int discoveredChemRecipes = ChemicalRecipeBook.STARTER_MASK;
     private boolean inLavaNow;
     private BodyEnvironment lastEnvironment = BodyEnvironment.temperate(false, false);
     private final List<String> pendingThoughts = new ArrayList<>();
@@ -99,6 +100,15 @@ public final class BodyModel {
     public void setProfile(CharacterProfile profile) {
         this.profile = Objects.requireNonNullElse(profile, CharacterProfile.DEFAULT);
     }
+    public int discoveredChemRecipes() { return discoveredChemRecipes | ChemicalRecipeBook.STARTER_MASK; }
+    public void setDiscoveredChemRecipes(int mask) { this.discoveredChemRecipes = mask | ChemicalRecipeBook.STARTER_MASK; }
+    public boolean unlockChemRecipe(int index) {
+        int next = ChemicalRecipeBook.unlock(discoveredChemRecipes, index);
+        boolean changed = next != (discoveredChemRecipes | ChemicalRecipeBook.STARTER_MASK);
+        discoveredChemRecipes = next;
+        return changed;
+    }
+    public void unlockAllChemRecipes() { discoveredChemRecipes = ChemicalRecipeBook.ALL_MASK; }
     public void setLavaImmersion(boolean inLava) { this.inLavaNow = inLava; }
 
     /** Input is already mitigated vanilla damage units, not normalized tissue damage. */
@@ -771,6 +781,7 @@ public final class BodyModel {
                 old.pain() * .5f, Math.min(.4f, old.drug()), 85, Mode.UNCONSCIOUS, 0,
                 Math.max(.5f, old.energy()), .4f, parts).withBrainHealth(old.brainHealth()));
         recovered.setProfile(this.profile);
+        recovered.setDiscoveredChemRecipes(this.discoveredChemRecipes);
         recovered.survival = SurvivalModel.restore(survival.save(totalInternalBleeding(), 1 - lungCollapse));
         recovered.survival.mental().onNearDeath(0.25f);
         recovered.blood = Math.max(.5f, old.blood());
@@ -783,6 +794,7 @@ public final class BodyModel {
     public BodyModel respawnAfterDeath() {
         BodyModel fresh = new BodyModel();
         fresh.setProfile(this.profile);
+        fresh.setDiscoveredChemRecipes(this.discoveredChemRecipes);
         fresh.survival.setMental(this.survival.mental().rememberOnDeath());
         return fresh;
     }
@@ -791,6 +803,7 @@ public final class BodyModel {
     public BodyModel withFreshBodyRememberingMental() {
         BodyModel fresh = new BodyModel();
         fresh.setProfile(this.profile);
+        fresh.setDiscoveredChemRecipes(this.discoveredChemRecipes);
         fresh.survival.setMental(this.survival.mental().copyMemory());
         return fresh;
     }
@@ -801,12 +814,13 @@ public final class BodyModel {
                 disinfectionTicks, anestheticTicks, infectionAgeTicks, skinHealAmount, bandageSlowAmount, localPain,
                 new WoundState(burns,internalBleeding,openWounds,foreignBodies,boneHealing,coolingTicks,lungCollapse,chestDrain,suppressedBleeding,coldInjuries),
                 survival.save(totalInternalBleeding(),1-lungCollapse), faintRecovered,
-                voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks);
+                voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks, discoveredChemRecipes());
     }
 
     public static BodyModel restoreState(SavedState state) {
         Objects.requireNonNull(state, "state");
         BodyModel model = restore(state.snapshot());
+        model.setDiscoveredChemRecipes(state.discoveredChemRecipes());
         copyTimers(state.careTicks(), model.careTicks);
         copyTimers(state.regenerationTicks(), model.regenerationTicks);
         copyTimers(state.tourniquetTicks(), model.tourniquetTicks);
@@ -842,7 +856,18 @@ public final class BodyModel {
             int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
             int[] infectionAgeTicks, float[] skinHealAmount, float[] bandageSlowAmount, float[] rawLocalPain,
             WoundState wounds,SurvivalModel.SavedState survivalState, boolean faintRecovered,
-            boolean voluntarySleeping, int voluntarySleepTicks) {
+            boolean voluntarySleeping, int voluntarySleepTicks, int discoveredChemRecipes) {
+        public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
+                int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
+                int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
+                int[] infectionAgeTicks, float[] skinHealAmount, float[] bandageSlowAmount, float[] rawLocalPain,
+                WoundState wounds, SurvivalModel.SavedState survivalState, boolean faintRecovered,
+                boolean voluntarySleeping, int voluntarySleepTicks) {
+            this(snapshot, careTicks, regenerationTicks, tourniquetTicks, lastStandingSpent, stableTicks,
+                    lastStandingTicks, lastStandingBoostTicks, dyingTicks, disinfectionTicks, anestheticTicks,
+                    infectionAgeTicks, skinHealAmount, bandageSlowAmount, rawLocalPain, wounds, survivalState,
+                    faintRecovered, voluntarySleeping, voluntarySleepTicks, ChemicalRecipeBook.STARTER_MASK);
+        }
         public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
                 int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
                 int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
@@ -851,7 +876,8 @@ public final class BodyModel {
             this(snapshot, careTicks, regenerationTicks, tourniquetTicks, lastStandingSpent, stableTicks,
                     lastStandingTicks, lastStandingBoostTicks, dyingTicks, disinfectionTicks, anestheticTicks,
                     infectionAgeTicks, skinHealAmount, bandageSlowAmount, rawLocalPain, wounds, survivalState, faintRecovered,
-                    snapshot.voluntarySleeping(), Math.round(snapshot.sleepProgress() * FULL_SLEEP_TICKS));
+                    snapshot.voluntarySleeping(), Math.round(snapshot.sleepProgress() * FULL_SLEEP_TICKS),
+                    ChemicalRecipeBook.STARTER_MASK);
         }
         public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
                 int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,

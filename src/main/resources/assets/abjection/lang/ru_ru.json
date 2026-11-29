@@ -218,6 +218,7 @@
   "item.abjection.empty_iv_bag": "Пустой пакет для инфузии",
   "item.abjection.botched_syringe": "Сомнительный шприц",
   "item.abjection.botched_bottle": "Мутная химическая смесь",
+  "item.abjection.chem_notes": "Записи фармацевта",
   "container.abjection.chemical_workbench": "Химический верстак",
   "abjection.chem.book_title": "Книга рецептов",
   "abjection.chem.book_toggle": "Открыть / закрыть книгу рецептов"

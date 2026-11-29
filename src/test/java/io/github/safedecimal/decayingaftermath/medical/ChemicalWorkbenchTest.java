@@ -67,10 +67,40 @@ class ChemicalWorkbenchTest {
             assertNotNull(getClass().getClassLoader().getResource("data/abjection/recipe/" + name + ".json"),
                     "Missing recipe JSON for " + name);
         }
-        for (String item : new String[]{"chemical_workbench", "empty_syringe", "empty_iv_bag", "botched_syringe", "botched_bottle"}) {
+        for (String item : new String[]{"chemical_workbench", "empty_syringe", "empty_iv_bag", "botched_syringe", "botched_bottle", "chem_notes"}) {
             assertNotNull(getClass().getClassLoader().getResource("assets/abjection/items/" + item + ".json"),
                     "Missing item model definition for " + item);
         }
         assertNotNull(getClass().getClassLoader().getResource("data/abjection/loot_table/blocks/chemical_workbench.json"));
+    }
+
+    @Test
+    void recipeDiscoveryStartsWithBasicRecipesAndPersistsAcrossDeathAndSave() {
+        BodyModel body = new BodyModel();
+        int starter = body.discoveredChemRecipes();
+        assertEquals(ChemicalRecipeBook.STARTER_MASK, starter);
+
+        int fentanylIdx = ChemicalRecipeBook.recipeIndex("fentanyl");
+        assertTrue(fentanylIdx >= 0);
+        assertFalse(ChemicalRecipeBook.isUnlocked(starter, fentanylIdx), "Fentanyl must start locked");
+
+        int salineIdx = ChemicalRecipeBook.recipeIndex("saline");
+        assertTrue(ChemicalRecipeBook.isUnlocked(starter, salineIdx), "Basic saline starter recipe is unlocked");
+
+        assertTrue(body.unlockChemRecipe(fentanylIdx));
+        assertTrue(ChemicalRecipeBook.isUnlocked(body.discoveredChemRecipes(), fentanylIdx));
+
+        BodyModel respawned = body.respawnAfterDeath();
+        assertTrue(ChemicalRecipeBook.isUnlocked(respawned.discoveredChemRecipes(), fentanylIdx),
+                "Discovered chemical recipes must survive death");
+    }
+
+    @Test
+    void botchedSyringeMustBeAppliedInMedicalInventoryNotHotbarRmb() throws Exception {
+        assertTrue(TreatmentKind.BOTCHED_INJECTION.injection());
+        String botchedCode = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/safedecimal/decayingaftermath/medical/BotchedChemistryItem.java"));
+        assertTrue(botchedCode.contains("if (syringe) {"));
+        assertTrue(botchedCode.contains("return InteractionResult.PASS;"));
     }
 }

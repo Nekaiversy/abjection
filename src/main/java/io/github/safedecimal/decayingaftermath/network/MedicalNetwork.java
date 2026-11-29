@@ -142,7 +142,11 @@ public final class MedicalNetwork {
         if(!MedicalSupplyPolicy.installation(kind)) {
             if(kind==TreatmentKind.HEALING_POTION||kind==TreatmentKind.REGENERATION_POTION||kind==TreatmentKind.POTION)
                 applyPotion(player,body,part,stack,spend.used(),spend.exhausted());
-            else {
+            else if(kind==TreatmentKind.BOTCHED_INJECTION) {
+                var error=BotchedChemistryItem.getError(stack);
+                String msg=ChemicalRecipeBook.applyBotchedChemistry(body,part,error,true,spend.used());
+                if(!session.warnedSpace&&msg!=null) {thought(player,msg);session.warnedSpace=true;}
+            } else {
                 float treatment=MedicalSupplyPolicy.treatmentAmount(kind,spend.used());
                 while(treatment>0) {float dose=Math.min(1,treatment);body.treat(part,kind,dose);treatment=Math.max(0,treatment-dose);}
             }
@@ -151,6 +155,7 @@ public final class MedicalNetwork {
             if(spend.exhausted()) {
                 boolean potion=stack.getItem() instanceof PotionItem;stack.shrink(1);
                 if(potion)slot.set(new ItemStack(Items.GLASS_BOTTLE));
+                else if(kind==TreatmentKind.BOTCHED_INJECTION)slot.set(new ItemStack(MedicalItems.EMPTY_SYRINGE));
             } else {
                 writeFill(stack,spend.remaining());
             }
