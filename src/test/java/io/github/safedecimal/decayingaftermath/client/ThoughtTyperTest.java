@@ -60,4 +60,13 @@ final class ThoughtTyperTest {
         for(int i=0;i<66;i++) ThoughtTyper.tick();
         assertEquals("B",ThoughtTyper.visible());
     }
+
+    @Test void silentThoughtRevealsTextWithoutRequestingTypingSounds() {
+        ThoughtTyper.enqueueSilent("Hey");
+        assertFalse(ThoughtTyper.idle());
+        for (int tick = 0; tick < 10; tick++) assertFalse(ThoughtTyper.tick());
+        assertEquals("Hey", ThoughtTyper.visible());
+        ThoughtTyper.reset();
+        assertTrue(ThoughtTyper.idle());
+    }
 }

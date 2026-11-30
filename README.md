@@ -10,6 +10,7 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - **Interactive treatment procedures**: bandaging, pressure dressings, splints, tourniquets, antiseptic sprays, local anesthetics, tweezers extraction, chest drains, blood/saline bags, syringes, and AED / manual defibrillators.
 - **Vitals & physiology**: blood volume, oxygenation, red cells/plasma, pain, consciousness, energy, cardiac rhythm/arrest, hydration, nutrition, body temperature, encumbrance, and infection progression.
 - **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
+- **Survival feedback**: characters may refuse repetitive food unless very hungry and sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
 
 ## Requirements
 

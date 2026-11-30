@@ -14,6 +14,7 @@ import io.github.safedecimal.decayingaftermath.medical.FluidImpactTrauma;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.ItemMassPolicy;
+import io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy;
 import io.github.safedecimal.decayingaftermath.network.Try3dPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -97,6 +98,7 @@ public final class ServerMedicalSystem {
                     ? BodyModel.restoreState(get(oldPlayer).saveState()) : get(oldPlayer).respawnAfterDeath();
             next.setProfile(CharacterProfile.fromUuid(newPlayer.getUUID()));
             owner(newPlayer).decayingAftermath$setBody(next);
+            ServerFoodAppetite.copy(oldPlayer, newPlayer);
             LAST_SOURCE.remove(newPlayer); FALL_TRACKERS.remove(newPlayer); mirrorHealth(newPlayer);
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> syncBody(player, get(player).snapshot()));
@@ -451,7 +453,7 @@ public final class ServerMedicalSystem {
         if (wasVoluntarySleeping && !snapshot.voluntarySleeping() && snapshot.mode() == Mode.CONSCIOUS) {
             player.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));
         }
-        if(snapshot.energy()<.08f||snapshot.survival().encumbrance()>1.8f)player.setSprinting(false);
+        if (!SurvivalMovementPolicy.canSprint(snapshot)) player.setSprinting(false);
         if (player.tickCount % 5 == 0) applyInjuryModifiers(player, snapshot, true);
         if (snapshot.voluntarySleeping() || io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(snapshot)) {
             Vec3 motion = player.getDeltaMovement();
@@ -699,6 +701,7 @@ public final class ServerMedicalSystem {
         node.putIntArray("disinfection_time", saved.disinfectionTicks());
         node.putIntArray("anesthetic_time", saved.anestheticTicks()); node.putIntArray("infection_age", saved.infectionAgeTicks());
         SurvivalPersistence.save(node,saved);
+        ServerFoodAppetite.save(player, node);
     }
     public static void load(ServerPlayer player, ValueInput input) {
         var optional = input.child(SAVE_KEY);
@@ -733,6 +736,7 @@ public final class ServerMedicalSystem {
                             ? Math.round(body.consciousnessProgress() * BodyModel.DYING_TICKS) : -1), -1, BodyModel.DYING_TICKS),
                     timers(node, "disinfection_time"), timers(node, "anesthetic_time"), timers(node, "infection_age"), skinCare, bleedCare, rawPain);
             model=BodyModel.restoreState(SurvivalPersistence.load(node,legacy));
+            ServerFoodAppetite.load(player, node);
         }
         owner(player).decayingAftermath$setBody(model); mirrorHealth(player);
         ServerAftermathSystem.load(player,input);

@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client.mixin;
 
 import io.github.safedecimal.decayingaftermath.client.MedicalClient;
+import io.github.safedecimal.decayingaftermath.client.SurvivalVision;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -22,8 +23,10 @@ public abstract class UnconsciousVisionMixin {
     // Vanilla collects world post effects in update and applies them before any GUI is drawn.
     @Inject(method = "update(Lnet/minecraft/client/DeltaTracker;)V", at = @At("TAIL"))
     private void decayingAftermath$updateVision(DeltaTracker delta, CallbackInfo ci) {
+        var effects = ((GameRenderer) (Object) this).getRequestedPostEffects();
         if (MedicalClient.updateUnconsciousVision(minecraft)) {
-            ((GameRenderer) (Object) this).getRequestedPostEffects().add(decayingAftermath$blur);
+            effects.add(decayingAftermath$blur);
         }
+        SurvivalVision.request(minecraft, effects);
     }
 }

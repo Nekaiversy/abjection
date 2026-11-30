@@ -16,6 +16,8 @@ public final class ClientMedicalState {
         ClientPlayNetworking.registerGlobalReceiver(BodyPayload.TYPE,(p,c)->c.client().execute(()->{state=p.snapshot();received=true;}));
         ClientPlayNetworking.registerGlobalReceiver(ThoughtPayload.TYPE,(p,c)->c.client().execute(()->{
             if(p.message().equals("abjection.heal.done"))MedicalClient.adminHealConfirmed();
+            else if(p.message().equals(FoodAppetite.REFUSAL_THOUGHT))
+                ThoughtTyper.enqueueSilent(Component.translatable(p.message()).getString());
             else ThoughtTyper.enqueue(Component.translatable(p.message()).getString());
         }));
     }

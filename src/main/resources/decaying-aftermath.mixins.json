@@ -11,6 +11,8 @@
     "PotionDrinkMixin",
     "UnconsciousPacketMixin",
     "SurvivalFoodMixin",
+    "SurvivalFoodMixin$ConsumableUse",
+    "SurvivalFoodMixin$Cake",
     "AftermathDeathMixin",
     "AftermathConnectionAccessor",
     "DamageCommandMixin",

@@ -43,6 +43,7 @@ public final class MedicalClient {
     private static int ptsdThoughtIndex;
     private static int hungerGrowlTicks = 120;
     private static int hungerThoughtIndex;
+    private static final FourthWallThoughts FOURTH_WALL = new FourthWallThoughts();
     private static boolean previousWorldMuted;
     private static boolean lastPtsd;
     private static boolean lastPtsdFlashback;
@@ -134,6 +135,10 @@ public final class MedicalClient {
             if (!SuicideClient.active()) {
                 updateDepressionFeedback(client, body);
                 updateHungerFeedback(client, body);
+                String aside = FOURTH_WALL.tick(body.mode() == BodySnapshot.Mode.CONSCIOUS
+                        && !client.player.isCreative() && !client.player.isSpectator() && !client.player.isSleeping()
+                        && client.gui.screen() == null && !client.gui.hud.isHidden(), ThoughtTyper.idle());
+                if (aside != null) ThoughtTyper.enqueueSilent(Component.translatable(aside).getString());
             }
             if (ThoughtTyper.tick()) sound("thought_type", 0.45f, 1f);
             if (ThoughtTyper.hasMessage())
@@ -316,6 +321,7 @@ public final class MedicalClient {
         SuicideClient.reset();
         depressionThoughtTicks=0; ptsdThoughtTicks=0; ptsdThoughtIndex=0;
         hungerGrowlTicks=120; hungerThoughtIndex=0;
+        FOURTH_WALL.reset();
         previousWorldMuted=false;
         lastPtsd=false; lastPtsdFlashback=false;
         lastDepression=io.github.safedecimal.decayingaftermath.medical.DepressionType.NONE;
