@@ -23,14 +23,25 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             world.getServer().runCommand("gamemode survival @a");
             world.getServer().runOnServer(s->{var p=s.getPlayerList().getPlayers().getFirst();System.out.println("REAL_BEFORE_KILL: hp="+p.getHealth()+";mode="+ServerMedicalSystem.get(p).snapshot().mode()+";gameMode="+p.gameMode());});
             world.getServer().runCommand("kill @a");
+            context.waitFor(c->AftermathClient.active()&&AftermathClient.isDeathBlackoutPending());
+            context.waitTicks(4);
+            context.runOnClient(c->{
+                try {
+                    var field=AftermathClient.class.getDeclaredField("suicideDeathMusic");field.setAccessible(true);
+                    var cue=(MedicalMusicSound)field.get(null);
+                    if(cue==null||!cue.getIdentifier().equals(MedicalClient.id("death_music")))
+                        throw new AssertionError("Ordinary death did not start the shared death cue");
+                } catch (ReflectiveOperationException e) {throw new IllegalStateException(e);}
+                System.out.println("REAL_ORDINARY_DEATH_BLACKOUT: full_intro=true;cue=death_music");
+            });
             context.waitTicks(4);
             world.getServer().runOnServer(s->{var p=s.getPlayerList().getPlayers().getFirst();System.out.println("REAL_AFTER_KILL: hp="+p.getHealth()+";mode="+ServerMedicalSystem.get(p).snapshot().mode()+";gameMode="+p.gameMode()+";afterlife="+ServerAftermathSystem.active(p));});
             context.waitFor(c->AftermathClient.active()&&c.player.isSpectator());
-            context.waitFor(c->AftermathClient.currentMusic().equals("afterlife_lobby_time"));
+            context.waitFor(c->AftermathClient.currentMusic().equals("afterlife_lobby_time"),1000);
             context.waitTicks(60);
             context.runOnClient(c->{
                 if(c.gui.screen() instanceof DeathScreen||AftermathClient.depression())throw new AssertionError("Ordinary death branch failed");
-                if(AftermathClient.remainingSeconds()<330||AftermathClient.remainingSeconds()>360)throw new AssertionError("Not six-minute server timer");
+                if(AftermathClient.remainingSeconds()<320||AftermathClient.remainingSeconds()>360)throw new AssertionError("Not six-minute server timer");
                 if(AftermathClient.corpseCount()!=1)throw new AssertionError("No corpse without optional ragdoll mod");
                 System.out.println("REAL_ORDINARY_DEATH: vanilla_screen=false;spectator=true;timer=360s;corpse=present;music=Lobby Time");
             });
@@ -89,7 +100,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 player.die(source);
             });
             context.waitFor(c->AftermathClient.active()&&AftermathClient.depression()&&c.player.isSpectator());
-            context.waitFor(c->AftermathClient.currentMusic().equals("afterlife_depression"));context.waitTicks(65);
+            context.waitFor(c->AftermathClient.currentMusic().equals("afterlife_depression"),1000);context.waitTicks(65);
             context.runOnClient(c->{
                 if(c.gui.screen() instanceof DeathScreen)throw new AssertionError("Depression death opened vanilla screen");
                 if(!c.gameRenderer.getRequestedPostEffects().contains(MedicalClient.id("afterlife_monochrome")))throw new AssertionError("Monochrome effect missing");

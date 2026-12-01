@@ -54,14 +54,14 @@ public final class AftermathClient {
         ClientTickEvents.END_CLIENT_TICK.register(AftermathClient::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{clearSuicideBlackout();reset(client);supported=false;});
     }
-    public static void beginSuicideBlackout(MedicalMusicSound deathMusic) {
-        if (suicideDeathMusic != null && suicideDeathMusic != deathMusic) suicideDeathMusic.close();
-        suicideDeathMusic = deathMusic;
+    public static void beginDeathBlackout() {
+        if (suicideBlackout) return;
+        suicideDeathMusic = MedicalMusicSound.start("death_music", false, .9f);
         suicideBlackout = true;
         suicideBlackoutStartNanos = System.nanoTime();
         suicideBlackoutLastNanos = suicideBlackoutStartNanos;
     }
-    public static boolean isSuicideBlackoutPending() { return suicideBlackout; }
+    public static boolean isDeathBlackoutPending() { return suicideBlackout; }
     private static void clearSuicideBlackout() {
         suicideBlackout = false;
         if (suicideDeathMusic != null) {
@@ -82,9 +82,10 @@ public final class AftermathClient {
             if (client.player!=null) victim=client.player.getUUID();
             previousCamera=client.options.getCameraType(); client.options.setCameraType(CameraType.FIRST_PERSON);
             client.getMusicManager().stopPlaying();
+            if (payload.freshDeath()) beginDeathBlackout();
         }
         state=payload; syncedNanos=System.nanoTime();
-        if (client.gui.screen() instanceof DeathScreen) client.gui.setScreen(null);
+        if (payload.freshDeath() || client.gui.screen() instanceof DeathScreen) client.gui.setScreen(null);
     }
     public static boolean active() {
         var client=Minecraft.getInstance(); return state!=null && client.player!=null && client.level!=null;

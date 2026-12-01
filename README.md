@@ -27,6 +27,8 @@ Optional: Cruor Fabric `0.1.0-port.4` takes over wound droplets. Ragdollified Fa
 
 ## Build
 
+To use the depression overlay from your installed copy of Casualties Unknown, install `UnityPy==1.25.4` and run `python tools/import_cu_depression.py <CasualtiesUnknown_Data> <resourcepacks/abjection-cu-depression.zip>`. Enable the pack in Minecraft. The pack reads the original texture, preserves the Unity material and shader as raw data, and uses a GLSL port for rendering. The copied files are not shipped in the public JAR.
+
 On Windows:
 
 ```powershell

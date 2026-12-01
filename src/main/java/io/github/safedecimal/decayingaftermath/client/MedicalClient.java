@@ -197,7 +197,7 @@ public final class MedicalClient {
         if(action.startDying())dyingMusic=MedicalMusicSound.start("brain_dying_music",false);
         if(action.playDead()) {
             if(dyingMusic!=null) {dyingMusic.close();dyingMusic=null;}
-            deadMusic=MedicalMusicSound.start("death_music",false);
+            if (!AftermathClient.suppressDeathScreen()) deadMusic=MedicalMusicSound.start("death_music",false);
         }
         if(dyingMusic!=null) {
             dyingMusic.fadeTo(.8f,seconds);

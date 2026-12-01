@@ -8,6 +8,8 @@ import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
 public final class DecayingAftermathClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                io.github.safedecimal.decayingaftermath.medical.SeveredLimb.TYPE, SeveredLimbRenderer::new);
         ClientMedicalState.register();
         DefibScreen.register();
         SelfHarmScreen.register();

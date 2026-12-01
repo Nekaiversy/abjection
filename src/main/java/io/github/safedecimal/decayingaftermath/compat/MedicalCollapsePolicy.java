@@ -39,8 +39,8 @@ public final class MedicalCollapsePolicy {
     public static boolean cannotWalk(BodySnapshot snapshot) {
         if (snapshot == null) return false;
         Mode mode = snapshot.mode();
-        if (mode == Mode.DEAD) return false;
-        if (mode == Mode.UNCONSCIOUS || mode == Mode.DYING) return true;
+        if (mode == Mode.DEAD || mode == Mode.DYING) return false;
+        if (mode == Mode.UNCONSCIOUS) return true;
         PartSnapshot leftLeg = snapshot.part(BodyPart.LEFT_LEG);
         PartSnapshot rightLeg = snapshot.part(BodyPart.RIGHT_LEG);
         if (legIncapacitated(leftLeg) && legIncapacitated(rightLeg)) return true;
@@ -57,7 +57,7 @@ public final class MedicalCollapsePolicy {
     /** True when badly injured/suffering, yet still capable of walking/limping. */
     public static boolean severelyInjuredWalkable(BodySnapshot snapshot) {
         if (snapshot == null || snapshot.mode() == Mode.DEAD || cannotWalk(snapshot)) return false;
-        if (snapshot.mode() == Mode.LAST_STANDING) return true;
+        if (snapshot.mode() == Mode.LAST_STANDING || snapshot.mode() == Mode.DYING) return true;
         if (snapshot.condition() < 0.65f || snapshot.pain() >= 0.35f
                 || snapshot.blood() < 0.65f || snapshot.oxygen() < 0.70f || snapshot.energy() < 0.25f) {
             return true;

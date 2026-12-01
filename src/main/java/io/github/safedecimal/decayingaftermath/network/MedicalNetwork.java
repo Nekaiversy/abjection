@@ -114,10 +114,12 @@ public final class MedicalNetwork {
         BodyModel body=ServerMedicalSystem.get(player);
         if(request.action()==MedicalActionPayload.FINISH) {
             if(kind==TreatmentKind.AMPUTATION) {
-                if(!part.isLimb()||!MedicalItems.isAmputationTool(stack)||now-session.start<15) {
+                if(!part.isLimb()||!MedicalItems.isAmputationTool(stack)||session.spent<1-.0001f
+                        ||now-session.start<MedicalSupplyPolicy.ticksPerFill(kind)) {
                     SESSIONS.remove(player.getUUID());return;
                 }
                 if(body.amputate(part)) {
+                    io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(player,part);
                     MedicalInjurySounds.play(player, MedicalInjurySounds.AMPUTATION, .9f, .95f);
                     MedicalInjurySounds.onTrauma(player, 12);
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
@@ -147,11 +149,8 @@ public final class MedicalNetwork {
         }
         if(request.action()!=MedicalActionPayload.APPLY||stack.isEmpty())return;
         if(kind==TreatmentKind.AMPUTATION) {
-            if(!part.isLimb()||!MedicalItems.isAmputationTool(stack))return;
-            float cut = Math.clamp(request.amount(), 0.01f, 0.25f);
-            body.damage(part, cut * 3.0f, DamageKind.CUT);
-            ServerMedicalSystem.mirrorHealth(player);
-            sync(player, body.snapshot());
+            if(part.isLimb()&&MedicalItems.isAmputationTool(stack))
+                session.spent=Math.min(1,session.spent+Math.min(.1f,request.amount()));
             return;
         }
         if(MedicalItems.treatment(stack)!=kind)return;

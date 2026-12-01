@@ -11,6 +11,7 @@ public final class DecayingAftermath implements ModInitializer {
     @Override
     public void onInitialize() {
         io.github.safedecimal.decayingaftermath.medical.MedicalItems.register();
+        io.github.safedecimal.decayingaftermath.medical.SeveredLimb.register();
         io.github.safedecimal.decayingaftermath.medical.SurvivalItems.register();
         io.github.safedecimal.decayingaftermath.medical.SurvivalConfig.load();
         io.github.safedecimal.decayingaftermath.medical.MedicalLoot.register();

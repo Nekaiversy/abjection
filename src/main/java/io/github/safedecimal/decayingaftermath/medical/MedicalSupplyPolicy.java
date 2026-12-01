@@ -34,6 +34,7 @@ public final class MedicalSupplyPolicy {
         return new Packed(fullUnits, Math.max(0, residual));
     }
     public static int ticksPerFill(TreatmentKind kind) {
+        if (kind == TreatmentKind.AMPUTATION) return 100;
         return wrap(kind) ? 240 : kind == TreatmentKind.SPLINT ? 80 : kind.simpleTool()?60:120;
     }
     public static float treatmentAmount(TreatmentKind kind, float supply) {

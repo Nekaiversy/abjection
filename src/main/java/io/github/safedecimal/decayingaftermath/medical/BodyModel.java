@@ -363,6 +363,8 @@ public final class BodyModel {
             return true;
         }
         if (amputated[i] && (treatment == TreatmentKind.SPLINT)) return true;
+        boolean rescuing = mode == Mode.DYING;
+        float previousBlood = blood, previousBleeding = totalBleeding(), previousVital = vitalIntegrity();
         amount = treatment == TreatmentKind.BANDAGE || treatment == TreatmentKind.PRESSURE_DRESSING
                 ? Math.clamp(amount, 0, 12) : unit(amount);
         switch (treatment) {
@@ -430,6 +432,12 @@ public final class BodyModel {
             case REGENERATION_POTION -> {
                 regenerationTicks[i] = Math.min(1200, regenerationTicks[i] + Math.round(amount * 1200));
             }
+        }
+        if (rescuing && !inLavaNow) {
+            float improvement = Math.max(0, blood - previousBlood) * 1.5f
+                    + Math.max(0, previousBleeding - totalBleeding()) * 2f
+                    + Math.max(0, vitalIntegrity() - previousVital) * 2f;
+            dyingTicks = Math.min(DYING_TICKS, dyingTicks + Math.round(improvement * DYING_TICKS));
         }
         evaluateAndAlign(false);
         return true;
@@ -1090,8 +1098,13 @@ public final class BodyModel {
             mode = Mode.CONSCIOUS; // Intro expiry is not death or loss of the restored reserves.
         }
         if (mode == Mode.DYING) {
-            if (!extreme) { mode = Mode.UNCONSCIOUS; wakeTicks = 0; }
-            else {
+            if (!extreme && !inLavaNow) {
+                if (elapsedTick) dyingTicks = Math.min(DYING_TICKS, dyingTicks + 12);
+                if (dyingTicks < DYING_TICKS) return;
+                if (WakeRecovery.canStandEarly(snapshot())) finishFaintRecovery();
+                else { mode = Mode.UNCONSCIOUS; wakeTicks = 0; }
+                dyingTicks = -1;
+            } else {
                 if (inLavaNow) {
                     if (elapsedTick) dyingTicks -= 15;
                     if (vitalIntegrity() <= .04f || oxygen <= .08f) dyingTicks = 0;

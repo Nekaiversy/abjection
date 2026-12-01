@@ -196,12 +196,24 @@ class BodyVitalsTest {
         assertTrue(saved.bandageSlowAmount()[LEFT_ARM.ordinal()]>0);assertTrue(saved.anestheticTicks()[LEFT_ARM.ordinal()]>0);
     }
 
-    @Test void reloadAndBriefStateHoppingCannotRefillDyingGrace() {
+    @Test void reloadingOrTreatingTheWrongLimbCannotRefillDyingGrace() {
         BodyModel body=fragile();ticks(body,120);int before=body.saveState().dyingTicks();
         body=BodyModel.restoreState(body.saveState());assertEquals(before,body.saveState().dyingTicks());
-        body.treat(LEFT_ARM,TOURNIQUET,1);assertNotEquals(DYING,body.snapshot().mode());
-        body.damage(HEAD,40);assertEquals(DYING,body.snapshot().mode());
+        assertEquals(DYING,body.snapshot().mode());
+        body.treat(RIGHT_ARM,TOURNIQUET,1);
         assertEquals(before,body.saveState().dyingTicks());
+    }
+
+    @Test void stoppingActualBloodLossRefillsTheDyingRingAndEndsTheCountdown() {
+        BodyModel body=fragile();ticks(body,120);
+        assertEquals(DYING,body.snapshot().mode());
+        float before=body.snapshot().consciousnessProgress();
+        body.treat(LEFT_ARM,PRESSURE_DRESSING,.1f);
+        assertEquals(DYING,body.snapshot().mode());
+        assertTrue(body.snapshot().consciousnessProgress()>before);
+        body.treat(LEFT_ARM,TOURNIQUET,1);
+        assertNotEquals(DYING,body.snapshot().mode());
+        assertEquals(-1,body.saveState().dyingTicks());
     }
 
     @Test void oldOrdinalAndOldLastStandingSavesRemainSafe() {

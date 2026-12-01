@@ -35,7 +35,9 @@ public final class MedicalProcedureScreen extends Screen {
     private float delivered;
     private float toolWork;
     private float amputationProgress;
-    private int amputationSawTicks;
+    private static final int CUT_Y = 104;
+    private static final int CUT_CENTER_X = 128;
+    private double sawDistance;
     private MedicalLoopSound syringeLoop;
     private static final int SYRINGE_HEIGHT=123;
     private static final double SYRINGE_ENTRY_Y=128+219*.25,SYRINGE_END_Y=128+345*.25;
@@ -120,13 +122,25 @@ public final class MedicalProcedureScreen extends Screen {
         if(sourceExhausted) {if(MedicalSupplyPolicy.installation(kind)&&completed)finish();else onClose();return;}
         previousObjectX=objectX;previousObjectY=objectY;previousAngle=angle;hand.beginTick();
         for(int i=0;i<3&&!ended;i++) {
+            double previousHandX=hand.x();
             hand.step(pointerX,pointerY,isWrap()&&holding,ClientMedicalState.snapshot().pain(),
                     ClientMedicalState.snapshot().consciousness(),ClientMedicalState.snapshot().energy());
             if(isWrap())hand.outsideRadius(250);
-            if(isAmputation())interactAmputation(CuHandMotion.STEP);
+            if(isAmputation())interactAmputation(previousHandX);
             else if(holding)interact(CuHandMotion.STEP);
         }
         if(ended)return;
+        if(isAmputation()) {
+            float gain=budget.grant(Math.max(0,elapsed-4),(float)(sawDistance/520),1-amputationProgress);
+            sawDistance=0;
+            if(gain>0) {
+                amputationProgress=Math.min(1,amputationProgress+gain);
+                ClientMedicalState.sendTreatment(slot,part,kind,gain);
+                if(elapsed%7==0)MedicalClient.sound("procedure_bandage",.55f,.55f);
+                if(amputationProgress>=1-.0001f)finish();
+            }
+            return;
+        }
         if(completed&&!minecraft.player.hasInfiniteMaterials())queueUse(Math.max(0,remaining-outstanding-pendingUse));
         flushUse();syncSupply();
         if(completed&&minecraft.player.hasInfiniteMaterials()&&elapsed>=50) {finish();return;}
@@ -167,28 +181,11 @@ public final class MedicalProcedureScreen extends Screen {
         if(minecraft.player.hasInfiniteMaterials()&&!MedicalSupplyPolicy.installation(kind)&&budget.delivered()>=1-MedicalSupplyPolicy.EMPTY)
             budget=new ProcedureBudget(Math.max(0,elapsed-4),MedicalSupplyPolicy.ticksPerFill(kind));
     }
-    private void interactAmputation(double seconds) {
-        double cutLineY = 92.0 + amputationProgress * 76.0;
-        objectX = Math.clamp(hand.x() - 16.0, 20.0, 204.0);
-        objectY = Math.clamp(hand.y() - 16.0, 20.0, cutLineY);
-        boolean atLimbX = Math.abs(hand.x() - 128.0) <= 34.0;
-        boolean cutting = !completed && atLimbX && hand.y() >= cutLineY - 6.0;
-        double speedX = Math.abs(hand.velocityX());
-        if (cutting && speedX > 12.0) {
-            float gain = (float) (speedX * 0.00055 * seconds * 20.0);
-            amputationProgress = Math.min(1.0f, amputationProgress + gain);
-            amputationSawTicks++;
-            if (amputationSawTicks % 8 == 0) {
-                MedicalClient.sound("procedure_bandage", 0.55f, 0.55f);
-                ClientMedicalState.sendTreatment(slot, part, kind, Math.min(0.25f, gain * 4f));
-            }
-            if (amputationProgress >= 1.0f && !completed) {
-                completed = true;
-                holding = false;
-                MedicalClient.sound("heartbeat_heavy", 0.9f, 0.75f);
-                finish();
-            }
-        }
+    private void interactAmputation(double previousHandX) {
+        if (!holding || Math.abs(pointerY-CUT_Y)>15 || Math.abs(hand.y()-CUT_Y)>22) return;
+        double from=Math.clamp(previousHandX,CUT_CENTER_X-50,CUT_CENTER_X+50);
+        double to=Math.clamp(hand.x(),CUT_CENTER_X-50,CUT_CENTER_X+50);
+        if (Math.abs(hand.velocityX())>7) sawDistance+=Math.abs(to-from);
     }
 
     private void interact(double seconds) {
@@ -308,10 +305,9 @@ public final class MedicalProcedureScreen extends Screen {
             var grip=ProcedureToolPose.grip(0,0,0,0,gripLocalX,gripLocalY,visualAngle*3);
             toolX=handX-grip.x();toolY=handY-grip.y();
         } else if(isAmputation()) {
-            double cutLineY = 92.0 + amputationProgress * 76.0;
-            toolX = Math.clamp(handX - 16.0, 20.0, 204.0);
-            toolY = Math.clamp(handY - 16.0, 20.0, cutLineY);
-            handY = Math.min(handY, cutLineY + 6.0);
+            if(holding&&Math.abs(pointerY-CUT_Y)<=15) handY=CUT_Y;
+            toolX=handX-16;
+            toolY=handY-16;
         } else if(draggingTool()) {
             var grip=ProcedureToolPose.grip(toolX,toolY,pivotX(),pivotY(),gripLocalX,gripLocalY,toolAngle());
             handX=grip.x();handY=grip.y();
@@ -355,12 +351,11 @@ public final class MedicalProcedureScreen extends Screen {
                         MedicalStatusIcons.disinfectionColor(state));
             }
         } else if(isAmputation()) {
-            drawSelectedPart(graphics,111,80,34,116);
-            int cutY = Math.round(92f + amputationProgress * 76f);
+            ProcedureVisuals.part(graphics,part,111,80,34,116);
             var limbBox = CuProcedureGeometry.part(part, 111, 80, 34, 116);
-            int bleedH = Math.max(2, Math.round(amputationProgress * 18f));
-            graphics.fill(limbBox.x(), cutY - bleedH / 2, limbBox.x() + limbBox.width(), cutY + 2, 0xCC9C0D16);
-            graphics.fill(limbBox.x() - 6, cutY, limbBox.x() + limbBox.width() + 6, cutY + 2, 0xFFFF7070);
+            graphics.fill(limbBox.x()-12,CUT_Y,limbBox.x()+limbBox.width()+12,CUT_Y+1,0xFFAA968D);
+            int cutWidth=Math.round(limbBox.width()*amputationProgress);
+            if(cutWidth>0)graphics.fill(limbBox.x(),CUT_Y-1,limbBox.x()+cutWidth,CUT_Y+2,0xFFE04C4B);
         } else if(kind.simpleTool()) {
             drawSelectedPart(graphics,111,80,34,116);
             if(!holding)drawSimpleTool(graphics,toolX,toolY);
@@ -436,7 +431,9 @@ public final class MedicalProcedureScreen extends Screen {
         case SALINE->0xFFB7DAE3;case NALOXONE->0xFFDCB559;case COMBAT_STIMULANT->0xFFE59A45;
         case BOTCHED_INJECTION->0xFF84AF3E;default->0xFF0084AD;};}
     private void drawSimpleTool(GuiGraphicsExtractor graphics,double x,double y) {
-        graphics.pose().pushMatrix();graphics.pose().translate((float)x+16,(float)y+16);graphics.pose().scale(2,2);
+        graphics.pose().pushMatrix();graphics.pose().translate((float)x+16,(float)y+16);
+        if(isAmputation())graphics.pose().rotate((float)(Math.PI/4));
+        graphics.pose().scale(2,2);
         graphics.item(source(),-8,-8);graphics.pose().popMatrix();
     }
     private void drawPotion(GuiGraphicsExtractor graphics,double x,double y) {

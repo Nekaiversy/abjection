@@ -27,6 +27,15 @@ Abjection (ранее *Decaying Aftermath*) — самостоятельный �
 
 ## Сборка
 
+Для эффекта депрессии из установленной Casualties Unknown собери локальный ресурспак:
+
+```powershell
+py -m pip install UnityPy==1.25.4
+py tools/import_cu_depression.py "C:\Program Files (x86)\Steam\steamapps\common\Casualties Unknown\CasualtiesUnknown_Data" "$env:APPDATA\.minecraft\resourcepacks\abjection-cu-depression.zip"
+```
+
+Включи `abjection-cu-depression.zip` в настройках наборов ресурсов. Для отдельного профиля лаунчера укажи `resourcepacks` этого профиля. Пак использует оригинальный `depressionoverlay`; материал и компилированный шейдер Unity сохранены без изменений, Minecraft рендерит эффект через GLSL. В публичный JAR эти файлы не входят.
+
 Windows:
 
 ```powershell

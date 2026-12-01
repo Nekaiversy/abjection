@@ -128,7 +128,7 @@ public final class ServerAftermathSystem {
         SESSIONS.put(player.getUUID(),session);
         MedicalNetwork.cancelProcedures(player); DefibNetwork.cancelFor(player);
         io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
-        sync(player,session,true);
+        sync(player,session,true,true);
     }
     private static void tick(MinecraftServer server) {
         for (ServerPlayer initial : new ArrayList<>(server.getPlayerList().getPlayers())) {
@@ -187,10 +187,13 @@ public final class ServerAftermathSystem {
                 player.getFoodData().getFoodLevel(),player.getFoodData().getSaturationLevel()));
     }
     private static void sync(ServerPlayer player, Session session, boolean active) {
+        sync(player,session,active,false);
+    }
+    private static void sync(ServerPlayer player, Session session, boolean active, boolean freshDeath) {
         if (ServerPlayNetworking.canSend(player,AftermathPayload.TYPE))
             ServerPlayNetworking.send(player,new AftermathPayload(active,session.depression,
                     Math.max(0,session.remainingTicks),session.token,session.dimension.identifier(),
-                    session.anchor.x,session.anchor.y,session.anchor.z,session.yaw,session.corpseId));
+                    session.anchor.x,session.anchor.y,session.anchor.z,session.yaw,session.corpseId,freshDeath));
     }
     public static void save(ServerPlayer player, ValueOutput output) {
         Session session=SESSIONS.get(player.getUUID());

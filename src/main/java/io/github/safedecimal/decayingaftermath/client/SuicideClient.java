@@ -133,7 +133,7 @@ public final class SuicideClient {
     }
 
     public static void extractOverlay(GuiGraphicsExtractor graphics) {
-        if (AftermathClient.isSuicideBlackoutPending()) {
+        if (AftermathClient.isDeathBlackoutPending()) {
             graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF000000);
             return;
         }
@@ -168,8 +168,7 @@ public final class SuicideClient {
             flashTicks = 0;
             client.getSoundManager().stop(Identifier.fromNamespaceAndPath("abjection", "selfdestruct1"), SoundSource.PLAYERS);
             ThoughtTyper.reset();
-            MedicalMusicSound deathMusic = MedicalMusicSound.start("death_music", false, 0.9f);
-            AftermathClient.beginSuicideBlackout(deathMusic);
+            AftermathClient.beginDeathBlackout();
         }
     }
 

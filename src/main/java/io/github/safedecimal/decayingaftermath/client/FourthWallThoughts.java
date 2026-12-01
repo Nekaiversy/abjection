@@ -7,10 +7,10 @@ import java.util.random.RandomGenerator;
 
 final class FourthWallThoughts {
     private static final int TICKS_PER_MINUTE = 60 * 20;
-    static final int FIRST_DELAY = 8 * TICKS_PER_MINUTE;
-    static final int MIN_DELAY = 12 * TICKS_PER_MINUTE;
-    static final int MAX_DELAY = 18 * TICKS_PER_MINUTE;
-    static final int VARIANTS = 24;
+    static final int FIRST_DELAY = 20 * TICKS_PER_MINUTE;
+    static final int MIN_DELAY = 35 * TICKS_PER_MINUTE;
+    static final int MAX_DELAY = 55 * TICKS_PER_MINUTE;
+    static final int VARIANTS = 36;
     private final RandomGenerator random;
     private final List<Integer> variants = new ArrayList<>(VARIANTS);
     private int remaining = FIRST_DELAY;
