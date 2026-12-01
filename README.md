@@ -8,6 +8,7 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 
 - **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).
 - **Interactive treatment procedures**: bandaging, pressure dressings, splints, tourniquets, antiseptic sprays, local anesthetics, tweezers extraction, chest drains, blood/saline bags, syringes, and AED / manual defibrillators.
+- **Fracture recovery**: about 2 minutes in active survival play with a splint, or 4 without, when the limb can heal. A tourniquet or severe complications can pause recovery. Hover the injured limb in the medical inventory to see its progress.
 - **Vitals & physiology**: blood volume, oxygenation, red cells/plasma, pain, consciousness, energy, cardiac rhythm/arrest, hydration, nutrition, body temperature, encumbrance, and infection progression.
 - **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
 - **Survival feedback**: characters may refuse repetitive food unless very hungry and sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.

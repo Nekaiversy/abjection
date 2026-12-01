@@ -33,6 +33,7 @@
   "abjection.stat.drug": "DRUG %s",
   "abjection.body_status": "%s%s",
   "abjection.status.fractured": " / fractured",
+  "abjection.status.bone_recovery": "Fracture healing: %s%%",
   "abjection.status.bleeding": " / external bleeding",
   "abjection.status.bleed_type.heading": "Bleeding",
   "abjection.status.bleed_type.capillary": "Capillary",

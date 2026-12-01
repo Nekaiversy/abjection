@@ -288,6 +288,18 @@ class MedicalUiRenderingTest {
         for(int i=0;i<types.length;i++) assertEquals(Component.translatable(types[i].translationKey),tooltip.get(i+1));
     }
 
+    @Test void fractureTooltipDisplaysOnlyActiveRecoveryProgress() {
+        var model = new io.github.safedecimal.decayingaftermath.medical.BodyModel();
+        var arm = BodyPart.LEFT_ARM;
+        model.adminSetFracture(arm, true);
+        model.adminSetSplint(arm, true);
+        for (int tick = 0; tick < 20 * 60; tick++) model.tick(false, false);
+        var progress = Component.translatable("abjection.status.bone_recovery", 50);
+        assertTrue(MedicalInventoryScreen.bodyTooltip(arm, model.snapshot().part(arm)).contains(progress));
+        for (int tick = 0; tick < 20 * 60; tick++) model.tick(false, false);
+        assertEquals(1, MedicalInventoryScreen.bodyTooltip(arm, model.snapshot().part(arm)).size());
+    }
+
     @Test void internalOnlyBleedingDrawsNoSurfaceSeverityOrType() throws Exception {
         var concealed=new BodySnapshot.PartSnapshot(1,0,0,false,false,false,false,0,false,false,
                 0,0,.3f,false,false,1);

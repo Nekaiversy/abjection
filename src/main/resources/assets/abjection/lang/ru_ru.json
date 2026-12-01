@@ -33,6 +33,7 @@
   "abjection.stat.drug": "ПРЕПАРАТ %s",
   "abjection.body_status": "%s%s",
   "abjection.status.fractured": " / перелом",
+  "abjection.status.bone_recovery": "Срастание: %s%%",
   "abjection.status.bleeding": " / наружное кровотечение",
   "abjection.status.bleed_type.heading": "Кровотечение",
   "abjection.status.bleed_type.capillary": "Капиллярное",

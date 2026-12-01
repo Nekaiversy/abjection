@@ -24,7 +24,7 @@ class RemovableDevicesTest {
     }
     @Test void healedSplintStaysInstalledUntilManualRemovalAndSurvivesSaving() {
         var b=new BodyModel();b.damage(LEFT_LEG,10,DamageKind.BLUNT);b.treat(LEFT_LEG,SPLINT,1);
-        for(int i=0;i<BodyModel.BONE_HEAL_TICKS+100;i++)b.tick(still());
+        for(int i=0;i<20*60*2;i++)b.tick(still());
         assertFalse(b.snapshot().part(LEFT_LEG).fractured());assertTrue(b.snapshot().part(LEFT_LEG).splinted());
         var restored=BodyModel.restoreState(b.saveState());assertTrue(restored.removeSplint(LEFT_LEG));
         assertFalse(restored.snapshot().part(LEFT_LEG).splinted());assertFalse(restored.snapshot().part(LEFT_LEG).fractured());

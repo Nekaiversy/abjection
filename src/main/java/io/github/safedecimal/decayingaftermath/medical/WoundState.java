@@ -32,7 +32,8 @@ public record WoundState(float[] burns,float[] internalBleeding,boolean[] openWo
         int[] bones=new int[COUNT];var suppressed=new BleedProfile[COUNT];boolean[] cold=new boolean[COUNT];
         for(BodyPart part:BodyPart.values()) {
             var p=body.part(part); int i=part.ordinal(); burns[i]=p.burn(); bleeds[i]=p.internalBleeding();
-            open[i]=p.openWound(); foreign[i]=p.foreignBody(); bones[i]=Math.round(p.boneRecovery()*BodyModel.BONE_HEAL_TICKS);
+            open[i]=p.openWound(); foreign[i]=p.foreignBody();
+            bones[i] = p.fractured() ? Math.round(p.boneRecovery() * BodyModel.BONE_HEAL_TARGET) : 0;
             suppressed[i]=p.tourniquet()?BleedProfile.legacy((1-p.integrity())*.18f):BleedProfile.NONE;
             cold[i]=p.coldInjury(); amp[i]=p.amputated(); soak[i]=p.bandageSoak();
         }

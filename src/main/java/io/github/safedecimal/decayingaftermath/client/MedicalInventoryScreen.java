@@ -226,6 +226,10 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
                 +(part.tourniquet()?Component.translatable("abjection.status.remove_tourniquet").getString():"")
                 +(part.splinted()?Component.translatable("abjection.status.remove_splint").getString():"")));
         for(var type:MedicalStatusIcons.bleedingTypes(part)) lines.add(Component.translatable(type.translationKey));
+        if (part.fractured()) {
+            int progress = Math.min(99, (int) (part.boneRecovery() * 100));
+            lines.add(Component.translatable("abjection.status.bone_recovery", progress));
+        }
         return List.copyOf(lines);
     }
     @Override protected void extractTooltip(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {

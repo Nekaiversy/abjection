@@ -19,7 +19,9 @@ public final class BodyModel {
     public static final int LAST_STANDING_BOOST_TICKS = 20 * 300;
     public static final int DYING_TICKS = 20 * 60;
     public static final int WAKE_UP_TICKS = 20 * 6;
-    public static final int BONE_HEAL_TICKS = 20 * 60 * 8; // Deliberately compressed game recovery time.
+    static final int BONE_HEAL_TARGET = 9600;
+    private static final int SPLINTED_BONE_HEAL_RATE = 4;
+    private static final int UNSPLINTED_BONE_HEAL_RATE = 2;
     public static final int FULL_SLEEP_TICKS = 20 * 60;
     public static final int MIN_CONSCIOUS_WAKE_TICKS = 20 * 8;
     private static final int PARTS = BodyPart.values().length;
@@ -574,12 +576,14 @@ public final class BodyModel {
                 // This is the selected potion treatment, never hunger/natural regeneration.
                 if(perfused)integrity[i] = unit(integrity[i] + .00012f);
             }
-            if(fractured[i] && perfused && oxygen>.6f && blood>.5f && survival.nutrition()>.25f
-                    && infection[i]<.35f && !tourniquet[i]) {
-                if(splinted[i]) boneHealing[i]++;
-                else if(moving) boneHealing[i]=Math.max(0,boneHealing[i]-2);
-                int needed=BONE_HEAL_TICKS*(integrity[i]<.4f?2:1);
-                if(boneHealing[i]>=needed) { fractured[i]=false; boneHealing[i]=0; }
+            if (fractured[i] && cardiacTicks >= 0 && !tourniquet[i] && oxygen > .45f && blood > .25f
+                    && survival.nutrition() > .10f && survival.oxygenDelivery(1 - lungCollapse) > .35f
+                    && infection[i] < .65f) {
+                boneHealing[i] += splinted[i] ? SPLINTED_BONE_HEAL_RATE : UNSPLINTED_BONE_HEAL_RATE;
+                if (boneHealing[i] >= BONE_HEAL_TARGET) {
+                    fractured[i] = false;
+                    boneHealing[i] = 0;
+                }
             }
             if(burns[i]>0 && integrity[i]>.7f && perfused && infection[i]<.25f)
                 burns[i]=Math.max(0,burns[i]-.000004f);
@@ -845,7 +849,7 @@ public final class BodyModel {
             parts[i] = new PartSnapshot(integrity[i], bleeding[i], limbPain(i), fractured[i],
                     bandaged[i], splinted[i], tourniquet[i], infection[i], disinfectionTicks[i] > 0,
                     anestheticTicks[i] > 40, bandageSlowAmount[i],burns[i],internalBleeding[i],openWounds[i],
-                    foreignBodies[i],fractured[i]?Math.clamp((float)boneHealing[i]/BONE_HEAL_TICKS,0,1):1,coldInjuries[i],
+                    foreignBodies[i],fractured[i]?Math.clamp((float)boneHealing[i]/BONE_HEAL_TARGET,0,1):1,coldInjuries[i],
                     disinfectionTicks[i], infectionDelta(i), amputated[i], bandageSoak[i]);
             totalIntegrity += integrity[i];
         }
@@ -1057,7 +1061,8 @@ public final class BodyModel {
             tourniquet[i] = value.tourniquet();
             infection[i] = value.infection();
             burns[i]=value.burn(); internalBleeding[i]=value.internalBleeding(); openWounds[i]=value.openWound();
-            foreignBodies[i]=value.foreignBody(); boneHealing[i]=Math.round(value.boneRecovery()*BONE_HEAL_TICKS);
+            foreignBodies[i]=value.foreignBody();
+            boneHealing[i] = value.fractured() ? Math.round(value.boneRecovery() * BONE_HEAL_TARGET) : 0;
             coldInjuries[i]=value.coldInjury();
             amputated[i]=value.amputated();
             bandageSoak[i]=value.bandageSoak();

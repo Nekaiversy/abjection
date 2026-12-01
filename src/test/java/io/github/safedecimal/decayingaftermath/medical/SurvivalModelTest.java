@@ -16,9 +16,42 @@ class SurvivalModelTest {
         assertEquals(0,blunt.snapshot().part(LEFT_ARM).infection());
     }
     @Test void normalSplintedBoneRecoveryTakesTimeAndDoesNotComeFromPainkillers() {
-        BodyModel b=new BodyModel();b.damage(LEFT_LEG,8,DamageKind.BLUNT);b.treat(LEFT_LEG,SPLINT,1);
-        b.treat(TORSO,PAINKILLERS,1);ticks(b,100);assertTrue(b.snapshot().part(LEFT_LEG).fractured());
-        ticks(b,BodyModel.BONE_HEAL_TICKS+100);assertFalse(b.snapshot().part(LEFT_LEG).fractured());
+        var model = new BodyModel();
+        model.damage(LEFT_LEG, 8, DamageKind.BLUNT);
+        assertTrue(model.treat(LEFT_LEG, SPLINT, 1));
+        model.treat(TORSO, PAINKILLERS, 1);
+        assertEquals(0f, model.snapshot().part(LEFT_LEG).boneRecovery());
+        ticks(model, 20 * 60 * 2 - 1);
+        assertTrue(model.snapshot().part(LEFT_LEG).fractured());
+        ticks(model, 1);
+        assertFalse(model.snapshot().part(LEFT_LEG).fractured());
+        assertEquals(1f, model.snapshot().part(LEFT_LEG).boneRecovery());
+    }
+    @Test void unsplintedFractureHealsWhileWalkingAndKeepsProgressOnReload() {
+        var model = new BodyModel();
+        model.damage(LEFT_LEG, 8, DamageKind.BLUNT);
+        model.adminSetPart(LEFT_LEG, "integrity", .35f);
+        for (int tick = 0; tick < 20 * 60 * 2; tick++) model.tick(false, true);
+        assertEquals(.5f, model.snapshot().part(LEFT_LEG).boneRecovery());
+        var restored = BodyModel.restoreState(model.saveState());
+        assertEquals(.5f, restored.snapshot().part(LEFT_LEG).boneRecovery());
+        for (int tick = 0; tick < 20 * 60 * 2 - 1; tick++) restored.tick(false, true);
+        assertTrue(restored.snapshot().part(LEFT_LEG).fractured());
+        restored.tick(false, true);
+        assertFalse(restored.snapshot().part(LEFT_LEG).fractured());
+    }
+    @Test void aTourniquetPausesBoneRecoveryAndRemovalResumesWithoutResetting() {
+        var model = new BodyModel();
+        model.damage(LEFT_ARM, 8, DamageKind.BLUNT);
+        ticks(model, 120);
+        float progress = model.snapshot().part(LEFT_ARM).boneRecovery();
+        assertTrue(progress > 0);
+        assertTrue(model.treat(LEFT_ARM, TOURNIQUET, 1));
+        ticks(model, 120);
+        assertEquals(progress, model.snapshot().part(LEFT_ARM).boneRecovery());
+        assertTrue(model.removeTourniquet(LEFT_ARM));
+        ticks(model, 1);
+        assertTrue(model.snapshot().part(LEFT_ARM).boneRecovery() > progress);
     }
     @Test void salineDoesNotRestoreErythrocytes() {
         BodyModel b=BodyModel.restore(new BodySnapshot(1,.4f,1,0,0,72,BodySnapshot.Mode.CONSCIOUS,1,new BodyModel().snapshot().parts()));
