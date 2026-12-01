@@ -266,9 +266,7 @@ public final class AftermathClient {
             int bottom = Math.min(graphics.guiHeight(), Math.ceilDiv(y + height, tile) * tile);
             for (int row = top; row < bottom; row += tile) {
                 for (int column = left; column < right; column += tile) {
-                    int shade = ((column / tile * 7) ^ (row / tile * 13)) & 3;
-                    int color = 0xFF000000 | (shade * 7) * 0x010101;
-                    graphics.fill(column, row, Math.min(column + tile, right), Math.min(row + tile, bottom), color);
+                    graphics.fill(column, row, Math.min(column + tile, right), Math.min(row + tile, bottom), 0xFF000000);
                 }
             }
         } else {
