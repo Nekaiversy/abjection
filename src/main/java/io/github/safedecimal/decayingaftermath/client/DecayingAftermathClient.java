@@ -3,6 +3,9 @@ package io.github.safedecimal.decayingaftermath.client;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.material.FogType;
 import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
 
 public final class DecayingAftermathClient implements ClientModInitializer {
@@ -19,6 +22,14 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         io.github.safedecimal.decayingaftermath.compat.RagdollImpactSounds.register();
         MedicalClient.register();
         AftermathClient.register();
+        LevelExtractionEvents.END_EXTRACTION.register(context -> {
+            var client = Minecraft.getInstance();
+            var state = context.levelState();
+            int skyMood = state.cameraRenderState.fogType == FogType.NONE ? SurvivalPerception.mood(client) : 0;
+            SurvivalPerception.brightenSky(state.skyRenderState, skyMood);
+            var apparition = MoodApparitions.extract(client, context.deltaTracker().getGameTimeDeltaPartialTick(false));
+            if (apparition != null) state.entityRenderStates.add(apparition);
+        });
         net.minecraft.client.gui.screens.MenuScreens.register(
                 io.github.safedecimal.decayingaftermath.medical.MedicalItems.CHEMICAL_WORKBENCH_MENU,
                 ChemicalWorkbenchScreen::new);
@@ -32,6 +43,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
             io.github.safedecimal.decayingaftermath.compat.CruorVisualCompatibility.reset();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            MoodApparitions.tick(client);
             io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.tick();
             SelfHarmScreen.ensureOpen(client);
             SuicideClient.tick(client);

@@ -28,6 +28,8 @@
     "AftermathMouseMixin",
     "AftermathGuiMixin",
     "AftermathVisionMixin",
+    "GameRendererAccessor",
+    "MoodSkyMixin",
     "AftermathRedactionMixin",
     "InjuredPoseMixin",
     "AvatarRendererMixin",

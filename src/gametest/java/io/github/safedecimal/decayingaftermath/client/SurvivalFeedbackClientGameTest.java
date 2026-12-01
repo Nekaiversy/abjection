@@ -1,5 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
+import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
 import io.github.safedecimal.decayingaftermath.compat.CruorVisualCompatibility;
 import io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
@@ -8,12 +10,19 @@ import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
@@ -87,8 +96,62 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
             });
             context.waitFor(client -> client.gameRenderer.getRequestedPostEffects().contains(SurvivalVision.STRONG_PIXELS));
             context.takeScreenshot("survival-heat-pixels");
+            var medicalSound = context.computeOnClient(client -> MedicalLoopSound.start("heartbeat", .5f, 1f));
+            context.waitFor(client -> client.getSoundManager().isActive(medicalSound));
+            context.runOnClient(client -> {
+                if (hasEcho(client, medicalSound)) throw new AssertionError("Normal mood echoed a sound");
+            });
+            var phantomAndSkyShown = new AtomicBoolean();
+            context.runOnClient(client -> LevelExtractionEvents.END_EXTRACTION.register(render -> {
+                if (phantomAndSkyShown.get()) return;
+                var figure = MoodApparitions.current();
+                if (figure == null || !render.levelState().entityRenderStates.stream()
+                        .anyMatch(state -> state.entityType == figure.getType() && Math.abs(state.x - figure.getX()) < .001
+                                && Math.abs(state.z - figure.getZ()) < .001)) return;
+                if (client.level.getEntity(figure.getId()) != null) throw new AssertionError("Apparition registered in the world");
+                var sky = render.levelState().skyRenderState;
+                if (sky.skyColor == null || sky.skyColor.x() < .82f) throw new AssertionError("Extreme mood did not brighten the sky");
+                phantomAndSkyShown.set(true);
+            }));
+            world.getServer().runCommand("time set midnight");
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                var survival = ServerMedicalSystem.get(player).survival();
+                survival.adminSetSurvival(1, 1, 37, 0, 0, 0);
+                survival.mental().adminSetMood(-1);
+                ServerMedicalSystem.syncNow(player);
+            });
+            context.waitFor(client -> SurvivalPerception.mood(client) <= -95);
+            var vanillaSound = context.computeOnClient(client -> {
+                var sound = SimpleSoundInstance.forUI(SoundEvents.ENDER_DRAGON_GROWL, 1f, .7f);
+                client.getSoundManager().play(sound);
+                return sound;
+            });
+            context.waitFor(client -> hasEcho(client, medicalSound) && hasEcho(client, vanillaSound));
+            context.waitFor(client -> phantomAndSkyShown.get());
+            try {
+                var screenshot = ImageIO.read(context.takeScreenshot("survival-extreme-mood").toFile());
+                int skyPixel = screenshot.getRGB(screenshot.getWidth() / 2, screenshot.getHeight() / 7);
+                if ((skyPixel >>> 8 & 255) < 150) throw new AssertionError("The rendered night sky is still dark");
+            } catch (java.io.IOException error) {
+                throw new AssertionError("Could not read the night-sky screenshot", error);
+            }
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                ServerMedicalSystem.healFully(player);
+            });
+            context.waitFor(client -> !SurvivalPerception.distorted(SurvivalPerception.mood(client))
+                    && MoodApparitions.current() == null && !hasEcho(client, medicalSound));
+            context.runOnClient(client -> medicalSound.close());
+            System.out.println("REAL_MOOD_PERCEPTION: vanilla_and_mod_echo=true;unregistered_apparition=true;bright_night_sky=true;cleared=true");
             System.out.println("SURVIVAL_FEEDBACK_CLIENT_PASS");
         }
+    }
+
+    private static boolean hasEcho(Minecraft client, SoundInstance original) {
+        var engine = ((SoundManagerAccessor) client.getSoundManager()).decayingAftermath$engine();
+        return ((SoundEngineAccessor) engine).decayingAftermath$channels().keySet().stream()
+                .anyMatch(sound -> sound instanceof DistortedEcho echo && echo.original() == original && engine.isActive(echo));
     }
 
     private static float nativeBleeding(int playerId) {
