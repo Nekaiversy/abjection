@@ -1,20 +1,45 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.random.RandomGenerator;
+
 final class FourthWallThoughts {
-    static final int FIRST_DELAY = 10 * 20;
-    static final int VARIANTS = 8;
+    private static final int TICKS_PER_MINUTE = 60 * 20;
+    static final int FIRST_DELAY = 8 * TICKS_PER_MINUTE;
+    static final int MIN_DELAY = 12 * TICKS_PER_MINUTE;
+    static final int MAX_DELAY = 18 * TICKS_PER_MINUTE;
+    static final int VARIANTS = 24;
+    private final RandomGenerator random;
+    private final List<Integer> variants = new ArrayList<>(VARIANTS);
     private int remaining = FIRST_DELAY;
-    private int next;
+    private int next = VARIANTS;
+    private int lastVariant = -1;
+
+    FourthWallThoughts() {
+        this(RandomGenerator.getDefault());
+    }
+
+    FourthWallThoughts(RandomGenerator random) {
+        this.random = random;
+        for (int variant = 0; variant < VARIANTS; variant++) variants.add(variant);
+    }
 
     String tick(boolean gameplay, boolean idle) {
         if (!gameplay) return null;
         if (remaining > 0) remaining--;
         if (remaining > 0 || !idle) return null;
-        int variant = next;
-        next = (next + 1) % VARIANTS;
-        remaining = (35 + variant * 7 % 19) * 20;
+        if (next == VARIANTS) {
+            Collections.shuffle(variants, random);
+            if (variants.getFirst() == lastVariant) Collections.swap(variants, 0, 1);
+            next = 0;
+        }
+        int variant = variants.get(next++);
+        lastVariant = variant;
+        remaining = random.nextInt(MIN_DELAY, MAX_DELAY + 1);
         return "abjection.thought.fourth_wall." + variant;
     }
 
-    void reset() { remaining = FIRST_DELAY; next = 0; }
+    void reset() { remaining = FIRST_DELAY; }
 }
