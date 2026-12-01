@@ -5,7 +5,7 @@ public enum TreatmentKind {
     HEALING_POTION, REGENERATION_POTION, POTION, ANESTHETIC, ANTISEPTIC,
     ANTIBIOTICS, PAINKILLERS, NALOXONE, COAGULANT, COMBAT_STIMULANT,
     BLOOD_BAG, SALINE, ICE_PACK, CHEST_DRAIN, REMOVE_FOREIGN_BODY,
-    ANTIDEPRESSANT, ANXIOLYTIC, HERBAL_TEA, BOTCHED_INJECTION, AMPUTATION;
+    ANTIDEPRESSANT, ANXIOLYTIC, HERBAL_TEA, BOTCHED_INJECTION, AMPUTATION, LOBOTOMY;
 
     public boolean requiresLimb() { return this == SPLINT || this == TOURNIQUET || this == AMPUTATION; }
     public boolean injection() {
@@ -17,7 +17,7 @@ public enum TreatmentKind {
         return this == ANTIBIOTICS || this == PAINKILLERS || this == COAGULANT
                 || this == ANTIDEPRESSANT || this == ANXIOLYTIC || this == HERBAL_TEA;
     }
-    public boolean simpleTool() { return this == ICE_PACK || this == CHEST_DRAIN || this == REMOVE_FOREIGN_BODY; }
+    public boolean simpleTool() { return this == ICE_PACK || this == CHEST_DRAIN || this == REMOVE_FOREIGN_BODY || this == LOBOTOMY; }
     public boolean reusable() { return this == REMOVE_FOREIGN_BODY; }
     public boolean requiresTorso() { return this == CHEST_DRAIN; }
 }

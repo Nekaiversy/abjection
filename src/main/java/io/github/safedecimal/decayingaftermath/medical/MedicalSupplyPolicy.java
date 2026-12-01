@@ -12,7 +12,7 @@ public final class MedicalSupplyPolicy {
     }
     public static boolean installation(TreatmentKind kind) {
         return kind == TreatmentKind.SPLINT || kind == TreatmentKind.TOURNIQUET
-                || kind == TreatmentKind.CHEST_DRAIN || kind == TreatmentKind.REMOVE_FOREIGN_BODY;
+                || kind == TreatmentKind.CHEST_DRAIN || kind == TreatmentKind.REMOVE_FOREIGN_BODY || kind == TreatmentKind.LOBOTOMY;
     }
     /** Vanilla potions keep their bottle/effect lifecycle and are never repacked. */
     public static boolean inventorySupply(TreatmentKind kind) {

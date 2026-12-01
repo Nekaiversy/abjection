@@ -4,13 +4,16 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.LivingEntity;
 
 /** Fresh identity-matched medical players only; native wound/stain/corpse records remain intact. */
 public final class CruorVisualCompatibility {
     private static volatile boolean broken;
+    private static ClientLevel activeLevel;
     private record NativeFields(Field bodies, Field bleed, Field healedSince, Field droplets, Field blood,
-            Method bodyFor, Method bloodOf, Method emitting, Method spawn, Method burst, Method color, Method dried) {}
+            Method bodyFor, Method bloodOf, Method red, Method bleeds, Method emitting, Method spawn, Method burst,
+            Method color, Method dried) {}
     private static final ClassValue<NativeFields> FIELDS = new ClassValue<>() {
         @Override protected NativeFields computeValue(Class<?> type) {
             try {
@@ -30,7 +33,8 @@ public final class CruorVisualCompatibility {
                 Method bodyFor = type.getDeclaredMethod("bodyFor", LivingEntity.class, bloodType); bodyFor.setAccessible(true);
                 Class<?> drops = droplets.getType();
                 return new NativeFields(bodies, bleed, healedSince, droplets, blood, bodyFor,
-                        bloodTypes.getMethod("of", LivingEntity.class), drops.getMethod("emitting", int.class),
+                        bloodTypes.getMethod("of", LivingEntity.class), bloodTypes.getMethod("red"), bloodType.getMethod("bleeds"),
+                        drops.getMethod("emitting", int.class),
                         drops.getMethod("spawn", double.class, double.class, double.class, float.class, float.class,
                                 float.class, float.class, int.class, int.class, int.class, float.class, int.class),
                         drops.getMethod("burst", double.class, double.class, double.class, boolean.class, boolean.class, int.class),
@@ -39,9 +43,12 @@ public final class CruorVisualCompatibility {
         }
     };
     private CruorVisualCompatibility() {}
-    public static void syncVisualBleeding(Object nativeBodyBlood) {
+    public static boolean usesNativeBleeding(ClientLevel level) { return !broken && level != null && activeLevel == level; }
+    public static void reset() { activeLevel = null; }
+
+    public static void syncVisualBleeding(Object nativeBodyBlood, ClientLevel level) {
         var client = Minecraft.getInstance();
-        if (broken || client.level == null) return;
+        if (broken || level != client.level) return;
         try {
             NativeFields fields = FIELDS.get(nativeBodyBlood.getClass());
             Object droplets = fields.droplets().get(nativeBodyBlood);
@@ -49,7 +56,8 @@ public final class CruorVisualCompatibility {
                 var pos = neck.origin();
                 var dir = neck.direction();
                 var random = client.level.getRandom();
-                Object blood = fields.bloodOf().invoke(null, client.player != null ? client.player : client.level.players().stream().findFirst().orElse(null));
+                Object blood = level.getEntity(neck.entityId) instanceof LivingEntity victim
+                        ? fields.bloodOf().invoke(null, victim) : fields.red().invoke(null);
                 if (blood != null) {
                     int color = (int) fields.color().invoke(blood);
                     int dried = (int) fields.dried().invoke(blood);
@@ -88,14 +96,17 @@ public final class CruorVisualCompatibility {
                 }
             }
             // Injury can bleed at high cosmetic HP or after reconnect, without a fresh native hit packet.
-            for (var player : client.level.players()) {
+            for (var player : level.players()) {
                 var visual = ClientMedicalVisuals.forLiving(player);
-                if (visual != null && visual.bleeding() > .0001f)
-                    fields.bodyFor().invoke(nativeBodyBlood, player, fields.bloodOf().invoke(null, player));
+                if (visual != null && visual.bleeding() > .0001f) {
+                    Object blood = fields.bloodOf().invoke(null, player);
+                    if (blood != null && (boolean) fields.bleeds().invoke(blood))
+                        fields.bodyFor().invoke(nativeBodyBlood, player, blood);
+                }
             }
             for (var entry : ((Map<?, ?>)fields.bodies().get(nativeBodyBlood)).entrySet()) {
                 if (!(entry.getKey() instanceof Integer id) || entry.getValue() == null) continue;
-                var entity = client.level.getEntity(id);
+                var entity = level.getEntity(id);
                 if (!(entity instanceof LivingEntity living)) continue;
                 var visual = ClientMedicalVisuals.forLiving(living);
                 // No matching fresh summary, mob, wrong UUID/id/level, or corpse: retain native state.
@@ -104,6 +115,7 @@ public final class CruorVisualCompatibility {
                     if (visual.bleeding() > .0001f) fields.healedSince().setLong(entry.getValue(), -1);
                 }
             }
+            activeLevel = level;
         } catch (ReflectiveOperationException | IllegalStateException | LinkageError error) {
             broken = true;
             System.getLogger("abjection.compat").log(System.Logger.Level.WARNING,

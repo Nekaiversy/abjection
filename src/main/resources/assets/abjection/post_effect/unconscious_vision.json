@@ -3,12 +3,11 @@
   "passes": [
     {
       "vertex_shader": "minecraft:core/screenquad",
-      "fragment_shader": "minecraft:post/box_blur",
+      "fragment_shader": "abjection:post/survival_vision",
       "inputs": [{ "sampler_name": "In", "target": "minecraft:main", "bilinear": true }],
       "output": "swap",
-      "uniforms": { "BlurConfig": [
-        { "name": "BlurDir", "type": "vec2", "value": [1.0, 0.0] },
-        { "name": "Radius", "type": "float", "value": 20.0 }
+      "uniforms": { "VisionConfig": [
+        { "name": "Lens", "type": "vec4", "value": [-0.014, 6.5, 0.12, 0.34] }
       ] }
     },
     {

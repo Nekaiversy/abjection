@@ -24,7 +24,7 @@ public abstract class CruorBodyBloodCompatMixin {
     @Inject(method = "tick(Lnet/minecraft/client/multiplayer/ClientLevel;JLnet/minecraft/world/phys/Vec3;)V",
             at = @At("HEAD"), remap = false)
     private void decayingAftermath$actualWoundFlow(ClientLevel level, long time, Vec3 camera, CallbackInfo ci) {
-        CruorVisualCompatibility.syncVisualBleeding(this);
+        CruorVisualCompatibility.syncVisualBleeding(this, level);
     }
     // Native tick has three getHealth reads. Ordinal1 is stain healing and must remain untouched.
     @WrapOperation(method = "tick(Lnet/minecraft/client/multiplayer/ClientLevel;JLnet/minecraft/world/phys/Vec3;)V",

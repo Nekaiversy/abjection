@@ -51,6 +51,7 @@ public final class BodyModel {
     private SurvivalModel survival = new SurvivalModel();
     private float blood = 1, oxygen = 1, energy = 1, drug, bpm = 72;
     private float brainHealth=1;
+    private boolean lobotomized;
     private Mode mode = Mode.CONSCIOUS;
     private int lastStandingTicks, wakeTicks, stableTicks, cardiacTicks;
     private int lastStandingBoostTicks, dyingTicks = -1;
@@ -68,6 +69,7 @@ public final class BodyModel {
     public BodyModel() { reset(); }
 
     public void reset() {
+        lobotomized = false;
         Arrays.fill(integrity, 1); Arrays.fill(bleeding, BleedProfile.NONE); Arrays.fill(localPain, 0);
         Arrays.fill(fractured, false); Arrays.fill(bandaged, false); Arrays.fill(splinted, false);
         Arrays.fill(tourniquet, false); Arrays.fill(careTicks, 0); Arrays.fill(regenerationTicks, 0);
@@ -340,10 +342,14 @@ public final class BodyModel {
         if(!embedded)foreignBodies[part.ordinal()]=existing;
     }
 
-    /** Supplies may be wasted. Only a dead target rejects a procedure. */
+    /** Ordinary supplies may be wasted; surgical procedures can reject an invalid placement. */
     public boolean canTreat(BodyPart part,TreatmentKind treatment) {
-        Objects.requireNonNull(part);Objects.requireNonNull(treatment);return mode!=Mode.DEAD;
+        Objects.requireNonNull(part);Objects.requireNonNull(treatment);
+        if (treatment == TreatmentKind.LOBOTOMY) return part == BodyPart.HEAD && mode == Mode.CONSCIOUS && !lobotomized;
+        return mode != Mode.DEAD;
     }
+
+    public boolean lobotomized() { return lobotomized; }
 
     /** Accepted does not imply useful: wrong placement consumes supplies without treatment benefit. */
     public boolean treat(BodyPart part, TreatmentKind treatment, float amount) {
@@ -400,6 +406,12 @@ public final class BodyModel {
             case ICE_PACK -> coolingTicks[i]=Math.min(2400,coolingTicks[i]+Math.round(amount*1200));
             case CHEST_DRAIN -> chestDrain=true;
             case REMOVE_FOREIGN_BODY -> foreignBodies[i]=false;
+            case LOBOTOMY -> {
+                if (amount < 1) return false;
+                lobotomized = true;
+                brainHealth = Math.min(brainHealth, .84f);
+                survival.mental().adminSetDepression(DepressionType.NONE);
+            }
             case ANESTHETIC -> {
                 // CU localanesthetic: selected limb only, timed analgesia, no opiate
                 // burden and no tissue/infection healing. Fractions are game supply.
@@ -872,6 +884,7 @@ public final class BodyModel {
                 old.pain() * .5f, Math.min(.4f, old.drug()), 85, Mode.UNCONSCIOUS, 0,
                 Math.max(.5f, old.energy()), .4f, parts).withBrainHealth(old.brainHealth()));
         recovered.setProfile(this.profile);
+        recovered.lobotomized = lobotomized;
         recovered.setDiscoveredChemRecipes(this.discoveredChemRecipes);
         recovered.survival = SurvivalModel.restore(survival.save(totalInternalBleeding(), 1 - lungCollapse));
         recovered.survival.mental().onNearDeath(0.25f);
@@ -905,13 +918,14 @@ public final class BodyModel {
                 disinfectionTicks, anestheticTicks, infectionAgeTicks, skinHealAmount, bandageSlowAmount, localPain,
                 new WoundState(burns,internalBleeding,openWounds,foreignBodies,boneHealing,coolingTicks,lungCollapse,chestDrain,suppressedBleeding,coldInjuries,amputated,bandageSoak),
                 survival.save(totalInternalBleeding(),1-lungCollapse), faintRecovered,
-                voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks, discoveredChemRecipes());
+                voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks, discoveredChemRecipes(), lobotomized);
     }
 
     public static BodyModel restoreState(SavedState state) {
         Objects.requireNonNull(state, "state");
         BodyModel model = restore(state.snapshot());
         model.setDiscoveredChemRecipes(state.discoveredChemRecipes());
+        model.lobotomized = state.lobotomized();
         copyTimers(state.careTicks(), model.careTicks);
         copyTimers(state.regenerationTicks(), model.regenerationTicks);
         copyTimers(state.tourniquetTicks(), model.tourniquetTicks);
@@ -949,7 +963,7 @@ public final class BodyModel {
             int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
             int[] infectionAgeTicks, float[] skinHealAmount, float[] bandageSlowAmount, float[] rawLocalPain,
             WoundState wounds,SurvivalModel.SavedState survivalState, boolean faintRecovered,
-            boolean voluntarySleeping, int voluntarySleepTicks, int discoveredChemRecipes) {
+            boolean voluntarySleeping, int voluntarySleepTicks, int discoveredChemRecipes, boolean lobotomized) {
         public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
                 int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
                 int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
@@ -959,7 +973,7 @@ public final class BodyModel {
             this(snapshot, careTicks, regenerationTicks, tourniquetTicks, lastStandingSpent, stableTicks,
                     lastStandingTicks, lastStandingBoostTicks, dyingTicks, disinfectionTicks, anestheticTicks,
                     infectionAgeTicks, skinHealAmount, bandageSlowAmount, rawLocalPain, wounds, survivalState,
-                    faintRecovered, voluntarySleeping, voluntarySleepTicks, ChemicalRecipeBook.STARTER_MASK);
+                    faintRecovered, voluntarySleeping, voluntarySleepTicks, ChemicalRecipeBook.STARTER_MASK, false);
         }
         public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
                 int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
@@ -970,7 +984,7 @@ public final class BodyModel {
                     lastStandingTicks, lastStandingBoostTicks, dyingTicks, disinfectionTicks, anestheticTicks,
                     infectionAgeTicks, skinHealAmount, bandageSlowAmount, rawLocalPain, wounds, survivalState, faintRecovered,
                     snapshot.voluntarySleeping(), Math.round(snapshot.sleepProgress() * FULL_SLEEP_TICKS),
-                    ChemicalRecipeBook.STARTER_MASK);
+                    ChemicalRecipeBook.STARTER_MASK, false);
         }
         public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
                 int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
@@ -1148,7 +1162,7 @@ public final class BodyModel {
     private float consciousness() {
         if (mode == Mode.DEAD || cardiacTicks < 0) return 0;
         float reserves = Math.min(Math.min(unit(oxygen / .8f), unit(blood / .6f)), unit(vitalIntegrity() / .35f));
-        float neural=mode==Mode.LAST_STANDING||mode==Mode.DYING?1:brainHealth;
+        float neural=mode==Mode.LAST_STANDING||mode==Mode.DYING?1:Math.min(brainHealth,lobotomized?.84f:1);
         return unit(neural * reserves * (1 - effectivePain() * .35f)
                 * (1 - Math.min(1, survival.effectiveOpiate(drug)) * .45f) * (1 - sepsis() * .4f)
                 * Math.max(.1f,survival.oxygenDelivery(1-lungCollapse))*(1-survival.systemicStress()*.45f));

@@ -13,6 +13,7 @@ public final class SurvivalPersistence {
         node.putBoolean("voluntary_sleeping",state.voluntarySleeping());
         node.putInt("voluntary_sleep_ticks",state.voluntarySleepTicks());
         node.putInt("chem_recipes_mask",state.discoveredChemRecipes());
+        node.putBoolean("lobotomized",state.lobotomized());
         var s=state.survivalState();var v=s.snapshot();ValueOutput out=node.child("survival");
         out.putFloat("hydration",v.hydration());out.putFloat("nutrition",v.nutrition());out.putFloat("temperature",v.temperature());
         out.putFloat("fatigue",v.fatigue());out.putFloat("toxin",v.toxin());out.putFloat("plasma",v.plasma());out.putFloat("red_cells",v.redCells());
@@ -109,7 +110,7 @@ public final class SurvivalPersistence {
                 legacy.lastStandingSpent(),legacy.stableTicks(),legacy.lastStandingTicks(),legacy.lastStandingBoostTicks(),
                 legacy.dyingTicks(),legacy.disinfectionTicks(),legacy.anestheticTicks(),legacy.infectionAgeTicks(),
                 legacy.skinHealAmount(),legacy.bandageSlowAmount(),legacy.rawLocalPain(),wounds,survival,node.getBooleanOr("faint_recovered",false),
-                volSleep,volSleepTicks,chemMask);
+                volSleep,volSleepTicks,chemMask,node.getBooleanOr("lobotomized",false));
     }
     private static void putFlow(ValueOutput node,String prefix,BleedProfile flow) {
         node.putFloat(prefix+"capillary",flow.capillary());

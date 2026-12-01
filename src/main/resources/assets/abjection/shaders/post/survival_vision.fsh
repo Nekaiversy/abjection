@@ -3,6 +3,16 @@
 
 uniform sampler2D InSampler;
 
+layout(std140) uniform Globals {
+    ivec3 CameraBlockPos;
+    float GlintAlpha;
+    vec3 CameraOffset;
+    float GameTime;
+    vec2 ScreenSize;
+    int MenuBlurRadius;
+    int UseRgss;
+};
+
 layout(std140) uniform SamplerInfo {
     vec2 OutSize;
     vec2 InSize;
@@ -23,6 +33,11 @@ void main() {
         vec2 center = (floor(uv * InSize / cell) + 0.5) * cell;
         uv = min(center, InSize - 0.5) / InSize;
     }
+    if (Lens.x < 0.0) {
+        float time = GameTime * 6.2831853;
+        vec2 flow = vec2(sin(time * 237.0 + uv.y * 5.0), cos(time * 173.0 + uv.x * 4.0));
+        uv = clamp(uv + flow * (-Lens.x) * (0.35 + edge * 0.65), 0.0, 1.0);
+    }
     vec3 color = texture(InSampler, uv).rgb;
     if (Lens.y > 0.0) {
         float radius = (0.35 + edge * 0.65) * Lens.y * InSize.y / 720.0;
@@ -33,6 +48,11 @@ void main() {
             + texture(InSampler, uv + vec2(-offset.x, offset.y)).rgb);
     }
     float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    if (Lens.z > 0.15) {
+        vec2 fringe = (uv - 0.5) * Lens.z * 0.011 * edge;
+        color.r = mix(color.r, texture(InSampler, uv + fringe).r, 0.6);
+        color.b = mix(color.b, texture(InSampler, uv - fringe).b, 0.6);
+    }
     color = mix(color, gray * vec3(0.91, 0.97, 1.04), Lens.z);
     fragColor = vec4(color * (1.0 - Lens.w * edge), 1.0);
 }

@@ -11,6 +11,8 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - **Vitals & physiology**: blood volume, oxygenation, red cells/plasma, pain, consciousness, energy, cardiac rhythm/arrest, hydration, nutrition, body temperature, encumbrance, and infection progression.
 - **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
 - **Survival feedback**: characters may refuse repetitive food unless very hungry and sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
+- **Consciousness**: falling consciousness blurs and distorts the world, with longer periods of darkness at lower levels. The recovery ring fades in and out.
+- **Fictional lobotomy kit**: craft it from an echo shard, a copper ingot and redstone, then apply it to the head in the medical inventory. It clears current depression once, at the cost of reduced neural function for that life. It does not prevent future depression.
 
 ## Requirements
 
@@ -20,6 +22,8 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - Java 25
 
 The client and server should use the same mod version.
+
+Optional: Cruor Fabric `0.1.0-port.4` takes over wound droplets. Ragdollified Fabric `1.2.2` enables the player ragdoll collision sound. Injury sound events currently use Minecraft audio and can be replaced in a resource pack.
 
 ## Build
 

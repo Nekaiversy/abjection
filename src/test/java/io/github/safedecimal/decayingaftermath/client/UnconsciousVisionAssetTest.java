@@ -14,7 +14,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UnconsciousVisionAssetTest {
     @Test void minecraftDecodesTheTwoPassWorldBlur() throws Exception {
-        var asset = getClass().getResourceAsStream("/assets/abjection/post_effect/unconscious_vision.json");
+        assertChain("unconscious_vision", "minecraft:post/box_blur");
+        assertChain("consciousness_drift", "minecraft:post/blit");
+    }
+
+    private void assertChain(String assetName, String finalShader) throws Exception {
+        var asset = getClass().getResourceAsStream("/assets/abjection/post_effect/" + assetName + ".json");
         assertNotNull(asset);
         try (var reader = new InputStreamReader(asset, StandardCharsets.UTF_8)) {
             var chain = PostChainConfig.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow();
@@ -24,13 +29,13 @@ class UnconsciousVisionAssetTest {
             var vertical = chain.passes().get(1);
             assertTrue(chain.internalTargets().containsKey(horizontal.outputTarget()));
             assertEquals(PostChain.MAIN_TARGET_ID, vertical.outputTarget());
-            assertPass(horizontal, PostChain.MAIN_TARGET_ID);
-            assertPass(vertical, horizontal.outputTarget());
+            assertPass(horizontal, PostChain.MAIN_TARGET_ID, "abjection:post/survival_vision");
+            assertPass(vertical, horizontal.outputTarget(), finalShader);
         }
     }
 
-    private static void assertPass(PostChainConfig.Pass pass, Identifier inputTarget) {
-        assertEquals(Identifier.fromNamespaceAndPath("minecraft", "post/box_blur"), pass.fragmentShaderId());
+    private static void assertPass(PostChainConfig.Pass pass, Identifier inputTarget, String shader) {
+        assertEquals(Identifier.parse(shader), pass.fragmentShaderId());
         assertEquals(1, pass.inputs().size());
         var input = assertInstanceOf(PostChainConfig.TargetInput.class, pass.inputs().getFirst());
         assertEquals(inputTarget, input.targetId());

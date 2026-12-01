@@ -379,6 +379,11 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         }
         TreatmentKind kind=MedicalItems.treatment(dragged);
         if(kind==null) {clearMedicalCarry();return true;}
+        if (kind == TreatmentKind.LOBOTOMY && part != BodyPart.HEAD) {
+            clearMedicalCarry();
+            ThoughtTyper.enqueue(Component.translatable("abjection.thought.lobotomy_head_only").getString());
+            return true;
+        }
         int source=pendingSlot;selected=part;clearMedicalCarry();
         minecraft.gui.setScreen(new MedicalProcedureScreen(this,source,part,kind));return true;
     }

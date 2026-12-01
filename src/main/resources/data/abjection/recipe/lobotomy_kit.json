@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "group": "abjection_medical",
+  "ingredients": ["minecraft:echo_shard", "minecraft:copper_ingot", "minecraft:redstone"],
+  "result": { "id": "abjection:lobotomy_kit", "count": 1 }
+}

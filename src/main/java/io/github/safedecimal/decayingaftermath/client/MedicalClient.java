@@ -50,6 +50,8 @@ public final class MedicalClient {
     private static io.github.safedecimal.decayingaftermath.medical.DepressionType lastDepression =
             io.github.safedecimal.decayingaftermath.medical.DepressionType.NONE;
     private static final MedicalPresentationTimeline TIMELINE = new MedicalPresentationTimeline();
+    private static final RecoveryIndicator RECOVERY = new RecoveryIndicator();
+    private static final ConsciousnessVision CONSCIOUSNESS_VISION = new ConsciousnessVision();
     private static final EcgTrace CONSCIOUSNESS_ECG = new EcgTrace(
             ConsciousnessLayout.ECG_WIDTH, ConsciousnessLayout.ECG_HEIGHT);
     private MedicalClient() {}
@@ -106,6 +108,8 @@ public final class MedicalClient {
         }
         // LastStandSequence and blackout fades use unscaled time, even while the game is paused.
         TIMELINE.advance(body, seconds);
+        RECOVERY.advance(body, TIMELINE.lastStandActive(), seconds);
+        CONSCIOUSNESS_VISION.advance(body, TIMELINE.lastStandActive(), seconds);
         updateDeathMusic(body,seconds);
         if(body.mode()==BodySnapshot.Mode.DYING||body.mode()==BodySnapshot.Mode.DEAD)
             closeCriticalLoops();
@@ -325,7 +329,7 @@ public final class MedicalClient {
         previousWorldMuted=false;
         lastPtsd=false; lastPtsdFlashback=false;
         lastDepression=io.github.safedecimal.decayingaftermath.medical.DepressionType.NONE;
-        TIMELINE.reset();CONSCIOUSNESS_ECG.reset();PAIN.reset();previousMode=BodySnapshot.Mode.CONSCIOUS;
+        TIMELINE.reset();RECOVERY.reset();CONSCIOUSNESS_VISION.reset();CONSCIOUSNESS_ECG.reset();PAIN.reset();previousMode=BodySnapshot.Mode.CONSCIOUS;
         VanillaMusicGate.reset();
         currentPlayer=null;waitingForLiveBody=false;
     }
@@ -373,14 +377,17 @@ public final class MedicalClient {
     }
 
     // Called during frame update so the world blur and the HUD use the same opening.
-    public static boolean updateUnconsciousVision(Minecraft client) {
+    public static void requestConsciousnessVision(Minecraft client, java.util.List<Identifier> effects) {
         blackoutRelief = 0;
         if (client.level == null || client.player == null || client.player != currentPlayer
-                || !client.player.isAlive() || client.player.isSpectator() || !ClientMedicalState.received()
-                || ClientMedicalState.snapshot().mode() != BodySnapshot.Mode.UNCONSCIOUS) return false;
-        double secondsSinceTick = Math.max(0, (clockNanos.getAsLong() - lastTickNanos) / 1_000_000_000.0);
-        blackoutRelief = TIMELINE.blackoutRelief(secondsSinceTick);
-        return blackoutRelief > 0;
+                || !client.player.isAlive() || client.player.isSpectator() || AftermathClient.active()
+                || !ClientMedicalState.received()) return;
+        blackoutRelief = TIMELINE.blackoutRelief(secondsSinceTick());
+        CONSCIOUSNESS_VISION.request(effects, blackoutRelief);
+    }
+
+    private static double secondsSinceTick() {
+        return lastTickNanos == 0 ? 0 : Math.clamp((clockNanos.getAsLong() - lastTickNanos) / 1_000_000_000.0, 0, .05);
     }
 
     public static void extractHud(GuiGraphicsExtractor graphics) {
@@ -394,6 +401,8 @@ public final class MedicalClient {
                     Math.round(body.bpm())).getString(),graphics.guiWidth()/2,graphics.guiHeight()-68,0xFFFFAE72);
         }
         double sleepBlack=MedicalPresentationPolicy.sleepBlackout(body,TIMELINE.black(),blackoutRelief);
+        double pulse = CONSCIOUSNESS_VISION.darkness(secondsSinceTick());
+        if (!isMedicalPanelOpen(client)) sleepBlack += (1 - sleepBlack) * pulse;
         var s = body.survival();
         if (s.temperature() > 38.2f && body.mode() != BodySnapshot.Mode.DEAD) {
             float heat = Math.clamp((s.temperature() - 38.2f) / 6.0f, 0f, 1f);
@@ -424,13 +433,14 @@ public final class MedicalClient {
             blit(graphics, "consciousness_vignette", 0, 0, graphics.guiWidth(), graphics.guiHeight(),
                     256, 256, color(TIMELINE.vignette(), 0xFFFFFF));
         }
-        double alpha=MedicalPresentationPolicy.sleepCircleAlpha(body,TIMELINE.lastStandActive());
-        if (alpha > 0) {
+        double alpha = RECOVERY.alpha(secondsSinceTick());
+        var ring = RECOVERY.body();
+        if (alpha > 0 && ring != null && body.mode() != BodySnapshot.Mode.DEAD && !TIMELINE.lastStandActive()) {
             var box = ConsciousnessLayout.at(graphics.guiWidth(), graphics.guiHeight());
-            extractRecoveryRing(graphics, box, body, alpha);
-            if(body.cardiacArrest()) graphics.centeredText(client.font,
-                    Component.translatable("abjection.defib.arrest",(-body.cardiacTicks()+19)/20).getString(),
-                    graphics.guiWidth()/2,Math.max(3,box.y()-13),0xFFF19486);
+            extractRecoveryRing(graphics, box, ring, alpha);
+            if(ring.cardiacArrest()) graphics.centeredText(client.font,
+                    Component.translatable("abjection.defib.arrest",(-ring.cardiacTicks()+19)/20).getString(),
+                    graphics.guiWidth()/2,Math.max(3,box.y()-13),color(Math.max(4d / 255, alpha), 0xF19486));
             // Blackout feedback belongs to the world HUD, not to an inventory screen.
             if (alpha>0) {
                 for (int column = 0; column < CONSCIOUSNESS_ECG.width(); column++) {

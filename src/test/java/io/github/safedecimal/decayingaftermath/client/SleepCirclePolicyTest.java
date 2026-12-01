@@ -2,8 +2,6 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyModel;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,10 +44,32 @@ class SleepCirclePolicyTest {
         assertEquals(.2,MedicalPresentationPolicy.sleepBlackout(b,.2,.13),1e-9);
         assertEquals(.35,MedicalPresentationPolicy.blackOverlay(b,.8,true));
     }
-    @Test void actualHudUsesStateVisibilityRatherThanWaitingForTimelineCircleAlpha() throws Exception {
-        var source=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/MedicalClient.java"));
-        assertTrue(source.contains("double alpha=MedicalPresentationPolicy.sleepCircleAlpha(body,TIMELINE.lastStandActive());"));
-        assertTrue(source.contains("double sleepBlack=MedicalPresentationPolicy.sleepBlackout(body,TIMELINE.black(),blackoutRelief);"));
-        assertFalse(source.contains("Math.max(.35, TIMELINE.circleAlpha())"));
+    @Test void indicatorFadesInAndOutWithTheLastVisibleRecoverySnapshot() {
+        var recovery = new RecoveryIndicator();
+        var fainted = body(BodySnapshot.Mode.UNCONSCIOUS, .6f);
+        recovery.advance(fainted, false, 0);
+        assertEquals(0, recovery.alpha(0));
+        assertEquals(.5, recovery.alpha(.325), 1e-9);
+        recovery.advance(fainted, false, .65);
+        assertEquals(1, recovery.alpha(0));
+
+        var awake = body(BodySnapshot.Mode.CONSCIOUS, 1);
+        recovery.advance(awake, false, 0);
+        assertSame(fainted, recovery.body());
+        assertEquals(.5, recovery.alpha(.425), 1e-9);
+        recovery.advance(awake, false, .85);
+        assertEquals(0, recovery.alpha(0));
+        assertNull(recovery.body());
+    }
+
+    @Test void deathAndLastStandingImmediatelyClearTheIndicator() {
+        var recovery = new RecoveryIndicator();
+        var dying = body(BodySnapshot.Mode.DYING, .2f);
+        recovery.advance(dying, false, 1);
+        recovery.advance(dying, true, 0);
+        assertNull(recovery.body());
+        recovery.advance(dying, false, 1);
+        recovery.advance(body(BodySnapshot.Mode.DEAD, 0), false, 0);
+        assertEquals(0, recovery.alpha(0));
     }
 }

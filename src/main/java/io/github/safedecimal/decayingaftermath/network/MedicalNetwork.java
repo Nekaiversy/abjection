@@ -93,6 +93,10 @@ public final class MedicalNetwork {
         BodyPart part=BodyPart.values()[request.part()];TreatmentKind kind=TreatmentKind.values()[request.kind()];
         long now=player.level().getGameTime();
         if(request.action()==MedicalActionPayload.BEGIN) {
+            if (kind == TreatmentKind.LOBOTOMY && !ServerMedicalSystem.get(player).canTreat(part, kind)) {
+                thought(player, "abjection.thought.lobotomy_unavailable");
+                return;
+            }
             boolean validAmputation = kind == TreatmentKind.AMPUTATION && part.isLimb()
                     && MedicalItems.isAmputationTool(stack)
                     && !ServerMedicalSystem.get(player).snapshot().part(part).amputated();
@@ -114,6 +118,8 @@ public final class MedicalNetwork {
                     SESSIONS.remove(player.getUUID());return;
                 }
                 if(body.amputate(part)) {
+                    MedicalInjurySounds.play(player, MedicalInjurySounds.AMPUTATION, .9f, .95f);
+                    MedicalInjurySounds.onTrauma(player, 12);
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
                         stack.hurtAndBreak(4,(ServerLevel)player.level(),player,ignored->{});
                         slot.setChanged();player.inventoryMenu.broadcastChanges();
@@ -130,6 +136,7 @@ public final class MedicalNetwork {
             // A fitted device is installed, not a fractional pharmacological dose. A remainder
             // resumed after cancellation must still tighten the tourniquet below the 50% mark.
             if(!body.canTreat(part,kind)||!body.treat(part,kind,1)) {SESSIONS.remove(player.getUUID());return;}
+            if (kind == TreatmentKind.LOBOTOMY) thought(player, "abjection.thought.lobotomy_done");
             if(kind.reusable()&&!player.getAbilities().instabuild) {
                 stack.hurtAndBreak(1,(ServerLevel)player.level(),player,ignored->{});
                 if(!stack.isEmpty())writeFill(stack,1);

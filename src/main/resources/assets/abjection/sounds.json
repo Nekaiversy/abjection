@@ -1,4 +1,16 @@
 {
+  "player_scream": {
+    "subtitle": "abjection.subtitle.player_scream",
+    "sounds": [{"name": "minecraft:entity.player.hurt", "type": "event"}]
+  },
+  "amputation": {
+    "subtitle": "abjection.subtitle.amputation",
+    "sounds": [{"name": "minecraft:entity.zombie.break_wooden_door", "type": "event", "pitch": 1.5, "volume": 0.55}]
+  },
+  "ragdoll_impact": {
+    "subtitle": "abjection.subtitle.ragdoll_impact",
+    "sounds": [{"name": "minecraft:entity.player.big_fall", "type": "event", "pitch": 0.8}]
+  },
   "procedure_spray": {
     "sounds": [
       "abjection:procedure_spray"

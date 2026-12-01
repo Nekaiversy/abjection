@@ -14,6 +14,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         SuicideClient.register();
         New3dSystem.register();
         ClientMedicalVisuals.register();
+        io.github.safedecimal.decayingaftermath.compat.RagdollImpactSounds.register();
         MedicalClient.register();
         AftermathClient.register();
         net.minecraft.client.gui.screens.MenuScreens.register(
@@ -25,6 +26,8 @@ public final class DecayingAftermathClient implements ClientModInitializer {
             SelfHarmScreen.reset();
             SuicideClient.reset();
             io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.reset();
+            io.github.safedecimal.decayingaftermath.compat.RagdollImpactSounds.reset();
+            io.github.safedecimal.decayingaftermath.compat.CruorVisualCompatibility.reset();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.tick();
@@ -64,7 +67,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
             new net.minecraft.core.particles.DustParticleOptions(0xFFA80D16, 0.75f);
 
     private static void emitWoundBloodDrips(net.minecraft.client.Minecraft client) {
-        if (client.level == null) return;
+        if (client.level == null || io.github.safedecimal.decayingaftermath.compat.CruorVisualCompatibility.usesNativeBleeding(client.level)) return;
         for (var player : client.level.players()) {
             var visual = ClientMedicalVisuals.forLiving(player);
             if (visual == null || visual.bleeding() <= 0.002f) continue;

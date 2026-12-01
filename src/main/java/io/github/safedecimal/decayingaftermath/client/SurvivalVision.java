@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import java.util.List;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
@@ -10,6 +11,7 @@ public final class SurvivalVision {
     static final Identifier STRONG_PIXELS = effectId("survival_pixels_strong");
     static final Identifier AIR_BLUR = effectId("survival_air_blur");
     static final Identifier DEPRESSION = effectId("survival_depression");
+    static final Identifier DEEP_DEPRESSION = effectId("survival_depression_deep");
 
     private SurvivalVision() {}
 
@@ -28,7 +30,9 @@ public final class SurvivalVision {
         boolean shortOfBreath = oxygen < .64f || remainingAir < .25f;
         boolean strong = temperature >= 40f || body.energy() <= .16f || oxygen < .48f || remainingAir <= .08f;
         boolean impaired = temperature >= 38.2f || body.energy() <= .45f || shortOfBreath;
-        if (body.survival().depression().active()) effects.add(DEPRESSION);
+        float mood = MedicalPhysiology.mood(body);
+        if (mood <= -.65f) effects.add(DEEP_DEPRESSION);
+        else if (mood <= -.25f || body.survival().depression().active()) effects.add(DEPRESSION);
         if (shortOfBreath) effects.add(AIR_BLUR);
         if (impaired) effects.add(strong ? STRONG_PIXELS : PIXELS);
     }

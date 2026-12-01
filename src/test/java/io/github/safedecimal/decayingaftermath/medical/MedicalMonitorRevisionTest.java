@@ -232,6 +232,7 @@ class MedicalMonitorRevisionTest {
     }
     @Test void unnecessaryProceduresAreAcceptedAndWrongPlacementWastesWithoutBenefit() {
         for(var part:BodyPart.values())for(var kind:TreatmentKind.values()) {
+            if (kind == LOBOTOMY) continue;
             var b=new BodyModel();assertTrue(b.canTreat(part,kind));
             if(kind!=POTION)assertTrue(b.treat(part,kind,1),part+"/"+kind);
         }

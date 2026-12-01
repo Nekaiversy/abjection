@@ -280,6 +280,8 @@ public final class ServerMedicalSystem {
             player.awardStat(Stats.DAMAGE_TAKEN, Math.round(mitigated * 10.0f));
         }
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
+        if (source.getEntity() != null || source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_EXPLOSION))
+            io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds.onTrauma(player, mitigated);
         applyDamageToPart(player, hitPart, source, mitigated);
         return mitigated;
     }

@@ -34,6 +34,7 @@ public final class MedicalItems {
     public static final Item FENTANYL = item("fentanyl", 1);
     public static final Item ANESTHETIC = item("anesthetic", 16);
     public static final Item ANTISEPTIC = item("antiseptic", 16);
+    public static final Item LOBOTOMY_KIT = item("lobotomy_kit", 1);
     public static final Item MANUAL_DEFIBRILLATOR = defibrillator("manual_defibrillator",12,false);
     public static final Item AED = defibrillator("aed",8,true);
     public static final Item EMPTY_SYRINGE = item("empty_syringe", 16);
@@ -62,6 +63,7 @@ public final class MedicalItems {
             output.accept(FENTANYL);
             output.accept(ANESTHETIC);
             output.accept(ANTISEPTIC);
+            output.accept(LOBOTOMY_KIT);
             output.accept(MANUAL_DEFIBRILLATOR);
             output.accept(AED);
             output.accept(CHEMICAL_WORKBENCH);
@@ -82,6 +84,7 @@ public final class MedicalItems {
         if (item == FENTANYL) return TreatmentKind.FENTANYL;
         if (item == ANESTHETIC) return TreatmentKind.ANESTHETIC;
         if (item == ANTISEPTIC) return TreatmentKind.ANTISEPTIC;
+        if (item == LOBOTOMY_KIT) return TreatmentKind.LOBOTOMY;
         if(item==SurvivalItems.NALOXONE)return TreatmentKind.NALOXONE;
         if(item==SurvivalItems.COMBAT_PEN)return TreatmentKind.COMBAT_STIMULANT;
         if(item==SurvivalItems.BLOOD_BAG)return TreatmentKind.BLOOD_BAG;
