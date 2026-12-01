@@ -1,5 +1,7 @@
 package io.github.safedecimal.decayingaftermath.server;
 
+import static io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy.limbPenalty;
+
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
@@ -608,7 +610,8 @@ public final class ServerMedicalSystem {
             arms = Math.max(arms, 0.85);
         }
         transientPenalty(player, Attributes.MOVEMENT_SPEED, LEG_SPEED, immobilized ? 1.0 : Math.min(.85, legs));
-        transientPenalty(player, Attributes.JUMP_STRENGTH, LEG_JUMP, immobilized ? 1.0 : Math.min(.95, legs * 1.2));
+        transientPenalty(player, Attributes.JUMP_STRENGTH, LEG_JUMP,
+                active ? SurvivalMovementPolicy.jumpPenalty(snapshot, immobilized) : 0);
         transientPenalty(player, Attributes.ATTACK_SPEED, ARM_SPEED, Math.min(.85, arms));
         transientPenalty(player, Attributes.ATTACK_DAMAGE, ARM_DAMAGE, Math.min(.85, arms * .85));
         var s=snapshot.survival();
@@ -627,11 +630,6 @@ public final class ServerMedicalSystem {
                         AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             }
         }
-    }
-    private static double limbPenalty(PartSnapshot limb) {
-        if (limb.amputated()) return 0.90;
-        return (1 - limb.integrity()) * .5 + (limb.fractured() ? limb.splinted() ? .12 : .45 : 0)
-                + (limb.anesthetized() ? .8 : 0);
     }
     private static void transientPenalty(ServerPlayer player, Holder<Attribute> attribute, Identifier id, double penalty) {
         AttributeInstance instance = player.getAttribute(attribute);

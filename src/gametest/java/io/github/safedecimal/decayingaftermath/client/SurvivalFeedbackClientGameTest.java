@@ -7,6 +7,7 @@ import io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibili
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
+import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -53,6 +55,37 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                     if (sounds == null || sounds.getWeight() < 1) throw new AssertionError("Unresolved audio: " + event);
                 }
             });
+            var leg = BodyPart.LEFT_LEG;
+            double normalJump = context.computeOnClient(client -> client.player.getAttributeValue(Attributes.JUMP_STRENGTH));
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                var body = ServerMedicalSystem.get(player);
+                body.damage(leg, 8, DamageKind.BLUNT);
+                body.adminSetPart(leg, "integrity", .35f);
+                if (!body.treat(leg, TreatmentKind.SPLINT, 1)) throw new AssertionError("Could not splint the broken leg");
+            });
+            context.waitFor(client -> client.player.getAttributeValue(Attributes.JUMP_STRENGTH) < normalJump, 100);
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                var body = ServerMedicalSystem.get(player);
+                for (int tick = 0; tick < 20 * 60 * 2; tick++) body.tick(false, false);
+                var healedLeg = body.snapshot().part(leg);
+                if (healedLeg.fractured() || !healedLeg.splinted() || healedLeg.integrity() >= .9f) {
+                    throw new AssertionError("Expected a healed bone with the splint and tissue damage still present: " + healedLeg);
+                }
+                ServerMedicalSystem.syncNow(player);
+            });
+            context.waitFor(client -> Math.abs(client.player.getAttributeValue(Attributes.JUMP_STRENGTH) - normalJump) < 1e-6, 100);
+            context.runOnClient(client -> {
+                var motion = client.player.getDeltaMovement();
+                client.player.jumpFromGround();
+                if (client.player.getDeltaMovement().y < normalJump - 1e-6) {
+                    throw new AssertionError("Healed leg still limits the actual jump impulse");
+                }
+                client.player.setDeltaMovement(motion);
+            });
+            world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
+            System.out.println("FRACTURE_JUMP_RECOVERY_CLIENT_PASS");
             if (OptionalMedicalCompatibility.cruorSupported()) {
                 world.getServer().runOnServer(server -> {
                     var player = server.getPlayerList().getPlayers().getFirst();
