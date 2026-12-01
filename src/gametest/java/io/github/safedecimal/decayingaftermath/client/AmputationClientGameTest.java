@@ -7,9 +7,16 @@ import java.util.ArrayList;
 import java.util.Set;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.PostChain;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.item.Items;
 
 public final class AmputationClientGameTest implements FabricClientGameTest {
@@ -62,7 +69,22 @@ public final class AmputationClientGameTest implements FabricClientGameTest {
                 context.waitTicks(8);
             }
             context.waitFor(client -> ClientMedicalState.snapshot().part(BodyPart.RIGHT_ARM).amputated());
-            context.runOnClient(client -> client.gui.setScreen(null));
+            context.runOnClient(client -> {
+                assertMissingArm(client);
+                client.gui.setScreen(null);
+                client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            });
+            world.getServer().runCommand("item replace entity @a armor.chest with minecraft:iron_chestplate");
+            context.waitFor(client -> client.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE));
+            context.waitTicks(3);
+            context.takeScreenshot("amputation-third-person");
+            context.runOnClient(client -> client.gui.setScreen(new MedicalInventoryScreen(client.player)));
+            context.waitTicks(3);
+            context.takeScreenshot("amputation-medical-inventory");
+            context.runOnClient(client -> {
+                client.gui.setScreen(null);
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+            });
             context.waitFor(client -> !client.level.getEntitiesOfClass(SeveredLimb.class,
                     client.player.getBoundingBox().inflate(8)).isEmpty());
             context.waitTicks(30);
@@ -89,8 +111,41 @@ public final class AmputationClientGameTest implements FabricClientGameTest {
             });
             context.waitFor(client -> client.level.getEntitiesOfClass(SeveredLimb.class,
                     client.player.getBoundingBox().inflate(8)).isEmpty());
-            System.out.println("REAL_AMPUTATION: horizontal_drag=true;one_prop=true;landed=true;sank_and_removed=true");
+            System.out.println("REAL_AMPUTATION: horizontal_drag=true;arm_and_armor_hidden=true;one_prop=true;landed=true;sank_and_removed=true");
         }
+    }
+
+    private static void assertMissingArm(Minecraft client) {
+        var dispatcher = client.getEntityRenderDispatcher();
+        var renderer = dispatcher.getRenderer(client.player);
+        var state = (AvatarRenderState) renderer.createRenderState(client.player, 1f);
+        var playerModel = dispatcher.getRenderer(state).getModel();
+        var armorLayers = state.skin.model() == PlayerModelType.SLIM ? ModelLayers.PLAYER_SLIM_ARMOR : ModelLayers.PLAYER_ARMOR;
+        var armorModel = new HumanoidModel<AvatarRenderState>(client.getEntityModels().bakeLayer(armorLayers.chest()));
+        state.showLeftSleeve = true;
+        if (state.getDataOrDefault(AmputationRenderState.MISSING_LIMBS, 0) != AmputationRenderState.bit(BodyPart.RIGHT_ARM))
+            throw new AssertionError("The extracted player state did not identify the amputated arm");
+
+        for (float swimAmount : new float[]{0, 0.5f}) {
+            state.swimAmount = swimAmount;
+            playerModel.setupAnim(state);
+            armorModel.setupAnim(state);
+            if (playerModel.rightArm.visible || playerModel.rightSleeve.visible || armorModel.rightArm.visible)
+                throw new AssertionError("Amputated arm, sleeve or armor still visible at swim amount " + swimAmount);
+            if (!playerModel.leftArm.visible || !playerModel.leftSleeve.visible || !armorModel.leftArm.visible)
+                throw new AssertionError("The healthy arm was hidden");
+        }
+        state.setData(AmputationRenderState.MISSING_LIMBS, 0);
+        state.showRightSleeve = true;
+        state.isSpectator = true;
+        playerModel.setupAnim(state);
+        if (playerModel.rightArm.visible || playerModel.leftArm.visible)
+            throw new AssertionError("Reusing the model overrode spectator visibility");
+        state.isSpectator = false;
+        playerModel.setupAnim(state);
+        armorModel.setupAnim(state);
+        if (!playerModel.rightArm.visible || !playerModel.rightSleeve.visible || !armorModel.rightArm.visible)
+            throw new AssertionError("Amputation leaked to the next player using the same model");
     }
 
     private static MouseButtonEvent pointer(MedicalProcedureScreen screen, int x, int y) {

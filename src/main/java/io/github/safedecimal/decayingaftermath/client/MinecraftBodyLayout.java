@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import java.util.function.Predicate;
 
 /** Minecraft front-view T-pose: native proportions, with arms rotated out at the shoulders. */
 public final class MinecraftBodyLayout {
@@ -23,7 +24,23 @@ public final class MinecraftBodyLayout {
         };
     }
     public static BodyPart partAt(double x, double y, boolean slim) {
-        for (BodyPart part : BodyPart.values()) if (box(part, slim).contains(x, y)) return part;
+        return partAt(x, y, slim, part -> false);
+    }
+    public static Box visibleBox(BodyPart part, boolean slim, boolean amputated) {
+        Box full = box(part, slim);
+        if (!amputated) return full;
+        int stumpLength = 14;
+        return switch (part) {
+            case RIGHT_ARM -> new Box(full.x() + full.width() - stumpLength, full.y(), stumpLength, full.height());
+            case LEFT_ARM -> new Box(full.x(), full.y(), stumpLength, full.height());
+            case RIGHT_LEG, LEFT_LEG -> new Box(full.x(), full.y(), full.width(), stumpLength);
+            default -> full;
+        };
+    }
+    public static BodyPart partAt(double x, double y, boolean slim, Predicate<BodyPart> amputated) {
+        for (BodyPart part : BodyPart.values()) {
+            if (visibleBox(part, slim, amputated.test(part)).contains(x, y)) return part;
+        }
         return null;
     }
     public static Face face(BodyPart part, boolean slim) {

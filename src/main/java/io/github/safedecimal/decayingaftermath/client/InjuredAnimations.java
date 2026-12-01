@@ -6,13 +6,10 @@ import com.google.gson.JsonParser;
 import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.Posture;
-import io.github.safedecimal.decayingaftermath.compat.MedicalVisualPayload;
-import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.animation.KeyframeAnimations;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -148,17 +145,12 @@ public final class InjuredAnimations {
         if (client.level == null) return;
         Entity entity = client.level.getEntity(state.id);
         if (!(entity instanceof Player player) || !player.isAlive() || player.isSleeping()
-                || player.isPassenger() || player.isFallFlying() || player.isSwimming()) {
-            resetLimbVisibility(model);
-            return;
-        }
-        applyAmputationVisibility(model, player);
+                || player.isPassenger() || player.isFallFlying() || player.isSwimming()) return;
         Posture posture = resolvePosture(player, client);
         if (posture == Posture.NORMAL) return;
 
         if (posture == Posture.COLLAPSED || posture == Posture.SLEEPING) {
             applyCollapsedRagdollPose(model, state.id);
-            applyAmputationVisibility(model, player);
             return;
         }
 
@@ -180,71 +172,6 @@ public final class InjuredAnimations {
         if (state.swingAnimation > 0f) {
             float swing = Mth.sin(state.swingAnimation * (float) Math.PI);
             model.rightArm.xRot -= swing * 1.15f;
-        }
-        applyAmputationVisibility(model, player);
-    }
-
-    private static void resetLimbVisibility(HumanoidModel<?> model) {
-        setPartHidden(model.rightArm, false);
-        setPartHidden(model.leftArm, false);
-        setPartHidden(model.rightLeg, false);
-        setPartHidden(model.leftLeg, false);
-        if (model instanceof PlayerModel pm) {
-            pm.rightSleeve.skipDraw = false;
-            pm.leftSleeve.skipDraw = false;
-            pm.rightPants.skipDraw = false;
-            pm.leftPants.skipDraw = false;
-        }
-    }
-
-    private static void setPartHidden(ModelPart part, boolean hidden) {
-        part.visible = !hidden;
-        part.skipDraw = hidden;
-        if (hidden) {
-            part.xScale = 0f;
-            part.yScale = 0f;
-            part.zScale = 0f;
-        } else {
-            part.xScale = 1f;
-            part.yScale = 1f;
-            part.zScale = 1f;
-        }
-    }
-
-    public static boolean isArmAmputated(AvatarRenderState state, net.minecraft.world.entity.HumanoidArm arm) {
-        Minecraft client = Minecraft.getInstance();
-        if (client.level == null) return false;
-        Entity entity = client.level.getEntity(state.id);
-        if (!(entity instanceof Player player)) return false;
-        var visual = ClientMedicalVisuals.forLiving(player);
-        if (visual == null) return false;
-        BodyPart part = arm == net.minecraft.world.entity.HumanoidArm.RIGHT ? BodyPart.RIGHT_ARM : BodyPart.LEFT_ARM;
-        return (visual.flags(part.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
-    }
-
-    private static void applyAmputationVisibility(HumanoidModel<?> model, Player player) {
-        var visual = ClientMedicalVisuals.forLiving(player);
-        if (visual == null) {
-            resetLimbVisibility(model);
-            return;
-        }
-        boolean rArmAmp = (visual.flags(BodyPart.RIGHT_ARM.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
-        boolean lArmAmp = (visual.flags(BodyPart.LEFT_ARM.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
-        boolean rLegAmp = (visual.flags(BodyPart.RIGHT_LEG.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
-        boolean lLegAmp = (visual.flags(BodyPart.LEFT_LEG.ordinal()) & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
-        setPartHidden(model.rightArm, rArmAmp);
-        setPartHidden(model.leftArm, lArmAmp);
-        setPartHidden(model.rightLeg, rLegAmp);
-        setPartHidden(model.leftLeg, lLegAmp);
-        if (model instanceof PlayerModel pm) {
-            if (rArmAmp) pm.rightSleeve.visible = false;
-            if (lArmAmp) pm.leftSleeve.visible = false;
-            if (rLegAmp) pm.rightPants.visible = false;
-            if (lLegAmp) pm.leftPants.visible = false;
-            pm.rightSleeve.skipDraw = rArmAmp;
-            pm.leftSleeve.skipDraw = lArmAmp;
-            pm.rightPants.skipDraw = rLegAmp;
-            pm.leftPants.skipDraw = lLegAmp;
         }
     }
 

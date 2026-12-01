@@ -5,6 +5,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MinecraftBodyLayoutTest {
+    @Test void amputatedPartsOnlyOccupyAndRespondAtTheirStumps() {
+        for (boolean slim : new boolean[]{false, true}) {
+            var torso = MinecraftBodyLayout.box(BodyPart.TORSO, slim);
+            for (BodyPart part : BodyPart.values()) {
+                if (!part.isLimb()) continue;
+                var full = MinecraftBodyLayout.box(part, slim);
+                var stump = MinecraftBodyLayout.visibleBox(part, slim, true);
+                assertEquals(part, MinecraftBodyLayout.partAt(stump.x() + stump.width() / 2.0,
+                        stump.y() + stump.height() / 2.0, slim, candidate -> candidate == part));
+                assertNull(MinecraftBodyLayout.partAt(full.x() + full.width() / 2.0,
+                        full.y() + full.height() / 2.0, slim, candidate -> candidate == part));
+                assertEquals(full, MinecraftBodyLayout.visibleBox(part, slim, false));
+                switch (part) {
+                    case RIGHT_ARM -> assertEquals(torso.x(), stump.x() + stump.width());
+                    case LEFT_ARM -> assertEquals(torso.x() + torso.width(), stump.x());
+                    case RIGHT_LEG, LEFT_LEG -> assertEquals(torso.y() + torso.height(), stump.y());
+                    default -> throw new AssertionError(part);
+                }
+            }
+        }
+    }
+
     @Test void everyDrawnPartCenterSelectsExactlyThatPart() {
         for (boolean slim : new boolean[]{false,true}) for (BodyPart part : BodyPart.values()) {
             var b=MinecraftBodyLayout.box(part,slim);

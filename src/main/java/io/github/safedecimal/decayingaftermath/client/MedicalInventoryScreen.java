@@ -144,36 +144,25 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         BodySnapshot.PartSnapshot[] states=ClientMedicalState.snapshot().parts();
         for(BodyPart part:BodyPart.values()) {
             int i=part.ordinal();
-            var b=MinecraftBodyRenderer.box(part);
+            var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
             if (states[i].amputated()) {
+                int right = b.x() + b.width();
+                int bottom = b.y() + b.height();
+                int cap = states[i].bandaged()
+                        ? (states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4)
+                        : 0xFFEAE4D3;
+                graphics.fill(b.x(), b.y(), right, bottom, 0xFF6B1016);
+                int boneY = b.y() + b.height() / 2 - 2;
+                int boneX = b.x() + b.width() / 2 - 2;
                 if (part == BodyPart.RIGHT_ARM) {
-                    int stumpW = Math.max(10, Math.round(b.width() * 0.28f));
-                    int sx = b.x() + b.width() - stumpW;
-                    graphics.fill(sx, b.y(), b.x() + b.width(), b.y() + b.height(), 0xFF6B1016);
-                    int boneY = b.y() + b.height() / 2 - 2;
-                    graphics.fill(sx - 4, boneY, sx + 1, boneY + 4, 0xFFEAE4D3);
-                    if (states[i].bandaged()) {
-                        int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
-                        graphics.fill(sx - 1, b.y(), sx + 5, b.y() + b.height(), bandCol);
-                    }
+                    graphics.fill(b.x() + 1, states[i].bandaged() ? b.y() + 1 : boneY, b.x() + 5,
+                            states[i].bandaged() ? bottom - 1 : boneY + 4, cap);
                 } else if (part == BodyPart.LEFT_ARM) {
-                    int stumpW = Math.max(10, Math.round(b.width() * 0.28f));
-                    graphics.fill(b.x(), b.y(), b.x() + stumpW, b.y() + b.height(), 0xFF6B1016);
-                    int boneY = b.y() + b.height() / 2 - 2;
-                    graphics.fill(b.x() + stumpW - 1, boneY, b.x() + stumpW + 4, boneY + 4, 0xFFEAE4D3);
-                    if (states[i].bandaged()) {
-                        int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
-                        graphics.fill(b.x() + stumpW - 5, b.y(), b.x() + stumpW + 1, b.y() + b.height(), bandCol);
-                    }
+                    graphics.fill(right - 5, states[i].bandaged() ? b.y() + 1 : boneY, right - 1,
+                            states[i].bandaged() ? bottom - 1 : boneY + 4, cap);
                 } else {
-                    int stumpH = Math.max(10, Math.round(b.height() * 0.28f));
-                    graphics.fill(b.x(), b.y(), b.x() + b.width(), b.y() + stumpH, 0xFF6B1016);
-                    int boneX = b.x() + b.width() / 2 - 2;
-                    graphics.fill(boneX, b.y() + stumpH - 1, boneX + 4, b.y() + stumpH + 4, 0xFFEAE4D3);
-                    if (states[i].bandaged()) {
-                        int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4;
-                        graphics.fill(b.x(), b.y() + stumpH - 5, b.x() + b.width(), b.y() + stumpH + 1, bandCol);
-                    }
+                    graphics.fill(states[i].bandaged() ? b.x() + 1 : boneX, bottom - 5,
+                            states[i].bandaged() ? right - 1 : boneX + 4, bottom - 1, cap);
                 }
             } else {
                 float health=states[i].integrity();
@@ -266,7 +255,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         return null;
     }
     private BodyPart partAt(double x,double y) {
-        return MinecraftBodyLayout.partAt(x,y,MinecraftBodyRenderer.slim());
+        var snapshot = ClientMedicalState.snapshot();
+        return MinecraftBodyLayout.partAt(x,y,MinecraftBodyRenderer.slim(),part -> snapshot.part(part).amputated());
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {

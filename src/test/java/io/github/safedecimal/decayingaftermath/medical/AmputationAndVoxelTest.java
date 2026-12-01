@@ -71,17 +71,4 @@ class AmputationAndVoxelTest {
     void voxelAtlasResourceExists() {
         assertNotNull(getClass().getClassLoader().getResource("assets/abjection/textures/entity/medical_voxels.png"));
     }
-
-    @Test
-    void playerModelAndInventoryDiagramEnforceAmputationHiding() throws Exception {
-        String pmMixin = java.nio.file.Files.readString(java.nio.file.Path.of(
-                "src/main/java/io/github/safedecimal/decayingaftermath/client/mixin/PlayerModelMixin.java"));
-        assertTrue(pmMixin.contains("PlayerModel"));
-        assertTrue(pmMixin.contains("setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V"));
-
-        String inv = java.nio.file.Files.readString(java.nio.file.Path.of(
-                "src/main/java/io/github/safedecimal/decayingaftermath/client/MedicalInventoryScreen.java"));
-        assertTrue(inv.contains("part == BodyPart.RIGHT_ARM"));
-        assertTrue(inv.contains("part == BodyPart.LEFT_ARM"));
-    }
 }
