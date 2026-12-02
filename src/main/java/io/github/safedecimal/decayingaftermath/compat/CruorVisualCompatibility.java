@@ -20,7 +20,8 @@ public final class CruorVisualCompatibility {
                 if (!type.getName().equals("com.raiiiden.cruor.client.body.BodyBlood"))
                     throw new NoSuchFieldException("Unexpected Cruor visual owner");
                 Field bodies = type.getDeclaredField("bodies"); bodies.setAccessible(true);
-                if (!Map.class.isAssignableFrom(bodies.getType())) throw new NoSuchFieldException("Non-map bodies API");
+                if (!it.unimi.dsi.fastutil.ints.Int2ObjectMap.class.isAssignableFrom(bodies.getType()))
+                    throw new NoSuchFieldException("Unexpected bodies map API");
                 Class<?> body = Class.forName(type.getName() + "$Body", false, type.getClassLoader());
                 Field bleed = body.getDeclaredField("bleed"); bleed.setAccessible(true);
                 if (bleed.getType() != float.class) throw new NoSuchFieldException("Non-float bleed API");

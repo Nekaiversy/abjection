@@ -21,7 +21,6 @@ import java.util.function.LongSupplier;
 public final class MedicalClient {
     private static boolean registered;
     private static double beatPhase;
-    private static final HeartbeatFovPulse HEARTBEAT_FOV = new HeartbeatFovPulse();
     private static String activeBeat;
     private static BodySnapshot.Mode previousMode = BodySnapshot.Mode.CONSCIOUS;
     private static LongSupplier clockNanos = System::nanoTime;
@@ -129,8 +128,6 @@ public final class MedicalClient {
             if (activeBeat != null) stop(activeBeat);
             activeBeat = beat;
         }
-        boolean pulseVision = MedicalPresentationPolicy.heartbeatVision(intro, body);
-        if (!pulseVision || client.isPaused()) HEARTBEAT_FOV.reset();
         if (client.isPaused()) return;
         // Thoughts are action-bar text: a fainted player neither reads nor hears them, and
         // nothing accumulates for the moment of waking up either.
@@ -154,7 +151,6 @@ public final class MedicalClient {
         CONSCIOUSNESS_ECG.follow(seconds, body.bpm(), beatPhase);
         // Body.Update emits its one selected heartbeat at heartProg > .3, not a second alarm layer.
         if (MedicalPresentationPolicy.crossedBeat(previousPhase, advance)) {
-            if (pulseVision) HEARTBEAT_FOV.onBeat(now);
             if (beat != null) sound(beat, beat.equals("heartbeat_monitor") ? .4f : .55f, 1f);
         }
     }
@@ -289,21 +285,6 @@ public final class MedicalClient {
         return (float) (Math.cos(t * 1.65) * 0.22 + Math.sin(t * 0.90) * 0.08);
     }
 
-    public static double euphoriaFovPulse(Minecraft client) {
-        if (client != null && client.level != null && client.player != null && client.player == currentPlayer
-                && client.player.isAlive() && !client.isPaused() && ClientMedicalState.received()) {
-            float temp = ClientMedicalState.snapshot().survival().temperature();
-            if (temp >= 40.5f) {
-                float heat = Math.clamp((temp - 40.5f) / 4.5f, 0f, 1f);
-                double t = clockNanos.getAsLong() / 1_000_000_000.0;
-                return 1.0 + 0.015 * heat * Math.sin(t * 4.2);
-            }
-        }
-        if (!isEuphoricCameraActive(client)) return 1.0;
-        double t = clockNanos.getAsLong() / 1_000_000_000.0;
-        return 1.0 + 0.006 * Math.sin(t * 1.6);
-    }
-
     private static boolean isEuphoricCameraActive(Minecraft client) {
         return client != null && client.level != null && client.player != null && client.player == currentPlayer
                 && client.player.isAlive() && !client.player.isSpectator() && !client.isPaused()
@@ -316,7 +297,6 @@ public final class MedicalClient {
         closeCriticalLoops(); closeScore();
         if(dyingMusic!=null)dyingMusic.close();if(deadMusic!=null)deadMusic.close();
         dyingMusic=deadMusic=null;DEATH_MUSIC.reset();
-        HEARTBEAT_FOV.reset();
         ThoughtTyper.reset();beatPhase=0;lastTickNanos=0;playedDrone=false;
         blackoutRelief = 0;
         standKeyHeld = false;
@@ -365,16 +345,6 @@ public final class MedicalClient {
     }
 
     public static double beatPhase() { return beatPhase; }
-
-    public static double heartbeatZoom(Minecraft client) {
-        if (client.level == null || client.player == null || client.player != currentPlayer
-                || !client.player.isAlive() || client.player.isSpectator() || client.isPaused()
-                || !ClientMedicalState.received()
-                || !MedicalPresentationPolicy.heartbeatVision(TIMELINE.lastStandActive(), ClientMedicalState.snapshot())) {
-            return 1;
-        }
-        return HEARTBEAT_FOV.zoom(client.options.fovEffectScale().get(), clockNanos.getAsLong());
-    }
 
     // Called during frame update so the world blur and the HUD use the same opening.
     public static void requestConsciousnessVision(Minecraft client, java.util.List<Identifier> effects) {
