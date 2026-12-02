@@ -6,6 +6,9 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
+      "io.github.safedecimal.decayingaftermath.client.MovementFovClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.MedicalTodoClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.InventoryTodoClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.SurvivalFeedbackClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MedicalGuiClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.AmputationClientGameTest",

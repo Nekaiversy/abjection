@@ -19,6 +19,7 @@
     "UnconsciousToastMixin",
     "UnconsciousVisionMixin",
     "SurvivalSprintMixin",
+    "MovementFovMixin",
     "GuiMedicalOverlayMixin",
     "MedicalPauseMixin",
     "MedicalPauseScreenMixin",
