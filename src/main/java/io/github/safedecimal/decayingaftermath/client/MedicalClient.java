@@ -440,7 +440,7 @@ public final class MedicalClient {
             // level1/LastStand has one Image and zero text children. Never draw a red title here.
         }
         // Keep the medical readouts legible above the edge-darkening during the rescue window.
-        if(body.mode()==BodySnapshot.Mode.DYING&&isMedicalPanelOpen(client))
+        if(alpha>0&&ring!=null&&isMedicalPanelOpen(client))
             MedicalPanelRenderer.extract(graphics,MedicalPanelLayout.forScreen(graphics.guiWidth(),graphics.guiHeight()));
     }
     /** Single late-frame owner: all critical UI is above the world/screen, never a cached HUD child. */

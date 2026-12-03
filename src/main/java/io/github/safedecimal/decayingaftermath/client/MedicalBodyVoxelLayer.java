@@ -80,14 +80,14 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         headBandageClean = buildLayeredBandage(-4f, -6.4f, -4f, 8, 8, 2, 0, false);
         headBandageMixed = buildLayeredBandage(-4f, -6.4f, -4f, 8, 8, 2, 1, false);
         headBandageBloody = buildLayeredBandage(-4f, -6.4f, -4f, 8, 8, 2, 2, false);
-        headWound = boxPart(-2.5f, -5.5f, -4.28f, 4, 2, 1, 0f, 64, 32);
+        headWound = boxPart(-3f, -5.4f, -4.28f, 6, 3, 1, 0f, 64, 32);
         headBurn = boxPart(-3.5f, -7.5f, -4.25f, 5, 4, 2, 0.05f, 96, 32);
 
         // Torso overlays (body cube is -4,0,-2, 8x12x4)
         torsoBandageClean = buildLayeredBandage(-4f, 1.5f, -2f, 8, 4, 2, 0, false);
         torsoBandageMixed = buildLayeredBandage(-4f, 1.5f, -2f, 8, 4, 2, 1, false);
         torsoBandageBloody = buildLayeredBandage(-4f, 1.5f, -2f, 8, 4, 2, 2, false);
-        torsoWound = boxPart(-2f, 3f, -2.28f, 5, 2, 1, 0f, 64, 32);
+        torsoWound = boxPart(-3f, 3f, -2.28f, 7, 3, 1, 0f, 72, 32);
         torsoBurn = boxPart(-3.5f, 1.5f, -2.22f, 6, 6, 4, 0.1f, 96, 32);
 
         // Arm overlays (4 overlapping angled strips + tucked gauze tail)
@@ -97,7 +97,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         armBandageBloody = buildLayeredBandage(aMinX, 1.2f, -2f, armW, 4, 2, 2, true);
         armSplint = buildSplint(aMinX, armW, 1.5f, 9f);
         armTourniquet = buildTourniquet(aMinX, armW, 0.5f);
-        armWound = boxPart(aMinX + 0.4f, 3.5f, -2.28f, armW - 1, 2, 1, 0f, 64, 32);
+        armWound = boxPart(aMinX, 3.2f, -2.28f, armW, 3, 1, 0f, 80, 32);
         armBurn = boxPart(aMinX, 1f, -2f, armW, 6, 4, 0.14f, 96, 32);
 
         // Leg overlays (4 overlapping angled strips + tucked gauze tail)
@@ -106,7 +106,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         legBandageBloody = buildLayeredBandage(-2f, 2.2f, -2f, 4, 4, 2, 2, true);
         legSplint = buildSplint(-2f, 4, 2f, 9f);
         legTourniquet = buildTourniquet(-2f, 4, 1f);
-        legWound = boxPart(-1.5f, 4.5f, -2.28f, 3, 2, 1, 0f, 64, 32);
+        legWound = boxPart(-2f, 4.3f, -2.28f, 4, 3, 1, 0f, 88, 32);
         legBurn = boxPart(-2f, 2f, -2f, 4, 6, 4, 0.14f, 96, 32);
 
         // Severed stumps attached to body coordinate space (torso: x=-4..4, y=0..12, z=-2..2)
@@ -152,7 +152,8 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
             int soakStage = heavySoak ? 2 : (soaked ? 1 : 0);
             boolean splinted = (flags & MedicalVisualPayload.FLAG_SPLINTED) != 0;
             boolean tourniquet = (flags & MedicalVisualPayload.FLAG_TOURNIQUET) != 0;
-            boolean wound = (flags & (MedicalVisualPayload.FLAG_OPEN_WOUND | MedicalVisualPayload.FLAG_BLEEDING)) != 0;
+            boolean wound = !bandaged
+                    && (flags & (MedicalVisualPayload.FLAG_OPEN_WOUND | MedicalVisualPayload.FLAG_BLEEDING)) != 0;
             boolean burn = (flags & MedicalVisualPayload.FLAG_BURN) != 0;
 
             if (amputated && part.isLimb()) {

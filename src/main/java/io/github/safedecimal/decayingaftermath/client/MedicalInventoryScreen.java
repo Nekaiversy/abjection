@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.client.mixin.SlotPositionAccessor;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import java.util.ArrayList;
@@ -31,7 +32,9 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private int[][] originalPositions;
     private final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
-    private float cursorRotation;
+    private final HandOrbitRotation cursorRotation=new HandOrbitRotation();
+    private double lastRotationX,lastRotationY;
+    private boolean rotationPointerKnown;
     private float scale=1;
     private int originX,originY;
     private int pendingSlot=-1;
@@ -106,7 +109,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             graphics.pose().pushMatrix();
             graphics.pose().translate(mouseX,mouseY);
             graphics.pose().scale(CURSOR_SCALE,CURSOR_SCALE);
-            CuMedicalHand.extract(graphics,0,0,cursorRotation,pendingSlot>=0||!menu.getCarried().isEmpty());
+            CuMedicalHand.extract(graphics,0,0,cursorRotation.angle(),pendingSlot>=0||!menu.getCarried().isEmpty());
             graphics.pose().popMatrix();
             cursor.hide(minecraft.getWindow().handle());
         } else cursor.restore();
@@ -251,6 +254,14 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
 
     private double virtualX(double x) { return (x-originX)/scale; }
     private double virtualY(double y) { return (y-originY)/scale; }
+    private void updateCursorRotation(double x,double y) {
+        double localX=virtualX(x),localY=virtualY(y);
+        if(rotationPointerKnown) {
+            boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+            cursorRotation.advance(localX-lastRotationX,localY-lastRotationY,shift);
+        }
+        lastRotationX=localX;lastRotationY=localY;rotationPointerKnown=true;
+    }
     private MouseButtonEvent virtual(MouseButtonEvent event) {
         return new MouseButtonEvent(virtualX(event.x()),virtualY(event.y()),event.buttonInfo());
     }
@@ -320,6 +331,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         return super.mouseClicked(e,doubleClick);
     }
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        updateCursorRotation(event.x(),event.y());
         validateMedicalCarry();
         if(pendingSlot>=0) {if(!clickCarry) {MouseButtonEvent e=virtual(event);moved|=Math.hypot(e.x()-pressX,e.y()-pressY)>3;}return true;}
         return super.mouseDragged(virtual(event),dx/scale,dy/scale);
@@ -400,10 +412,9 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
         // Bundle item selection and ordinary scrolling keep their existing priority.
         if(super.mouseScrolled(virtualX(x),virtualY(y),horizontal,vertical)) return true;
-        if(vertical==0||!minecraft.hasShiftDown()||recipeBook.isVisible()) return false;
-        cursorRotation=(float)Math.IEEEremainder(cursorRotation+Math.toRadians(15)*vertical,Math.PI*2);
-        return true;
+        return false;
     }
+    @Override public void mouseMoved(double x,double y) {updateCursorRotation(x,y);}
     @Override public boolean keyPressed(KeyEvent event) {
         if(pendingSlot>=0) {clearMedicalCarry();if(event.key()==256) return true;}
         if(ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS&&event.key()!=256) return true;

@@ -3,6 +3,8 @@ package io.github.safedecimal.decayingaftermath.medical;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork;
 import io.github.safedecimal.decayingaftermath.compat.MedicalVisualPayload;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -68,7 +70,23 @@ class AmputationAndVoxelTest {
     }
 
     @Test
-    void voxelAtlasResourceExists() {
-        assertNotNull(getClass().getClassLoader().getResource("assets/abjection/textures/entity/medical_voxels.png"));
+    void voxelAtlasUsesVariedBloodPixelsInsteadOfARepeatingCheckerOnWounds() throws Exception {
+        var resource = getClass().getClassLoader().getResourceAsStream("assets/abjection/textures/entity/medical_voxels.png");
+        assertNotNull(resource);
+        BufferedImage atlas;
+        try (resource) { atlas = ImageIO.read(resource); }
+        assertNotNull(atlas);
+        int[][] wounds = {{64, 6, 3}, {72, 7, 3}, {80, 4, 3}, {88, 4, 3}};
+        for (int[] wound : wounds) {
+            var colors = new java.util.HashSet<Integer>();
+            int transparent = 0;
+            for (int y = 0; y < wound[2]; y++) for (int x = 0; x < wound[1]; x++) {
+                int argb = atlas.getRGB(wound[0] + x, 32 + y);
+                if ((argb >>> 24) == 0) transparent++;
+                else colors.add(argb);
+            }
+            assertTrue(colors.size() >= 3, "each wound needs varied dark, mid and bright blood tones");
+            assertTrue(transparent > 0, "wounds need an irregular silhouette instead of filling a checker-sized rectangle");
+        }
     }
 }

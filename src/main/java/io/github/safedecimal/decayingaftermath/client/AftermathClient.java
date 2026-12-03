@@ -16,18 +16,14 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
-import org.joml.Vector4f;
 
 /** Death presentation survives the temporary server respawn and never consumes user camera input. */
 public final class AftermathClient {
@@ -204,7 +200,6 @@ public final class AftermathClient {
         }
         var client=Minecraft.getInstance(); double seconds=elapsedSeconds();
         if (state.depression()) {
-            extractRedactions(graphics,client);
             graphics.fill(0,0,width,height,0x200A0A0A);
             for (int lane=0;lane<5;lane++) {
                 var thought=AftermathPolicy.thought(lane,seconds);
@@ -231,32 +226,6 @@ public final class AftermathClient {
     }
     private static int alpha(double opacity,int rgb) {
         return ((int)Math.round(Math.clamp(opacity,0,1)*255)<<24)|rgb;
-    }
-    private static void extractRedactions(GuiGraphicsExtractor graphics,Minecraft client) {
-        Camera camera=client.gameRenderer.mainCamera(); Matrix4f matrix=camera.getViewRotationProjectionMatrix(new Matrix4f());
-        Vec3 origin=camera.position();
-        for (var player : client.level.players()) {
-            if (player==client.player || player instanceof AftermathCorpse) continue;
-            obscure(graphics,matrix,origin,player.getBoundingBox().inflate(.20,.35,.20));
-        }
-    }
-    private static void obscure(GuiGraphicsExtractor graphics,Matrix4f matrix,Vec3 origin,AABB box) {
-        float minX=Float.POSITIVE_INFINITY,minY=Float.POSITIVE_INFINITY,maxX=Float.NEGATIVE_INFINITY,maxY=Float.NEGATIVE_INFINITY;
-        for (int corner=0;corner<8;corner++) {
-            var point=new Vector4f((float)(((corner&1)==0?box.minX:box.maxX)-origin.x),
-                    (float)(((corner&2)==0?box.minY:box.maxY)-origin.y),
-                    (float)(((corner&4)==0?box.minZ:box.maxZ)-origin.z),1).mul(matrix);
-            if (point.w<=.05) continue;
-            float x=(point.x/point.w+1)*graphics.guiWidth()/2f,y=(1-point.y/point.w)*graphics.guiHeight()/2f;
-            minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
-        }
-        if (!Float.isFinite(minX) || maxX<0 || maxY<0 || minX>graphics.guiWidth() || minY>graphics.guiHeight()) return;
-        int x=(int)Math.floor(Math.clamp(minX,-graphics.guiWidth(),graphics.guiWidth()));
-        int y=(int)Math.floor(Math.clamp(minY,-graphics.guiHeight(),graphics.guiHeight()));
-        int width=(int)Math.ceil(Math.clamp(maxX-minX,1,graphics.guiWidth()*2));
-        int height=(int)Math.ceil(Math.clamp(maxY-minY,1,graphics.guiHeight()*2));
-        graphics.blit(RenderPipelines.GUI_TEXTURED,MedicalClient.id("textures/gui/afterlife/figure_smear.png"),
-                x,y,0f,0f,width,height,128,128,128,128,0xFFFFFFFF);
     }
     private static void reset(Minecraft client) {
         if (music!=null) music.close(); music=null;

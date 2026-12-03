@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
 
 import javax.imageio.ImageIO;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -137,6 +139,28 @@ class MedicalUiRenderingTest {
                 assertTrue(blit.x()+blit.width()<=width&&blit.y()+blit.height()<=height);
             }
         }
+    }
+
+    @Test void criticalSleepPanelIsLayeredAboveTheHandAndRecoveryRing() throws Exception {
+        var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client");
+        String inventory=Files.readString(root.resolve("MedicalInventoryScreen.java"));
+        int handLayer=inventory.indexOf("graphics.nextStratum();",inventory.indexOf("MedicalPanelRenderer.extractTooltip"));
+        int hand=inventory.indexOf("CuMedicalHand.extract(graphics",handLayer);
+        assertTrue(handLayer>=0&&hand>handLayer,"custom hand must occupy its elevated GUI stratum");
+
+        String client=Files.readString(root.resolve("MedicalClient.java"));
+        int finalOverlay=client.indexOf("public static void extractFinalOverlay(");
+        int overlayLayer=client.indexOf("graphics.nextStratum();",finalOverlay);
+        int hud=client.indexOf("extractHud(graphics);",overlayLayer);
+        assertTrue(finalOverlay>=0&&overlayLayer>finalOverlay&&hud>overlayLayer,
+                "critical sleep HUD must be extracted above the inventory screen and hand");
+
+        int extractHud=client.indexOf("public static void extractHud(");
+        int ring=client.indexOf("extractRecoveryRing(graphics, box, ring, alpha);",extractHud);
+        int raisedPanel=client.indexOf("if(alpha>0&&ring!=null&&isMedicalPanelOpen(client))",ring);
+        int panel=client.indexOf("MedicalPanelRenderer.extract(graphics",raisedPanel);
+        assertTrue(ring>extractHud&&raisedPanel>ring&&panel>raisedPanel,
+                "open medical panel must be redrawn in the raised critical-overlay stratum after the sleep ring");
     }
 
     @Test void nativeScissorAppliesCanvasTransformOnlyOnce() throws Exception {

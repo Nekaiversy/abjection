@@ -44,7 +44,7 @@
   "abjection.procedure.cancel": "Esc: leave; used material is not restored",
   "abjection.procedure.guide.wrap": "Grab the roll and wind clockwise. Multiple layers provide gradual bleed care. Keep winding; the percentage is remaining material.",
   "abjection.procedure.guide.syringe": "LMB: align and insert the needle. Hold RMB for the plunger, then withdraw straight.",
-  "abjection.procedure.rotate_hand": "Shift + wheel: rotate the hand.",
+  "abjection.procedure.rotate_hand": "Hold Shift and move the mouse in a circle to rotate the hand.",
   "abjection.procedure.guide.antiseptic": "Hold the bottle at the marker. Aim the nozzle inside the box and right-click to spray.",
   "abjection.procedure.guide.potion": "LMB: bring the bottle to the wound. Mouse wheel: tilt; keep the pouring angle steady.",
   "abjection.procedure.guide.splint_align": "Align the splint with both marks. Mouse wheel: rotate. Release to fit.",
