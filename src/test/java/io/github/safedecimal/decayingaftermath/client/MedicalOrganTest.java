@@ -6,6 +6,8 @@ import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.medical.CardiacRhythm;
 import io.github.safedecimal.decayingaftermath.medical.SurvivalSnapshot;
+import io.github.safedecimal.decayingaftermath.medical.OrganSnapshot;
+import io.github.safedecimal.decayingaftermath.medical.OrganType;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import net.minecraft.network.chat.Component;
@@ -45,16 +47,25 @@ class MedicalOrganTest {
                         Component.translatable("abjection.organ.rhythm.arrest"))));
     }
 
-    @Test void pairedOrgansShareOnlyTheMeasurementsActuallyAvailableInTheSnapshot() {
-        var s = new SurvivalSnapshot(.37f,.64f,37,0,.77f,1,1,0,0,0,0,0,.42f,0,.23f);
+    @Test void individualDamageAndDigestionAreShownInsteadOfParentPartHealth() {
+        var organs=OrganSnapshot.healthy().withHealth(OrganType.LEFT_LUNG,.22f).withHealth(OrganType.RIGHT_LUNG,.88f)
+                .withHealth(OrganType.LEFT_KIDNEY,.64f).withHealth(OrganType.RIGHT_KIDNEY,.74f)
+                .withDigestion(.2f,.3f,.4f,.5f,.35f,.7f);
+        var s = new SurvivalSnapshot(.37f,.64f,37,0,.77f,1,1,0,0,0,0,0,.42f,0,.23f).withOrgans(organs);
         var body = new BodySnapshot(1,1,.61f,0,0,72,BodySnapshot.Mode.CONSCIOUS,
                 1,.55f,1,new BodyModel().snapshot().parts(),s);
-        assertEquals(MedicalOrgan.LEFT_LUNG.tooltip(body).get(3), MedicalOrgan.RIGHT_LUNG.tooltip(body).get(3));
-        assertEquals(MedicalOrgan.LEFT_KIDNEY.tooltip(body).get(3), MedicalOrgan.RIGHT_KIDNEY.tooltip(body).get(3));
+        assertTrue(MedicalOrgan.LEFT_LUNG.tooltip(body).contains(Component.translatable("abjection.organ.condition",22)));
+        assertTrue(MedicalOrgan.RIGHT_LUNG.tooltip(body).contains(Component.translatable("abjection.organ.condition",88)));
+        assertTrue(MedicalOrgan.LEFT_LUNG.tooltip(body).contains(Component.translatable("abjection.organ.measure.lungs",23,61,
+                io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology.respiratoryRate(body))));
+        assertTrue(MedicalOrgan.LEFT_KIDNEY.tooltip(body).contains(Component.translatable("abjection.organ.condition",64)));
+        assertTrue(MedicalOrgan.RIGHT_KIDNEY.tooltip(body).contains(Component.translatable("abjection.organ.condition",74)));
         assertTrue(MedicalOrgan.LEFT_KIDNEY.tooltip(body).contains(
                 Component.translatable("abjection.organ.measure.kidneys",37,77)));
         assertTrue(MedicalOrgan.INTESTINES.tooltip(body).contains(
-                Component.translatable("abjection.organ.measure.intestines",23,64)));
+                Component.translatable("abjection.organ.measure.intestines",23,40,50)));
+        assertTrue(MedicalOrgan.STOMACH.tooltip(body).contains(Component.translatable("abjection.organ.measure.stomach",50,77)));
+        assertTrue(MedicalOrgan.PANCREAS.tooltip(body).contains(Component.translatable("abjection.organ.measure.pancreas",35,70)));
     }
 
     @Test void everyOrganAndMeasurementIsLocalizedInRussianAndEnglish() throws Exception {
@@ -68,7 +79,7 @@ class MedicalOrganTest {
                     assertFalse(json.get(organ.titleKey()).getAsString().isBlank());
                     assertFalse(json.get(organ.descriptionKey()).getAsString().isBlank());
                 }
-                for (String key : new String[]{"part", "parent_condition", "measure.brain", "measure.heart",
+                for (String key : new String[]{"part", "parent_condition", "condition", "measure.brain", "measure.heart",
                         "measure.lungs", "measure.liver", "measure.stomach", "measure.pancreas",
                         "measure.kidneys", "measure.intestines", "rhythm.arrest", "rhythm.unstable", "rhythm.stable"})
                     assertTrue(json.has("abjection.organ." + key), locale + ": " + key);

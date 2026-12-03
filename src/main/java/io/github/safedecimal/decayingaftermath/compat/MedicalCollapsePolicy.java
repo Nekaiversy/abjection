@@ -46,7 +46,6 @@ public final class MedicalCollapsePolicy {
         if (legIncapacitated(leftLeg) && legIncapacitated(rightLeg)) return true;
         if ((leftLeg.integrity() <= 0.15f || rightLeg.integrity() <= 0.15f) && snapshot.energy() <= 0.12f) return true;
         if (mode != Mode.LAST_STANDING) {
-            if (snapshot.survival().encumbrance() >= 2.5f) return true;
             if (snapshot.pain() >= 0.85f) return true;
             if (snapshot.blood() <= 0.22f || snapshot.oxygen() <= 0.25f) return true;
             if (snapshot.energy() <= 0.02f && (snapshot.pain() >= 0.65f || snapshot.blood() <= 0.35f)) return true;

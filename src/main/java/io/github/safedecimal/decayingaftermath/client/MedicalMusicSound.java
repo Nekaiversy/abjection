@@ -10,6 +10,7 @@ import net.minecraft.util.RandomSource;
 public final class MedicalMusicSound extends AbstractTickableSoundInstance {
     private double ageSeconds;
     private boolean observedPlaying;
+    private double inactiveSeconds;
     private MedicalMusicSound(String name,boolean loop) {
         super(SoundEvent.createVariableRangeEvent(MedicalClient.id(name)),SoundSource.MUSIC,RandomSource.create());
         looping=loop;relative=true;attenuation=Attenuation.NONE;delay=0;
@@ -28,11 +29,21 @@ public final class MedicalMusicSound extends AbstractTickableSoundInstance {
         volume+=Math.copySign(Math.min(Math.abs(target-volume),amount),target-volume);
     }
     public void close() {stop();Minecraft.getInstance().getSoundManager().stop(this);}
-    /** Observe completion, never replay a nonlooping cue after natural EOF or a stopped channel. */
+    /** Recover an owned loop after channel loss; one-shot music still ends permanently at EOF. */
     public boolean finished(double seconds) {
         var manager=Minecraft.getInstance().getSoundManager();
-        ageSeconds+=Double.isFinite(seconds)?Math.clamp(seconds,0,.25):0;
-        if(manager.isActive(this)) {observedPlaying=true;return false;}
+        double elapsed=Double.isFinite(seconds)?Math.clamp(seconds,0,.25):0;
+        ageSeconds+=elapsed;
+        if(isStopped()) return true;
+        if(manager.isActive(this)) {observedPlaying=true;inactiveSeconds=0;return false;}
+        if(looping) {
+            inactiveSeconds+=elapsed;
+            if(inactiveSeconds>=1 && Minecraft.getInstance().options.getFinalSoundSourceVolume(source)>0) {
+                manager.play(this);
+                inactiveSeconds=0;
+            }
+            return false;
+        }
         return isStopped()||observedPlaying||ageSeconds>=5;
     }
     @Override public void tick() { }

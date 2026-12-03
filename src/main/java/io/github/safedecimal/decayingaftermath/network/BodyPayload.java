@@ -7,7 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload {
-    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v12"));
+    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v13"));
     public static final StreamCodec<RegistryFriendlyByteBuf, BodyPayload> CODEC = CustomPacketPayload.codec(BodyPayload::write, BodyPayload::read);
     @Override public Type<BodyPayload> type() { return TYPE; }
     private void write(RegistryFriendlyByteBuf b) {
@@ -38,6 +38,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
         b.writeFloat(s.anxiolytic());b.writeFloat(s.therapyProgress());b.writeVarInt(s.moodFactors());
         b.writeFloat(s.ptsdLoad());b.writeVarInt(s.rememberedDeaths());b.writeBoolean(s.ptsdFlashback());
         b.writeVarInt(s.acquiredPhobiasMask());b.writeVarInt(s.acquiredDislikesMask());
+        writeOrgans(b,s.organs());b.writeFloat(s.carriedMassKg());b.writeFloat(s.carryingCapacityKg());
         b.writeEnum(snapshot.bloodGroup()); b.writeInt(snapshot.cardiacTicks());b.writeFloat(snapshot.brainHealth());
         b.writeBoolean(snapshot.voluntarySleeping());b.writeFloat(snapshot.sleepProgress());
     }
@@ -59,8 +60,22 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
                 b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),
                 b.readFloat(),b.readFloat(),b.readFloat(),
                 b.readFloat(),b.readEnum(DepressionType.class),b.readFloat(),b.readFloat(),b.readFloat(),b.readVarInt(),
-                b.readFloat(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readVarInt());
+                b.readFloat(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readVarInt(),readOrgans(b),b.readFloat(),b.readFloat());
         var group=b.readEnum(BloodGroup.class);
         return new BodyPayload(new BodySnapshot(condition,blood,oxygen,pain,drug,bpm,BodySnapshot.Mode.values()[mode],progress,energy,consciousness,parts,s,group,b.readInt(),b.readFloat(),b.readBoolean(),b.readFloat()));
     }
+    private static void writeOrgans(RegistryFriendlyByteBuf b,OrganSnapshot organs) {
+        for(OrganType type:OrganType.values())b.writeFloat(organs.health(type));
+        for(BodyPart part:BodyPart.values()) { b.writeFloat(organs.muscleCondition(part));b.writeFloat(organs.muscleFatigue(part)); }
+        b.writeFloat(organs.stomachFood());b.writeFloat(organs.stomachWater());
+        b.writeFloat(organs.intestinalFood());b.writeFloat(organs.intestinalWater());
+        b.writeFloat(organs.bloodGlucose());b.writeFloat(organs.glycogen());
+    }
+    private static OrganSnapshot readOrgans(RegistryFriendlyByteBuf b) {
+        float[] health=new float[OrganType.values().length],muscles=new float[BodyPart.values().length],fatigue=new float[muscles.length];
+        for(int i=0;i<health.length;i++)health[i]=b.readFloat();
+        for(int i=0;i<muscles.length;i++) { muscles[i]=b.readFloat();fatigue[i]=b.readFloat(); }
+        return new OrganSnapshot(health,muscles,fatigue,b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat());
+    }
+
 }

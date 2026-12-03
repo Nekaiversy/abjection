@@ -46,13 +46,14 @@ class MedicalCollapsePolicyTest {
         assertEquals(MedicalCollapsePolicy.Posture.INJURED,
                 MedicalCollapsePolicy.posture(bothLegs.snapshot(), true, false, false));
 
-        // Crushing encumbrance collapses into ragdoll
+        // A heavy inventory prevents movement without treating its owner as unconscious/injured.
         var base = new BodyModel().snapshot();
         var crushedSurvival = new SurvivalSnapshot(1, 1, 37, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 2.6f, 0);
         var crushed = new BodySnapshot(1, 1, 1, 0, 0, 72, Mode.CONSCIOUS, 1, 1, 1, base.parts(), crushedSurvival);
-        assertTrue(MedicalCollapsePolicy.cannotWalk(crushed));
-        assertEquals(MedicalCollapsePolicy.Posture.COLLAPSED,
+        assertFalse(MedicalCollapsePolicy.cannotWalk(crushed));
+        assertEquals(MedicalCollapsePolicy.Posture.NORMAL,
                 MedicalCollapsePolicy.posture(crushed, true, false, false));
+        assertFalse(MedicalCollapsePolicy.ignorableByHostiles(crushed,true,false,false));
     }
 
     @Test void hostilesIgnoreCollapsedRagdollButNotSleepingOrStanding() throws Exception {

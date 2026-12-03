@@ -22,7 +22,7 @@ public abstract class PotionRegenerationMixin {
         FoodData food = (FoodData) (Object) this;
         int level = SurvivalMovementPolicy.vanillaFoodLevel(ServerMedicalSystem.get(player).survival().nutrition());
         food.setFoodLevel(level);
-        food.setSaturation(Math.min(food.getSaturationLevel(), level));
+        food.setSaturation(0);
         exhaustionLevel = 0;
         tickTimer = 0;
         ci.cancel();

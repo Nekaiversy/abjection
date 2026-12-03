@@ -142,6 +142,8 @@ public final class BodyModel {
             return;
         }
         integrity[i] = unit(integrity[i] - amount * kind.tissue);
+        survival.organs().trauma(part,amount,kind);
+        survival.organs().constrainMuscle(part,integrity[i]);
         // Scalp cuts are not brain injury; catastrophic/Last Standing entry keeps its mechanism.
         if(part==BodyPart.HEAD&&integrity[i]>.22f
                 &&(kind==DamageKind.BLUNT||kind==DamageKind.FALL_IMPACT||kind==DamageKind.EXPLOSION||kind==DamageKind.PUNCTURE))
@@ -486,7 +488,7 @@ public final class BodyModel {
         BodyEnvironment effectiveEnv = voluntarySleeping && !environment.sleeping()
                 ? new BodyEnvironment(environment.ambientTemperature(), environment.insulation(),
                         environment.wet(), environment.breathable(), true, false, false,
-                        environment.encumbrance(), environment.carryingCapacity(),
+                        environment.carriedMass(), environment.carryingCapacity(),
                         environment.metabolismEnabled(), environment.temperatureEnabled(),
                         environment.lightLevel(), environment.daylightSurface(), environment.nearCampfire(),
                         environment.undergroundCave(), environment.naturalGreenery(), environment.hostileMobsNearby(),
@@ -595,18 +597,28 @@ public final class BodyModel {
             // A dry applied dressing remains actual care, not hunger/vanilla HP regen.
             receivingCare |= bandaged[i] && externalSeverity <= .001f;
         }
+        for(BodyPart part:BodyPart.values()) {
+            int i=part.ordinal();
+            survival.organs().constrainMuscle(part,integrity[i]);
+            survival.organs().ischemia(part,tourniquet[i]&&tourniquetTicks[i]>1200,amputated[i]);
+        }
+        survival.setOxygenAvailability(oxygen);
         survival.tick(effectiveEnv,MedicalPhysiology.bloodLossPerTick(totalBleedFlow),sepsis(),
                 cardiacTicks<0?0:Math.clamp(blood/.5f,0,1),mode==Mode.LAST_STANDING,
                 effectivePain(),brainHealth,drug,profile,totalBleedFlow>.001f);
+        for(BodyPart part:BodyPart.values()) {
+            survival.organs().constrainMuscle(part,integrity[part.ordinal()]);
+            if(amputated[part.ordinal()])survival.organs().setMuscle(part,0,1);
+        }
         blood=survival.bloodVolume();
         if(chestDrain) lungCollapse=Math.max(0,lungCollapse-.0006f);
-        drug = Math.max(0, drug - .0002f);
+        drug = Math.max(0, drug - .0002f*survival.drugClearance());
         float activeDrug=survival.effectiveOpiate(drug);
         float depression = Math.clamp((activeDrug - .7f) / .6f, 0, 1.8f);
-        float breathRecovery = effectiveEnv.breathable() ? .0008f * (1 - Math.min(1, depression))*(1-lungCollapse) : 0;
+        float breathRecovery = effectiveEnv.breathable() ? .0008f * (1 - Math.min(1, depression))*(1-lungCollapse)*survival.lungFunction() : 0;
         oxygen = unit(oxygen + (cardiacTicks < 0 ? 0 : breathRecovery) - depression * .0012f
                 - Math.max(0, .35f - blood) * .0015f - sepsis() * .00015f
-                - lungCollapse*.0005f - (effectiveEnv.breathable()?0:.0008f));
+                - (1-(1-lungCollapse)*survival.lungFunction())*.0005f - (effectiveEnv.breathable()?0:.0008f));
         if (moving && oxygen < .7f) oxygen = unit(oxygen - (sprinting ? .00018f : .00006f));
         boolean exertion = moving && mode != Mode.UNCONSCIOUS;
         float recovery = exertion || cardiacTicks < 0 ? 0 : .0007f * oxygen * survival.oxygenDelivery(1-lungCollapse)
@@ -624,20 +636,20 @@ public final class BodyModel {
         if(survival.thermalStress()>.8f) integrity[BodyPart.TORSO.ordinal()]=unit(integrity[BodyPart.TORSO.ordinal()]-.000025f);
         if (heatThoughtCooldown > 0) heatThoughtCooldown--;
         if (survival.temperature() >= 41.0f) {
-            float boil = Math.clamp((survival.temperature() - 41.0f) / 4.0f, 0f, 1f);
-            survival.boilBlood(boil);
+            float heatInjury = Math.clamp((survival.temperature() - 41.0f) / 4.0f, 0f, 1f);
+            survival.thermalInjury(heatInjury);
             blood = survival.bloodVolume();
             int torsoIdx = BodyPart.TORSO.ordinal();
             int headIdx = BodyPart.HEAD.ordinal();
-            integrity[torsoIdx] = unit(integrity[torsoIdx] - 0.00055f * boil);
-            integrity[headIdx] = unit(integrity[headIdx] - 0.00045f * boil);
-            localPain[torsoIdx] = unit(localPain[torsoIdx] + 0.00060f * boil);
-            localPain[headIdx] = unit(localPain[headIdx] + 0.00050f * boil);
-            brainHealth = unit(brainHealth - 0.00035f * boil);
-            oxygen = unit(oxygen - 0.00080f * boil);
+            integrity[torsoIdx] = unit(integrity[torsoIdx] - 0.00055f * heatInjury);
+            integrity[headIdx] = unit(integrity[headIdx] - 0.00045f * heatInjury);
+            localPain[torsoIdx] = unit(localPain[torsoIdx] + 0.00060f * heatInjury);
+            localPain[headIdx] = unit(localPain[headIdx] + 0.00050f * heatInjury);
+            brainHealth = unit(brainHealth - 0.00035f * heatInjury);
+            oxygen = unit(oxygen - 0.00080f * heatInjury);
             if (survival.temperature() >= 42.0f && heatThoughtCooldown == 0) {
                 heatThoughtCooldown = 20 * 35;
-                recordComplication("Кровь закипает в жилах... тело не выдерживает такого жара!");
+                recordComplication("Тело перегревается... от жара отказывают органы!");
             }
         }
         if(survival.nutrition()<.02f||survival.hydration()<.04f||survival.systemicStress()>.85f)
@@ -651,7 +663,7 @@ public final class BodyModel {
         evaluateAndAlign(true);
         if (mode == Mode.DEAD) { bpm = 0; return; }
         if (mode != Mode.LAST_STANDING && mode != Mode.DYING) {
-            boolean strain = survival.stimulantAction() > .92f
+            boolean strain = survival.cardiacFunction()<.45f || survival.stimulantAction() > .92f
                     || blood < .55f && oxygen < .64f
                     || integrity[BodyPart.TORSO.ordinal()] < .48f && oxygen < .65f;
             cardiacTicks = CardiacRhythm.advance(cardiacTicks, strain);
@@ -664,7 +676,7 @@ public final class BodyModel {
         float target = 72 + (moving ? sprinting ? 65 : 18 : 0) + effectivePain() * 38
                 + (1 - blood) * 65 - Math.min(1, depression) * 65;
         if (lastStandingBoostTicks > 0) target += 20;
-        target+=survival.stimulantAction()*25+survival.systemicStress()*18;
+        target+=survival.stimulantAction()*25+survival.systemicStress()*18+(1-survival.cardiacFunction())*35;
         target = Math.clamp(target, 18, 200);
         if (CardiacRhythm.unstable(cardiacTicks)) {
             bpm = CardiacRhythm.racingBpm(cardiacTicks);

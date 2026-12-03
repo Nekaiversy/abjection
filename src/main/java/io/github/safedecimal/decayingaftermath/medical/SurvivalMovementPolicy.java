@@ -10,7 +10,30 @@ public final class SurvivalMovementPolicy {
         var survival = body.survival();
         return body.mode() != BodySnapshot.Mode.DEAD && !body.voluntarySleeping()
                 && !MedicalCollapsePolicy.cannotWalk(body) && body.energy() >= .08f
-                && survival.encumbrance() <= 1.8f && survival.nutrition() >= .08f && survival.hydration() >= .08f;
+                && survival.encumbrance() <= 1f && survival.nutrition() >= .08f && survival.hydration() >= .08f
+                && legMuscleFunction(body) >= .35f;
+    }
+
+    /** kg at which carrying becomes a heavy burden; maximum movable load is twice this value. */
+    public static float carryingCapacityKg(BodySnapshot body,float baseCapacityKg,float backpackBonusKg) {
+        float strength=body.survival().organs().strength();
+        return Math.max(1,(baseCapacityKg+backpackBonusKg)*(.25f+.75f*strength));
+    }
+
+    public static float maximumLoadKg(float carryingCapacityKg) { return carryingCapacityKg*2; }
+
+    public static boolean isOverloaded(BodySnapshot body) { return body.survival().encumbrance()>=2; }
+
+    public static float legMuscleFunction(BodySnapshot body) {
+        var organs=body.survival().organs();
+        return (organs.muscleFunction(BodyPart.LEFT_LEG)+organs.muscleFunction(BodyPart.RIGHT_LEG))*.5f;
+    }
+
+    public static float muscleMovementPenalty(BodySnapshot body) { return (1-legMuscleFunction(body))*.3f; }
+
+    public static float armMusclePenalty(BodySnapshot body) {
+        var organs=body.survival().organs();
+        return 1-(organs.muscleFunction(BodyPart.LEFT_ARM)+organs.muscleFunction(BodyPart.RIGHT_ARM))*.5f;
     }
 
     public static int vanillaFoodLevel(float nutrition) {
@@ -18,10 +41,12 @@ public final class SurvivalMovementPolicy {
     }
 
     public static double jumpPenalty(BodySnapshot body, boolean immobilized) {
-        if (immobilized) return 1.0;
+        if (immobilized||isOverloaded(body)) return 1.0;
         PartSnapshot left = body.part(BodyPart.LEFT_LEG);
         PartSnapshot right = body.part(BodyPart.RIGHT_LEG);
-        return Math.min(.95, (limbPenalty(left, left.fractured()) + limbPenalty(right, right.fractured())) * .6);
+        double injury=(limbPenalty(left,left.fractured())+limbPenalty(right,right.fractured()))*.6;
+        double load=Math.clamp((body.survival().encumbrance()-.75f)*.7f,0,.9f);
+        return Math.min(.95,injury+load+(1-legMuscleFunction(body))*.5f);
     }
 
     public static double limbPenalty(PartSnapshot limb) {

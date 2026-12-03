@@ -40,7 +40,8 @@ class MedicalOrganOverlayTest {
         var body = new BodyModel().snapshot();
         var positions = new EnumMap<MedicalOrgan, double[]>(MedicalOrgan.class);
         var graphics = Graphics.create();
-        MedicalOrganOverlay.extract(graphics, body, -1, -1);
+        MedicalOrganOverlay.extract(graphics, body, -1, -1,BodyPart.HEAD,false);
+        MedicalOrganOverlay.extract(graphics, body, -1, -1,BodyPart.TORSO,false);
         for (int x = 0; x < MedicalInventoryLayout.WIDTH; x++) {
             for (int y = 0; y < MedicalInventoryLayout.HEIGHT; y++) {
                 MedicalOrgan organ = MedicalOrganOverlay.hover(body, x + .5, y + .5);
@@ -61,13 +62,37 @@ class MedicalOrganOverlayTest {
         }
         assertEquals(MedicalOrgan.values().length, positions.size(), "all organs must be reachable without overlap hiding them");
         for (var position : positions.values()) {
+            BodyPart part=MedicalOrganOverlay.inspectedPart(body,position[0],position[1],null,false);
+            var baseGraphics=Graphics.create();
+            MedicalOrganOverlay.extract(baseGraphics,body,-1,-1,part,false);
             var hoverGraphics = Graphics.create();
             MedicalOrganOverlay.extract(hoverGraphics, body, position[0], position[1]);
-            assertEquals(graphics.fills.size(), hoverGraphics.fills.size());
-            assertNotEquals(graphics.fills, hoverGraphics.fills, "hover should visibly identify the organ");
+            assertEquals(baseGraphics.fills.size(), hoverGraphics.fills.size());
+            assertNotEquals(baseGraphics.fills, hoverGraphics.fills, "hover should visibly identify the organ");
             assertInsideVitalParts(hoverGraphics);
         }
         assertInsideVitalParts(graphics);
+    }
+
+    @Test void anatomyIsClosedByDefaultAndOnlyTheInspectedPartOpens() throws Exception {
+        var body=new BodyModel().snapshot();
+        var closed=Graphics.create();
+        MedicalOrganOverlay.extract(closed,body,-1,-1);
+        assertTrue(closed.fills.isEmpty(),"opening inventory must not reveal all organs");
+        assertNull(MedicalOrganOverlay.inspectedPart(body,-1,-1,null,false));
+        assertEquals(BodyPart.TORSO,MedicalOrganOverlay.inspectedPart(body,-1,-1,BodyPart.TORSO,false));
+        assertEquals(BodyPart.HEAD,MedicalOrganOverlay.inspectedPart(body,110,30,BodyPart.TORSO,false));
+        for(boolean slim:new boolean[]{false,true})for(BodyPart part:BodyPart.values()) {
+            var graphics=Graphics.create();
+            MedicalOrganOverlay.extract(graphics,body,-1,-1,part,slim);
+            assertFalse(graphics.fills.isEmpty(),"every body part needs visible muscles");
+            var box=MinecraftBodyLayout.box(part,slim);
+            for(var fill:graphics.fills) {
+                assertTrue(fill.x0>=box.x()&&fill.y0>=box.y());
+                assertTrue(fill.x1<=box.x()+box.width()&&fill.y1<=box.y()+box.height(),part.toString());
+            }
+        }
+        assertNull(MedicalOrganOverlay.hover(body,112.5,66.5,BodyPart.HEAD));
     }
 
     @Test void skinCornersAndInventorySlotsDoNotRespondAsOrgans() {
@@ -95,7 +120,7 @@ class MedicalOrganOverlayTest {
 
     @Test void cpuPreviewUsesActualNativeRendererFillCalls() throws Exception {
         var graphics = Graphics.create();
-        MedicalOrganOverlay.extract(graphics, new BodyModel().snapshot(), -1, -1);
+        MedicalOrganOverlay.extract(graphics, new BodyModel().snapshot(), -1, -1,BodyPart.TORSO,false);
         BufferedImage nativeImage = new BufferedImage(180, 158, BufferedImage.TYPE_INT_ARGB);
         var canvas = nativeImage.createGraphics();
         canvas.setColor(new Color(0xFF1C2529, true));

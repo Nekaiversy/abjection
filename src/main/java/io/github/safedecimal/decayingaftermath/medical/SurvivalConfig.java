@@ -2,6 +2,8 @@ package io.github.safedecimal.decayingaftermath.medical;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.Files;
@@ -14,7 +16,9 @@ import java.util.Map;
 public final class SurvivalConfig {
     public boolean metabolism=true,temperature=true,encumbrance=true,mentalHealth=true;
     public int deathAftermathSeconds=AftermathPolicy.DEFAULT_SECONDS;
-    public float carryingCapacity=48,backpackCapacityBonus=24,blockMass=.25f,ordinaryItemMass=.05f;
+    public static final int CONFIG_VERSION=2;
+    public int configVersion=CONFIG_VERSION;
+    public float carryingCapacity=120,backpackCapacityBonus=24,blockMass=.75f,ordinaryItemMass=.05f;
     public Map<String,Float> itemMass=new HashMap<>();
     /** Explicit block emissions in Gy/second; vanilla blocks are not radioactive by default. */
     public Map<String,Float> radiationSources=new HashMap<>();
@@ -26,7 +30,12 @@ public final class SurvivalConfig {
         Path path=FabricLoader.getInstance().getConfigDir().resolve("decaying-aftermath-survival.json");
         try {
             SurvivalConfig loaded;
-            if(Files.exists(path)) loaded=GSON.fromJson(Files.readString(path,StandardCharsets.UTF_8),SurvivalConfig.class);
+            JsonObject migrated=null;
+            if(Files.exists(path)) {
+                JsonObject source=JsonParser.parseString(Files.readString(path,StandardCharsets.UTF_8)).getAsJsonObject();
+                if(migrateLegacyDefaults(source))migrated=source;
+                loaded=GSON.fromJson(source,SurvivalConfig.class);
+            }
             else {
                 loaded=new SurvivalConfig(); Files.createDirectories(path.getParent());
                 Files.writeString(path,GSON.toJson(loaded)+"\n",StandardCharsets.UTF_8);
@@ -49,10 +58,23 @@ public final class SurvivalConfig {
                     throw new IllegalArgumentException("Invalid radiationSources entry");
                 checked(rate,0,100,"radiationSources."+id);
             });
+            // Write only after all fields validate; preserve unknown fields and every custom value.
+            if(migrated!=null)Files.writeString(path,GSON.toJson(migrated)+"\n",StandardCharsets.UTF_8);
             current=loaded;
         } catch(Exception ex) {
             DecayingAftermath.LOGGER.warn("Cannot load {}. Keeping last valid survival config; file untouched.",path,ex);
         }
+    }
+    /** One-time migration of the previous shipped defaults; explicit non-default tuning is retained. */
+    static boolean migrateLegacyDefaults(JsonObject source) {
+        int version=source.has("configVersion")?source.get("configVersion").getAsInt():0;
+        if(version>=CONFIG_VERSION)return false;
+        if(source.has("carryingCapacity")&&source.get("carryingCapacity").getAsFloat()==48)
+            source.addProperty("carryingCapacity",120);
+        if(source.has("blockMass")&&source.get("blockMass").getAsFloat()==.25f)
+            source.addProperty("blockMass",.75f);
+        source.addProperty("configVersion",CONFIG_VERSION);
+        return true;
     }
     private static float checked(float value,float min,float max,String key) {
         if(!Float.isFinite(value)||value<min||value>max)throw new IllegalArgumentException("Invalid "+key);

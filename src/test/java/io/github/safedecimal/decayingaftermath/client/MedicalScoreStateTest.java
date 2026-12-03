@@ -34,6 +34,19 @@ class MedicalScoreStateTest {
         var s=new MedicalScoreState();var exhausted=s.advance(body(0,.4f,1),false);assertTrue(exhausted.loop());
         var a=s.advance(body(0,.4f,.4f),false);assertEquals("dying_drone",a.cue());assertTrue(a.start());assertTrue(a.stop());assertFalse(a.loop());
     }
+    @Test void exhaustionResumesAfterPainInsteadOfRemainingMarkedPlayed() {
+        var s=new MedicalScoreState();assertTrue(s.advance(body(0,.4f,1),false).start());
+        assertTrue(s.advance(body(.8f,.4f,1),false).stop());
+        var resumed=s.advance(body(0,.4f,1),false);
+        assertEquals("exhausted_drone",resumed.cue());assertTrue(resumed.start());assertTrue(resumed.loop());
+    }
+    @Test void exhaustionResumesAfterIntroAndAfterAnActualRecovery() {
+        var s=new MedicalScoreState();s.advance(body(0,.4f,1),false);
+        assertTrue(s.advance(body(0,.4f,1),true).stop());
+        assertTrue(s.advance(body(0,.4f,1),false).start());
+        assertTrue(s.advance(body(0,.6f,1),false).stop());
+        assertTrue(s.advance(body(0,.4f,1),false).start());
+    }
     @Test void thresholdFlappingDoesNotConstantlyRestartExhaustion() {
         var s=new MedicalScoreState();assertTrue(s.advance(body(0,.49f,1),false).start());
         for(int i=0;i<500;i++) {s.advance(body(0,.51f,1),false);assertFalse(s.advance(body(0,.49f,1),false).start());}

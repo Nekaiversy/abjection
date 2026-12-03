@@ -12,6 +12,7 @@ public final class MentalHealthModel {
     private float moodReserve = 1.0f; // +1 healthy baseline, -1 deep distress (maps with physical wellbeing)
     private float antidepressant;     // 0..3; therapeutic plateau builds gradually
     private float anxiolytic;         // 0..3; fast acute stress/psychosis dampener
+    private float drugClearance=1;    // supplied each tick by liver and kidney function
     private float therapyProgress;    // 0..1 accumulated therapeutic response
     private float lightDeficit;       // 0..1 seasonal/circadian deficit from darkness/caves
     private float situationalStress;  // 0..1 acute trauma/mob threat/bad food shock
@@ -75,6 +76,9 @@ public final class MentalHealthModel {
         this.acquiredDislikesMask = acquiredDislikesMask;
     }
 
+    public void setDrugClearance(float clearance) {
+        if(Float.isFinite(clearance))drugClearance=Math.clamp(clearance,0,1);
+    }
     public float moodReserve() { return moodReserve; }
     public float antidepressant() { return antidepressant; }
     public float anxiolytic() { return anxiolytic; }
@@ -416,8 +420,8 @@ public final class MentalHealthModel {
             ptsdLoad = Math.max(0, ptsdLoad - 0.000004f);
         }
 
-        antidepressant = Math.max(0, antidepressant - 0.000025f);
-        anxiolytic = Math.max(0, anxiolytic - 0.00014f);
+        antidepressant = Math.max(0, antidepressant - 0.000025f*drugClearance);
+        anxiolytic = Math.max(0, anxiolytic - 0.00014f*drugClearance);
 
         moodReserve = clampSigned(moodReserve + delta);
 

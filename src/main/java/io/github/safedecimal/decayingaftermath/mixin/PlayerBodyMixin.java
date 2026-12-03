@@ -42,16 +42,12 @@ public abstract class PlayerBodyMixin {
 
     @Inject(method = "canEat", at = @At("RETURN"), cancellable = true)
     private void abjection$allowEatingByMedicalNutrition(boolean alwaysEdible, CallbackInfoReturnable<Boolean> cir) {
-        if (cir.getReturnValue()) return;
+        if ((Object) this instanceof Player player && (player.isCreative() || player.isSpectator())) return;
         if ((Object) this instanceof ServerPlayer player && ServerMedicalSystem.isReady(player)) {
-            if (ServerMedicalSystem.get(player).snapshot().survival().nutrition() < 0.96f) {
-                cir.setReturnValue(true);
-            }
+            cir.setReturnValue(ServerMedicalSystem.get(player).snapshot().survival().canIngest(alwaysEdible));
         } else if ((Object) this instanceof Player player && player.level().isClientSide()
                 && io.github.safedecimal.decayingaftermath.client.ClientMedicalState.received()) {
-            if (io.github.safedecimal.decayingaftermath.client.ClientMedicalState.snapshot().survival().nutrition() < 0.96f) {
-                cir.setReturnValue(true);
-            }
+            cir.setReturnValue(io.github.safedecimal.decayingaftermath.client.ClientMedicalState.snapshot().survival().canIngest(alwaysEdible));
         }
     }
 

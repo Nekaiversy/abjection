@@ -12,6 +12,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.Consumable;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -30,7 +32,9 @@ public abstract class SurvivalFoodMixin {
     @Inject(method="onConsume",at=@At("TAIL"))
     private void decayingAftermath$feedReserves(Level level,LivingEntity entity,ItemStack stack,
             Consumable consumable,CallbackInfo ci) {
-        if(entity instanceof ServerPlayer player && ServerMedicalSystem.canAct(player)) {
+        if(entity instanceof ServerPlayer player && ServerMedicalSystem.isReady(player)
+                && !player.isCreative() && !player.isSpectator()) {
+            if(!ServerMedicalSystem.canAct(player))return;
             FoodProperties food = (FoodProperties) (Object) this;
             int nutrition = food.nutrition();
             if (nutrition > 0 && !food.canAlwaysEat()) ServerFoodAppetite.ate(player, stack.getItem());
@@ -48,6 +52,17 @@ public abstract class SurvivalFoodMixin {
         }
     }
 
+    @Redirect(method="onConsume",at=@At(value="INVOKE",
+            target="Lnet/minecraft/world/food/FoodData;eat(Lnet/minecraft/world/food/FoodProperties;)V"))
+    private void abjection$deferVanillaNutrition(FoodData data,FoodProperties food,Level level,
+            LivingEntity entity,ItemStack stack,Consumable consumable) {
+        if(entity instanceof Player player && !player.isCreative() && !player.isSpectator()) {
+            if(player instanceof ServerPlayer server && ServerMedicalSystem.isReady(server))return;
+            if(level.isClientSide() && io.github.safedecimal.decayingaftermath.client.ClientMedicalState.received())return;
+        }
+        data.eat(food);
+    }
+
     @Mixin(Consumable.class)
     public abstract static class ConsumableUse {
         @Inject(method = "startConsuming", at = @At("HEAD"), cancellable = true)
@@ -56,7 +71,7 @@ public abstract class SurvivalFoodMixin {
             if (!(entity instanceof ServerPlayer player)) return;
             FoodProperties food = stack.get(DataComponents.FOOD);
             if (food == null || food.nutrition() <= 0) return;
-            if (!ServerMedicalSystem.canAct(player) || (!food.canAlwaysEat() && player.canEat(false)
+            if (!ServerMedicalSystem.canAct(player) || !ServerMedicalSystem.get(player).snapshot().survival().canIngest(food.canAlwaysEat()) || (!food.canAlwaysEat() && player.canEat(false)
                     && ServerFoodAppetite.refuses(player, stack.getItem()))) cir.setReturnValue(InteractionResult.FAIL);
         }
     }
@@ -78,5 +93,15 @@ public abstract class SurvivalFoodMixin {
             body.consume(.10f, 0);
             body.consumeMood(.09f, 0, 0);
         }
+        @Redirect(method="eat",at=@At(value="INVOKE",target="Lnet/minecraft/world/food/FoodData;eat(IF)V"))
+        private static void abjection$deferCakeNutrition(FoodData data,int nutrition,float saturation,
+                LevelAccessor level,BlockPos pos,BlockState state,Player eater) {
+            if(!eater.isCreative() && !eater.isSpectator()) {
+                if(eater instanceof ServerPlayer player && ServerMedicalSystem.isReady(player))return;
+                if(eater.level().isClientSide() && io.github.safedecimal.decayingaftermath.client.ClientMedicalState.received())return;
+            }
+            data.eat(nutrition,saturation);
+        }
+
     }
 }

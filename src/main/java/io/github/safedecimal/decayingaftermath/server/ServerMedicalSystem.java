@@ -68,6 +68,7 @@ public final class ServerMedicalSystem {
     private static final Identifier LEG_JUMP = Identifier.fromNamespaceAndPath("abjection", "injured_leg_jump");
     private static final Identifier ARM_SPEED = Identifier.fromNamespaceAndPath("abjection", "injured_arm_speed");
     private static final Identifier ARM_DAMAGE = Identifier.fromNamespaceAndPath("abjection", "injured_arm_damage");
+    private static final Identifier ARM_MINING = Identifier.fromNamespaceAndPath("abjection", "injured_arm_mining");
     private static final Identifier SURVIVAL_SPEED = Identifier.fromNamespaceAndPath("abjection", "survival_speed");
     private static final Identifier MOOD_SPEED = Identifier.fromNamespaceAndPath("abjection", "mood_euphoria_speed");
     private static final Map<ServerPlayer,Float> CARRIED_MASS = new WeakHashMap<>();
@@ -440,7 +441,8 @@ public final class ServerMedicalSystem {
             return;
         }
         ServerAftermathSystem.rememberMood(player,model.snapshot());
-        if(player.tickCount%20==0||!CARRIED_MASS.containsKey(player))CARRIED_MASS.put(player,InventoryMass.carried(player));
+        // Changes to a stack/cursor must take effect before the next movement/sprint decision.
+        CARRIED_MASS.put(player,InventoryMass.carried(player));
         if(player.isSleeping())SLEEP_TICKS.merge(player,1,Integer::sum);
         else {
             Integer slept=SLEEP_TICKS.remove(player);if(slept!=null&&slept>=100)model.finishNightSleep();
@@ -459,7 +461,8 @@ public final class ServerMedicalSystem {
         }
         if (!SurvivalMovementPolicy.canSprint(snapshot)) player.setSprinting(false);
         if (player.tickCount % 5 == 0) applyInjuryModifiers(player, snapshot, true);
-        if (snapshot.voluntarySleeping() || io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(snapshot)) {
+        if (snapshot.voluntarySleeping() || SurvivalMovementPolicy.isOverloaded(snapshot)
+                || io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(snapshot)) {
             Vec3 motion = player.getDeltaMovement();
             player.setDeltaMovement(0, Math.min(0, motion.y), 0);
             player.setSprinting(false);
@@ -600,12 +603,13 @@ public final class ServerMedicalSystem {
     }
 
     private static void applyInjuryModifiers(ServerPlayer player, BodySnapshot snapshot, boolean active) {
-        boolean immobilized = active && (snapshot.voluntarySleeping()
+        boolean immobilized = active && (snapshot.voluntarySleeping() || SurvivalMovementPolicy.isOverloaded(snapshot)
                 || io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(snapshot));
         double legs = immobilized ? 1.0 : active ? (limbPenalty(snapshot.part(BodyPart.LEFT_LEG))
                 + limbPenalty(snapshot.part(BodyPart.RIGHT_LEG))) * .5 : 0;
         double arms = active ? (limbPenalty(snapshot.part(BodyPart.LEFT_ARM))
                 + limbPenalty(snapshot.part(BodyPart.RIGHT_ARM))) * .5 : 0;
+        if(active)arms=Math.max(arms,SurvivalMovementPolicy.armMusclePenalty(snapshot));
         if (active && snapshot.part(BodyPart.RIGHT_ARM).amputated()) {
             arms = Math.max(arms, 0.85);
         }
@@ -614,12 +618,15 @@ public final class ServerMedicalSystem {
                 active ? SurvivalMovementPolicy.jumpPenalty(snapshot, immobilized) : 0);
         transientPenalty(player, Attributes.ATTACK_SPEED, ARM_SPEED, Math.min(.85, arms));
         transientPenalty(player, Attributes.ATTACK_DAMAGE, ARM_DAMAGE, Math.min(.85, arms * .85));
+        transientPenalty(player,Attributes.BLOCK_BREAK_SPEED,ARM_MINING,Math.min(.9,arms));
         var s=snapshot.survival();
         float depressionPenalty=s.depression()==io.github.safedecimal.decayingaftermath.medical.DepressionType.MELANCHOLIC?.12f
                 :s.depression()==io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC?.08f
                 :s.depression()==io.github.safedecimal.decayingaftermath.medical.DepressionType.SITUATIONAL?.05f:0;
         float ptsdPenalty=s.ptsdFlashback()?.08f:s.ptsd()?.04f:0;
-        double survival=active?Math.min(.85,ItemMassPolicy.movementPenalty(s.encumbrance())+s.thermalStress()*.18+s.fatigue()*.10+depressionPenalty+ptsdPenalty):0;
+        double survival=active?(SurvivalMovementPolicy.isOverloaded(snapshot)?1:
+                Math.min(.95,ItemMassPolicy.movementPenalty(s.encumbrance())+SurvivalMovementPolicy.muscleMovementPenalty(snapshot)
+                        +s.thermalStress()*.18+s.fatigue()*.10+depressionPenalty+ptsdPenalty)):0;
         transientPenalty(player,Attributes.MOVEMENT_SPEED,SURVIVAL_SPEED,survival);
         boolean euphoric = active && !immobilized && io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology.isEuphoric(snapshot);
         AttributeInstance speedInst = player.getAttribute(Attributes.MOVEMENT_SPEED);

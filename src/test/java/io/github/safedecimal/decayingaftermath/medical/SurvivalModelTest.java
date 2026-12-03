@@ -102,18 +102,22 @@ class SurvivalModelTest {
         assertEquals(BodyModel.LAST_STANDING_TICKS,b.saveState().lastStandingTicks());
     }
 
-    @Test void extremeHyperthermiaBoilsBloodWithoutSettingFireAndHasHeatOverlayAsset() throws Exception {
+    @Test void extremeHyperthermiaDehydratesAndInjuresTissueWithoutBoilingBlood() throws Exception {
         BodyModel b = new BodyModel();
         b.survival().adminSetSurvival(Float.NaN, Float.NaN, 44.5f, Float.NaN, Float.NaN, Float.NaN);
         var hotEnv = new BodyEnvironment(85f, 0.25f, false, true, false, false, false, 0, 32, true, true);
         float initBlood = b.snapshot().blood();
         float initBrain = b.snapshot().brainHealth();
+        float initRedCells = b.snapshot().survival().redCells();
+        float initLostBlood = b.snapshot().survival().bloodLostLiters();
         for (int i = 0; i < 120; i++) b.tick(hotEnv);
         var after = b.snapshot();
-        assertTrue(after.blood() < initBlood, "Extreme heat >=41C must boil/deplete blood volume");
+        assertTrue(after.blood() < initBlood, "Extreme heat dehydrates plasma");
+        assertEquals(initRedCells,after.survival().redCells(),.000001f,"Hyperthermia does not boil erythrocytes");
+        assertEquals(initLostBlood,after.survival().bloodLostLiters(),.000001f,"Sweat is not hemorrhage");
         assertTrue(after.brainHealth() < initBrain, "Hyperthermia must impair brain health");
         assertTrue(after.part(TORSO).integrity() < 1.0f);
-        assertFalse(b.drainPendingThoughts().isEmpty(), "Boiling blood should emit thought warning");
+        assertFalse(b.drainPendingThoughts().isEmpty(), "Hyperthermia should emit a thought warning");
 
         assertNotNull(getClass().getClassLoader().getResource("assets/abjection/textures/gui/procedures/heat_overlay.png"));
         String mc = java.nio.file.Files.readString(java.nio.file.Path.of(

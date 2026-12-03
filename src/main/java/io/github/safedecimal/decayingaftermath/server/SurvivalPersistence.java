@@ -6,7 +6,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 /** Body-part and survival save data, including migration of older untyped bleeding. */
 public final class SurvivalPersistence {
-    static final int SAVE_VERSION=6;
+    static final int SAVE_VERSION=7;
     private SurvivalPersistence(){ }
     public static void save(ValueOutput node,BodyModel.SavedState state) {
         node.putBoolean("faint_recovered",state.faintRecovered());
@@ -20,6 +20,8 @@ public final class SurvivalPersistence {
         out.putFloat("antibiotic",v.antibiotic());out.putFloat("stimulant",v.stimulant());out.putFloat("antagonist",v.antagonist());
         out.putFloat("body_mass_kg",v.bodyMassKg());out.putFloat("radiation_gy",v.radiationGy());
         out.putFloat("blood_lost_liters",v.bloodLostLiters());
+        out.putFloat("carried_mass_kg",v.carriedMassKg());out.putFloat("carrying_capacity_kg",v.carryingCapacityKg());
+        saveOrgans(out.child("organs"),v.organs());
         out.putFloat("coagulant",v.coagulant());out.putFloat("gut_infection",v.gutInfection());
         out.putFloat("mood_reserve",v.moodReserve());out.putInt("depression",v.depression().ordinal());
         out.putFloat("antidepressant",v.antidepressant());out.putFloat("anxiolytic",v.anxiolytic());
@@ -94,7 +96,8 @@ public final class SurvivalPersistence {
                 number(s,"ptsd_load",0,0,1),Math.clamp(s.getIntOr("remembered_deaths",0),0,1_000_000),
                 s.getBooleanOr("ptsd_flashback",false),
                 s.getIntOr("acquired_phobias",0),
-                s.getIntOr("acquired_dislikes",0));
+                s.getIntOr("acquired_dislikes",0),loadOrgans(s.childOrEmpty("organs")),
+                number(s,"carried_mass_kg",0,0,10000),number(s,"carrying_capacity_kg",120,1,1000));
         WoundState wounds=new WoundState(burns,bleed,open,foreign,bone,cool,collapse,s.getBooleanOr("chest_drain",false),suppressed,cold,amp,soak);
         int flashbackTicks=Math.clamp(s.getIntOr("ptsd_flashback_ticks",snapshot.ptsdFlashback()?120:0),0,12000);
         int flashbackCooldown=Math.clamp(s.getIntOr("ptsd_flashback_cooldown",0),0,12000);
@@ -111,6 +114,27 @@ public final class SurvivalPersistence {
                 legacy.dyingTicks(),legacy.disinfectionTicks(),legacy.anestheticTicks(),legacy.infectionAgeTicks(),
                 legacy.skinHealAmount(),legacy.bandageSlowAmount(),legacy.rawLocalPain(),wounds,survival,node.getBooleanOr("faint_recovered",false),
                 volSleep,volSleepTicks,chemMask,node.getBooleanOr("lobotomized",false));
+    }
+    private static void saveOrgans(ValueOutput out,OrganSnapshot state) {
+        for(OrganType type:OrganType.values())out.putFloat("health_"+type.name(),state.health(type));
+        for(BodyPart part:BodyPart.values()) {
+            out.putFloat("muscle_"+part.name(),state.muscleCondition(part));
+            out.putFloat("fatigue_"+part.name(),state.muscleFatigue(part));
+        }
+        out.putFloat("stomach_food",state.stomachFood());out.putFloat("stomach_water",state.stomachWater());
+        out.putFloat("intestinal_food",state.intestinalFood());out.putFloat("intestinal_water",state.intestinalWater());
+        out.putFloat("blood_glucose",state.bloodGlucose());out.putFloat("glycogen",state.glycogen());
+    }
+    private static OrganSnapshot loadOrgans(ValueInput in) {
+        float[] health=new float[OrganType.values().length],muscles=new float[BodyPart.values().length],fatigue=new float[muscles.length];
+        for(OrganType type:OrganType.values())health[type.ordinal()]=number(in,"health_"+type.name(),1,0,1);
+        for(BodyPart part:BodyPart.values()) {
+            muscles[part.ordinal()]=number(in,"muscle_"+part.name(),1,0,1);
+            fatigue[part.ordinal()]=number(in,"fatigue_"+part.name(),0,0,1);
+        }
+        return new OrganSnapshot(health,muscles,fatigue,number(in,"stomach_food",0,0,10000),number(in,"stomach_water",0,0,10000),
+                number(in,"intestinal_food",0,0,1),number(in,"intestinal_water",0,0,1),
+                number(in,"blood_glucose",1,0,2),number(in,"glycogen",1,0,1));
     }
     private static void putFlow(ValueOutput node,String prefix,BleedProfile flow) {
         node.putFloat(prefix+"capillary",flow.capillary());

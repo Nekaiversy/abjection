@@ -5,7 +5,9 @@ import java.util.Objects;
 /** Deterministic 20 Hz adaptation of CU metabolism, fluid balance, liquid pharmacology, and mental health. */
 public final class SurvivalModel {
     private float hydration=1,nutrition=1,temperature=37,fatigue,toxin,plasma=1,redCells=1;
-    private float antibiotic,stimulant,antagonist,coagulant,encumbrance,pendingFood,pendingWater;
+    private float antibiotic,stimulant,antagonist,coagulant,encumbrance;
+    private float carriedMassKg,carryingCapacityKg=120,oxygenAvailability=1;
+    private OrganModel organs=new OrganModel();
     private float gutInfection,pendingGerms;
     private double bodyMassKg=SurvivalSnapshot.DEFAULT_BODY_MASS_KG, radiationGy, bloodLostLiters;
     private int incubationTicks;
@@ -18,6 +20,7 @@ public final class SurvivalModel {
         toxin=s.toxin(); plasma=s.plasma(); redCells=s.redCells(); antibiotic=s.antibiotic();
         stimulant=s.stimulant(); antagonist=s.antagonist(); coagulant=s.coagulant(); encumbrance=s.encumbrance();
         gutInfection=s.gutInfection();
+        organs=new OrganModel(s.organs());carriedMassKg=s.carriedMassKg();carryingCapacityKg=s.carryingCapacityKg();
         bodyMassKg=s.bodyMassKg(); radiationGy=s.radiationGy(); bloodLostLiters=s.bloodLostLiters();
         mental=new MentalHealthModel(s.moodReserve(),s.antidepressant(),s.anxiolytic(),
                 s.therapyProgress(),0,0,0,0,s.depression(),s.moodFactors(),
@@ -31,13 +34,19 @@ public final class SurvivalModel {
                 mental.moodReserve(),mental.depression(),mental.antidepressant(),mental.anxiolytic(),
                 mental.therapyProgress(),mental.activeFactors(),
                 mental.ptsdLoad(),mental.rememberedDeaths(),mental.ptsdFlashback(),
-                mental.acquiredPhobiasMask(),mental.acquiredDislikesMask());
+                mental.acquiredPhobiasMask(),mental.acquiredDislikesMask(),organs.snapshot(),carriedMassKg,carryingCapacityKg);
     }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
     public float effectiveOpiate(float burden) { return burden/(1+antagonist*4); }
-    public float clottingFactor() { return Math.clamp(1+coagulant*.65f-toxin*.3f, .25f,2); }
+    public float clottingFactor() { return Math.clamp((.25f+.75f*organs.health(OrganType.LIVER))+coagulant*.65f-toxin*.3f, .1f,2); }
     public float antibioticAction() { return Math.clamp(antibiotic,0,1); }
     public float stimulantAction() { return Math.min(1,stimulant); }
+    public OrganModel organs() { return organs; }
+    public void setOxygenAvailability(float oxygen) { if(Float.isFinite(oxygen))oxygenAvailability=unit(oxygen); }
+    public float strength() { return organs.strength(); }
+    public float cardiacFunction() { return organs.cardiacFunction(); }
+    public float lungFunction() { return organs.lungFunction(); }
+    public float drugClearance() { return organs.drugClearance(); }
     public float hydration() { return hydration; }
     public float nutrition() { return nutrition; }
     public float fatigue() { return fatigue; }
@@ -49,7 +58,7 @@ public final class SurvivalModel {
         return Math.max(Math.min(1,(float)radiationGy*.1f),Math.max(gutInfection*.6f,Math.max(thermalStress(),Math.max(Math.clamp((.2f-hydration)*5,0,1),Math.min(1,toxin*.45f)))));
     }
     public float oxygenDelivery(float lungFunction) {
-        return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*lungFunction;
+        return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*lungFunction*organs.lungFunction()*organs.cardiacFunction();
     }
     public void tick(BodyEnvironment e,float lostBlood,float sepsis) {
         tick(e,lostBlood,sepsis,1);
@@ -76,12 +85,13 @@ public final class SurvivalModel {
             bloodLostLiters=Math.min(10000,bloodLostLiters+volume*fraction*bodyMassKg*.07);
             plasma=unit(plasma*(1-fraction)); redCells=unit(redCells*(1-fraction));
         }
-        encumbrance=e.encumbrance();
-        float food=Math.min(pendingFood,.0004f),water=Math.min(pendingWater,.001f);
-        float surplusFood=Math.max(0,nutrition+food-1);
-        nutrition=unit(nutrition+food); hydration=unit(hydration+water);
+        encumbrance=e.encumbrance();carriedMassKg=e.carriedMass();carryingCapacityKg=e.carryingCapacity();
+        float effectivePerfusion=unit(perfusion)*organs.cardiacFunction();
+        var absorption=organs.digest(effectivePerfusion,gutInfection,1,1-hydration);
+        // Absorbed dietary surplus becomes tissue energy storage rather than disappearing at a full reserve.
+        float surplusFood=Math.max(0,nutrition+absorption.food()-1);
         bodyMassKg+=surplusFood*.5;
-        pendingFood=Math.max(0,pendingFood-food); pendingWater=Math.max(0,pendingWater-water);
+        nutrition=unit(nutrition+absorption.food());hydration=unit(hydration+absorption.water());
         if (e.metabolismEnabled()) {
             float exertion=e.moving() ? e.sprinting()?2.5f:1 : 0;
             hydration=unit(hydration-.000004f*(1+exertion+Math.max(0,temperature-37)*.8f+sepsis+gutInfection*2));
@@ -113,24 +123,33 @@ public final class SurvivalModel {
                 redCells=unit(redCells+.0000015f*nutrition);
             }
         } else {
-            var production=RecoveryPhysiology.production(plasma,redCells,hydration,nutrition,sepsis,perfusion);
+            var production=RecoveryPhysiology.production(plasma,redCells,hydration,nutrition,sepsis,effectivePerfusion);
             plasma=unit(plasma+production.plasma());redCells=unit(redCells+production.cells());
             hydration=unit(hydration-production.plasma()*.15f);
             nutrition=unit(nutrition-production.cells()*.02f);
         }
         float excess=Math.max(0,stimulant-1)+Math.max(0,antibiotic-1.5f)+Math.max(0,coagulant-1)
                 +Math.max(0,mental.antidepressant()-1.5f)+Math.max(0,mental.anxiolytic()-1.4f);
-        toxin=Math.clamp(toxin+excess*.00025f-.00001f*Math.min(1,hydration*2),0,3);
-        antibiotic=Math.max(0,antibiotic-.00006f); stimulant=Math.max(0,stimulant-.00012f);
-        antagonist=Math.max(0,antagonist-.00020f); coagulant=Math.max(0,coagulant-.00008f);
+        float clearance=organs.drugClearance();
+        float renalFailure=1-organs.kidneyFunction();
+        toxin=Math.clamp(toxin+excess*.00025f+renalFailure*.000018f
+                +Math.max(0,.3f-organs.health(OrganType.LIVER))*.000025f
+                -.00001f*Math.min(1,hydration*2)*clearance,0,3);
+        // Failed kidneys cannot conserve water or maintain circulating fluid.
+        hydration=unit(hydration-renalFailure*.000008f-Math.max(0,organs.snapshot().bloodGlucose()-1)*.000008f);
+        if(renalFailure>.5f)plasma=unit(plasma-(renalFailure-.5f)*.000006f);
+        antibiotic=Math.max(0,antibiotic-.00006f*clearance); stimulant=Math.max(0,stimulant-.00012f*clearance);
+        antagonist=Math.max(0,antagonist-.00020f*clearance); coagulant=Math.max(0,coagulant-.00008f*clearance);
         bodyMassKg=Math.clamp(bodyMassKg+(hydration-oldHydration)*2,35,250);
+        organs.tick(e,effectivePerfusion,oxygenAvailability*oxygenDelivery(1),nutrition,hydration,toxin,sepsis,(float)radiationGy,temperature);
+        mental.setDrugClearance(clearance);
         mental.tick(e,pain,toxin,Math.clamp(Math.max(gutInfection,Math.max(toxin,(float)radiationGy*.1f)),0,1),
                 brainHealth,fatigue,temperature,Math.max(opiateBurden,stimulant),e.mentalHealthEnabled(),
                 profile,activeBleeding);
     }
     public void feed(float food,float water) {
         if (!Float.isFinite(food)||!Float.isFinite(water)||food<0||water<0) return;
-        pendingFood=Math.min(1,pendingFood+food); pendingWater=Math.min(1,pendingWater+water);
+        organs.feed(food,water);
     }
     public void irradiate(float doseGy) {
         if(Float.isFinite(doseGy)&&doseGy>0)radiationGy=Math.min(100,radiationGy+doseGy);
@@ -153,13 +172,12 @@ public final class SurvivalModel {
     public void wakeFromNight() { fatigue=Math.max(0,fatigue-.65f); mental.onNightSleep(); }
     public void cool(float amount) { if(temperature>37.2f)temperature=Math.max(37.2f,temperature-.04f*Math.clamp(amount,0,1)); }
     public void heatFromLava(float deltaC) { if(Float.isFinite(deltaC)&&deltaC>0)temperature=Math.clamp(temperature+deltaC,25f,45f); }
-    public void boilBlood(float severity) {
+    /** Hyperthermia injures proteins and increases dehydration; blood does not boil at 41 C. */
+    public void thermalInjury(float severity) {
         if (!Float.isFinite(severity) || severity <= 0f) return;
         float s = Math.clamp(severity, 0f, 1f);
-        plasma = unit(plasma - 0.00055f * s);
-        redCells = unit(redCells - 0.00035f * s);
-        hydration = unit(hydration - 0.00045f * s);
-        bloodLostLiters = Math.min(10000, bloodLostLiters + 0.0008 * s * bodyMassKg * 0.07);
+        hydration = unit(hydration - .00045f * s);
+        plasma = unit(plasma - .00018f * s);
     }
     public void adminSetSurvival(float hyd, float nut, float temp, float fat, float tox, float rad) {
         if (Float.isFinite(hyd)) hydration = unit(hyd);
@@ -184,7 +202,7 @@ public final class SurvivalModel {
             case BLOOD_BAG -> { plasma=unit(plasma+amount*.3f); redCells=unit(redCells+amount*.3f); }
             case SALINE -> plasma=unit(plasma+amount*.5f);
             case ANTIDEPRESSANT, ANXIOLYTIC -> mental.treat(kind,amount);
-            case HERBAL_TEA -> { pendingWater=Math.min(1,pendingWater+amount*.35f); mental.treat(kind,amount); }
+            case HERBAL_TEA -> { organs.feed(0,amount*.35f); mental.treat(kind,amount); }
             default -> { }
         }
     }
@@ -214,12 +232,16 @@ public final class SurvivalModel {
         }
     }
     public SavedState save(float internalBleeding,float lungFunction) {
-        return new SavedState(snapshot(internalBleeding,lungFunction),pendingFood,pendingWater,pendingGerms,incubationTicks,
+        return new SavedState(snapshot(internalBleeding,lungFunction),organs.snapshot().stomachFood(),organs.snapshot().stomachWater(),pendingGerms,incubationTicks,
                 mental.lightDeficit(),mental.situationalStress(),mental.chronicBurden(),mental.psychosisLoad(),
                 mental.ptsdFlashbackTicks(),mental.ptsdFlashbackCooldown());
     }
     public static SurvivalModel restore(SavedState state) {
-        SurvivalModel s=new SurvivalModel(state.snapshot()); s.pendingFood=state.pendingFood(); s.pendingWater=state.pendingWater();
+        SurvivalModel s=new SurvivalModel(state.snapshot());
+        // Versions before organ compartments saved these two values as delayed absorption reserves.
+        var digestion=state.snapshot().organs();
+        if(digestion.stomachFood()==0&&digestion.stomachWater()==0&&digestion.intestinalFood()==0&&digestion.intestinalWater()==0)
+            s.organs.feed(state.pendingFood(),state.pendingWater());
         s.pendingGerms=state.pendingGerms();s.incubationTicks=state.incubationTicks();
         var snap=state.snapshot();
         s.mental=new MentalHealthModel(snap.moodReserve(),snap.antidepressant(),snap.anxiolytic(),

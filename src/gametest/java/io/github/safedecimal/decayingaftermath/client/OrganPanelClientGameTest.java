@@ -6,6 +6,9 @@ import java.nio.file.StandardCopyOption;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.network.chat.Component;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 
 /** Native font, real medical screen, pointer and screenshots in a disposable test world. */
 public final class OrganPanelClientGameTest implements FabricClientGameTest {
@@ -31,6 +34,9 @@ public final class OrganPanelClientGameTest implements FabricClientGameTest {
                 });
                 context.runOnClient(c -> {
                     var body = ClientMedicalState.snapshot();
+                    if(field(screen,"selected")!=null)throw new AssertionError("Anatomy must be closed on opening the screen");
+                    if(MedicalOrganOverlay.inspectedPart(body,-1,-1,null,MinecraftBodyRenderer.slim())!=null)
+                        throw new AssertionError("Default cutaway must be hidden");
                     for (MedicalOrgan organ : MedicalOrgan.values()) {
                         double[] point = point(organ);
                         var parent = MinecraftBodyLayout.box(organ.part(), MinecraftBodyRenderer.slim());
@@ -50,6 +56,10 @@ public final class OrganPanelClientGameTest implements FabricClientGameTest {
                             if (c.font.split(line, 240).isEmpty()) throw new AssertionError("Empty native font layout");
                         }
                     }
+                    for(BodyPart part:BodyPart.values())for(Component line:MedicalInventoryScreen.muscleTooltip(part,body))
+                        if(line.getString().contains("abjection."))throw new AssertionError("Untranslated muscle tooltip");
+                    for(Component line:MedicalInventoryScreen.loadTooltip(body))
+                        if(line.getString().contains("abjection."))throw new AssertionError("Untranslated load tooltip");
                 });
                 context.getInput().setCursorPos(4, 4);
                 context.waitTicks(3);
@@ -67,8 +77,30 @@ public final class OrganPanelClientGameTest implements FabricClientGameTest {
                     context.waitTicks(4);
                     screenshot(context, "organ-" + organ.id() + "-scale-" + scale);
                 }
+                context.runOnClient(c->click(screen,110,75));
+                context.getInput().setCursorPos(4,4);
+                context.waitTicks(3);
+                context.runOnClient(c->{
+                    if(field(screen,"selected")!=BodyPart.TORSO)throw new AssertionError("Click must select torso");
+                    if(MedicalOrganOverlay.inspectedPart(ClientMedicalState.snapshot(),-1,-1,
+                            (BodyPart)field(screen,"selected"),MinecraftBodyRenderer.slim())!=BodyPart.TORSO)
+                        throw new AssertionError("Explicit selection must stay open away from body");
+                });
+                screenshot(context,"anatomy-selected-scale-"+scale);
+                context.runOnClient(c->click(screen,110,75));
+                context.runOnClient(c->{if(field(screen,"selected")!=null)throw new AssertionError("Second click must close selection");});
+                for(BodyPart part:new BodyPart[]{BodyPart.LEFT_ARM,BodyPart.RIGHT_ARM,BodyPart.LEFT_LEG,BodyPart.RIGHT_LEG}) {
+                    double[] cursor=context.computeOnClient(c->{
+                        var box=MinecraftBodyLayout.box(part,MinecraftBodyRenderer.slim());
+                        float fit=(float)field(screen,"scale");
+                        return new double[]{((int)field(screen,"originX")+(box.x()+box.width()*.5)*fit)*c.getWindow().getScreenWidth()/screen.width,
+                                ((int)field(screen,"originY")+(box.y()+box.height()*.4)*fit)*c.getWindow().getScreenHeight()/screen.height};
+                    });
+                    context.getInput().setCursorPos(cursor[0],cursor[1]);context.waitTicks(3);
+                    screenshot(context,"muscle-"+part.name().toLowerCase(java.util.Locale.ROOT)+"-scale-"+scale);
+                }
                 System.out.println("REAL_ORGAN_PANEL_PASS: gui_scale=" + scale + ";dimensions=" + screen.width + "x" + screen.height
-                        + ";all_organs_inside_body;scaled_hover;ru_native_font;brain_lungs_intestines_screenshots");
+                        + ";closed_by_default;selected_and_hovered_part_only;all_organs_inside_body;scaled_hover;ru_native_font;all_limb_muscles;load_tooltip");
                 context.runOnClient(c -> c.gui.setScreen(null));
             }
         } finally {
@@ -82,6 +114,12 @@ public final class OrganPanelClientGameTest implements FabricClientGameTest {
             context.waitFor(c -> restore.isDone());
             restore.join();
         }
+    }
+
+    private static void click(MedicalInventoryScreen screen,double x,double y) {
+        float fit=(float)field(screen,"scale");
+        var event=new MouseButtonEvent((int)field(screen,"originX")+x*fit,(int)field(screen,"originY")+y*fit,new MouseButtonInfo(1,0));
+        screen.mouseClicked(event,false);screen.mouseReleased(event);
     }
 
     private static double[] point(MedicalOrgan organ) {

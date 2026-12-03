@@ -10,8 +10,30 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
         float therapyProgress, int moodFactors,
         float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
-        int acquiredPhobiasMask, int acquiredDislikesMask) {
+        int acquiredPhobiasMask, int acquiredDislikesMask,
+        OrganSnapshot organs, float carriedMassKg, float carryingCapacityKg) {
     public static final float DEFAULT_BODY_MASS_KG=75;
+    public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
+            float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
+            float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
+            float bodyMassKg, float radiationGy, float bloodLostLiters,
+            float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
+            float therapyProgress, int moodFactors, float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
+            int acquiredPhobiasMask, int acquiredDislikesMask) {
+        this(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,antibiotic,stimulant,antagonist,
+                coagulant,internalBleeding,lungFunction,encumbrance,gutInfection,bodyMassKg,radiationGy,bloodLostLiters,
+                moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
+                ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
+                OrganSnapshot.healthy(),0,120);
+    }
+    public SurvivalSnapshot withOrgans(OrganSnapshot state) {
+        return new SurvivalSnapshot(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,antibiotic,stimulant,antagonist,
+                coagulant,internalBleeding,lungFunction,encumbrance,gutInfection,bodyMassKg,radiationGy,bloodLostLiters,
+                moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
+                ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
+                state,carriedMassKg,carryingCapacityKg);
+    }
+
     public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
             float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
             float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
@@ -76,7 +98,10 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         therapyProgress=range(therapyProgress,0,1);
         ptsdLoad=range(ptsdLoad,0,1);
         rememberedDeaths=Math.clamp(rememberedDeaths,0,1_000_000);
+        organs=Objects.requireNonNullElseGet(organs,OrganSnapshot::healthy);
+        carriedMassKg=range(carriedMassKg,0,10000); carryingCapacityKg=range(carryingCapacityKg,1,1000);
     }
+    public boolean canIngest(boolean alwaysEdible) { return organs.stomachFullness()<.95f && (alwaysEdible || nutrition<.96f); }
     public boolean ptsd() { return ptsdLoad >= MentalHealthModel.PTSD_THRESHOLD; }
     public static SurvivalSnapshot legacy(float blood) {
         return new SurvivalSnapshot(1,1,37,0,0,blood,blood,0,0,0,0,0,1,0);
@@ -85,7 +110,7 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
     public float nausea() { return Math.clamp(Math.max(gutInfection,Math.max(toxin,radiationGy*.1f)),0,1); }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
     /** Saline can improve perfusion, but cannot recreate lost erythrocytes. */
-    public float oxygenDelivery() { return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*lungFunction; }
+    public float oxygenDelivery() { return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*lungFunction*organs.lungFunction()*organs.cardiacFunction(); }
     public float thermalStress() { return Math.clamp((Math.abs(temperature-37)-1)/4,0,1); }
     private static float range(float v,float min,float max) {
         if (!Float.isFinite(v)) throw new IllegalArgumentException("Non-finite survival state");

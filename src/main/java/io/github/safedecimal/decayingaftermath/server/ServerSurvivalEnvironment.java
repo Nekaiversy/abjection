@@ -39,8 +39,9 @@ public final class ServerSurvivalEnvironment {
             insulation+=gear.is(Items.LEATHER_HELMET)||gear.is(Items.LEATHER_CHESTPLATE)
                     ||gear.is(Items.LEATHER_LEGGINGS)||gear.is(Items.LEATHER_BOOTS)?.18f:.07f;
         }
-        float capacity=config.carryingCapacity;
-        if(player.getItemBySlot(EquipmentSlot.CHEST).is(SurvivalItems.BACKPACK))capacity+=config.backpackCapacityBonus;
+        float backpackBonus=player.getItemBySlot(EquipmentSlot.CHEST).is(SurvivalItems.BACKPACK)?config.backpackCapacityBonus:0;
+        float capacity=SurvivalMovementPolicy.carryingCapacityKg(ServerMedicalSystem.get(player).snapshot(),
+                config.carryingCapacity,backpackBonus);
         boolean wet=player.isInWater()||level.isRainingAt(pos);
         // Stored breath belongs to vanilla AirSupply; no free recovery once that air is depleted.
         boolean breathable=!player.isUnderWater()||player.getAirSupply()>0;
@@ -114,7 +115,7 @@ public final class ServerSurvivalEnvironment {
         return new BodyEnvironment(ambient,insulation,wet,breathable,sleeping,player.isSprinting(),
                 !player.isPassenger()&&(player.getDeltaMovement().horizontalDistance()>.01
                         ||player.position().subtract(player.oldPosition()).horizontalDistance()>.01),
-                config.encumbrance?mass:0,capacity,config.metabolism,config.temperature,
+                config.encumbrance&&!player.isCreative()&&!player.isSpectator()?mass:0,capacity,config.metabolism,config.temperature,
                 lightLevel,daylightSurface,nearCampfire,undergroundCave,naturalGreenery,
                 hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth,nearLavaOrFire,highAltitude);
     }

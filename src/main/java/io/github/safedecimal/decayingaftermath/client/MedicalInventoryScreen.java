@@ -41,7 +41,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private boolean clickCarry;
     private boolean consumeMedicalRelease;
     private ItemStack dragged=ItemStack.EMPTY;
-    private BodyPart selected=BodyPart.TORSO;
+    private BodyPart selected;
 
     public MedicalInventoryScreen(Player player) {
         super(player.inventoryMenu,player.getInventory(),Component.translatable("abjection.inventory.title"),CANVAS_W,CANVAS_H);
@@ -87,8 +87,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         super.extractRenderState(graphics,(int)virtualX(mouseX),(int)virtualY(mouseY),partialTick);
         Slot grabSource=grabSourceAt(mouseX,mouseY,body);
         if(grabSource!=null) extractGrabMarker(graphics,grabSource);
-        var selectedPart=body.part(selected);
-        for(var button:DeviceRemovalControls.buttons(selectedPart)) {
+        for(var button:selected==null?List.<DeviceRemovalControls.Button>of():DeviceRemovalControls.buttons(body.part(selected))) {
             boolean hover=button.contains(virtualX(mouseX),virtualY(mouseY));
             graphics.fill(button.x(),button.y(),button.x()+button.width(),button.y()+button.height(),hover?0xFF44654E:0xFF283A2E);
             graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFB8F5C6,false);
@@ -119,7 +118,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private Slot grabSourceAt(int mouseX,int mouseY,BodySnapshot body) {
         if(body.mode()==BodySnapshot.Mode.UNCONSCIOUS||pendingSlot>=0||!menu.getCarried().isEmpty()) return null;
         double x=virtualX(mouseX),y=virtualY(mouseY);
-        if(partAt(x,y)!=null||DeviceRemovalControls.at(body.part(selected),x,y)!=null) return null;
+        if(partAt(x,y)!=null||selected!=null&&DeviceRemovalControls.at(body.part(selected),x,y)!=null) return null;
         Slot slot=slotAt(x,y);
         return slot!=null&&slot.hasItem()&&slot.mayPickup(minecraft.player)?slot:null;
     }
@@ -179,7 +178,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         // Anatomy belongs inside the same skin silhouette; dressings and wounds remain in front.
         double hoverX=cursorRotation.active()?virtualX(cursorRotation.anchorX()):virtualX(mouseX);
         double hoverY=cursorRotation.active()?virtualY(cursorRotation.anchorY()):virtualY(mouseY);
-        MedicalOrganOverlay.extract(graphics,body,hoverX,hoverY);
+        BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,hoverX,hoverY,selected,MinecraftBodyRenderer.slim());
+        MedicalOrganOverlay.extract(graphics,body,hoverX,hoverY,inspected,MinecraftBodyRenderer.slim());
         for(BodyPart part:BodyPart.values()) {
             int i=part.ordinal();
             var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
@@ -208,30 +208,75 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     }
     @Override protected void extractLabels(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
         graphics.text(font,Component.translatable("container.crafting").getString(),215,19,0xFFFFFFFF,false);
-        graphics.text(font,Component.translatable("abjection.inventory.selected",Component.translatable("container.inventory"),pretty(selected)).getString(),30,153,0xFFFFFFFF,false);
+        graphics.text(font,selected==null?Component.translatable("container.inventory")
+                :Component.translatable("abjection.inventory.selected",Component.translatable("container.inventory"),pretty(selected)),30,153,0xFFFFFFFF,false);
+        var body=ClientMedicalState.snapshot();
+        float load=body.survival().carriedMassKg(),maximum=body.survival().carryingCapacityKg()*2;
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(2,130);graphics.pose().scale(.8f,.8f);
+        graphics.text(font,Component.translatable("abjection.inventory.load",decimal(load),Math.round(maximum)),0,0,
+                load>maximum?0xFFFF7979:load>body.survival().carryingCapacityKg()?0xFFEEC27C:0xFFB8F5C6,false);
+        graphics.text(font,Component.translatable("abjection.inventory.strength",Math.round(body.survival().organs().strength()*100)),0,12,0xFFB8F5C6,false);
+        graphics.pose().popMatrix();
     }
     private void extractBodyTooltip(GuiGraphicsExtractor graphics,BodySnapshot body,int mouseX,int mouseY) {
         double vx = virtualX(mouseX), vy = virtualY(mouseY);
+        if(vx>=0&&vx<92&&vy>=128&&vy<151) {
+            setBodyTooltip(graphics,loadTooltip(body),mouseX,mouseY);return;
+        }
         if (vx >= MedicalInventoryLayout.SLEEP_X && vx < MedicalInventoryLayout.SLEEP_X + MedicalInventoryLayout.SLEEP_SIZE
                 && vy >= MedicalInventoryLayout.SLEEP_Y && vy < MedicalInventoryLayout.SLEEP_Y + MedicalInventoryLayout.SLEEP_SIZE) {
             String key = body.canSleep() ? "abjection.sleep.button" : "abjection.sleep.too_awake";
             graphics.setTooltipForNextFrame(font, List.of(Component.translatable(key).getVisualOrderText()), mouseX, mouseY);
             return;
         }
-        MedicalOrgan organ=MedicalOrganOverlay.hover(body,vx,vy);
+        BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,vx,vy,selected,MinecraftBodyRenderer.slim());
+        MedicalOrgan organ=MedicalOrganOverlay.hover(body,vx,vy,inspected);
         if(organ!=null) {
             var details=new ArrayList<>(organ.tooltip(body));
             details.addAll(bodyTooltip(organ.part(),body.part(organ.part())));
-            var lines=details.stream().flatMap(line->font.split(line,Math.max(80,Math.min(240,width-24))).stream()).toList();
-            graphics.setTooltipForNextFrame(font,lines,mouseX,mouseY);
+            setBodyTooltip(graphics,details,mouseX,mouseY);
             return;
         }
         BodyPart hover=partAt(vx,vy);
         if(hover!=null) {
-            var lines=bodyTooltip(hover,body.part(hover)).stream().map(Component::getVisualOrderText).toList();
-            graphics.setTooltipForNextFrame(font,lines,mouseX,mouseY);
+            var details=new ArrayList<>(muscleTooltip(hover,body));
+            details.addAll(bodyTooltip(hover,body.part(hover)));
+            setBodyTooltip(graphics,details,mouseX,mouseY);
         }
     }
+
+    private void setBodyTooltip(GuiGraphicsExtractor graphics,List<Component> details,int mouseX,int mouseY) {
+        var lines=details.stream().flatMap(line->font.split(line,Math.max(80,Math.min(240,width-24))).stream()).toList();
+        graphics.setTooltipForNextFrame(font,lines,mouseX,mouseY);
+    }
+
+    static List<Component> muscleTooltip(BodyPart part,BodySnapshot body) {
+        var muscles=body.survival().organs();
+        var lines=new ArrayList<Component>();
+        lines.add(Component.translatable("abjection.muscle.title",Component.translatable(part.translationKey())).withColor(0x72E8BC));
+        lines.add(Component.translatable("abjection.muscle.function."+(part.isArm()?"arm":part.isLeg()?"leg":part==BodyPart.HEAD?"head":"torso")).withColor(0xAAB8AE));
+        if(body.part(part).amputated()) lines.add(Component.translatable("abjection.muscle.absent"));
+        else {
+            lines.add(Component.translatable("abjection.muscle.condition",Math.round(muscles.muscleCondition(part)*100)));
+            lines.add(Component.translatable("abjection.muscle.fatigue",Math.round(muscles.muscleFatigue(part)*100)));
+            lines.add(Component.translatable("abjection.muscle.function",Math.round(muscles.muscleFunction(part)*100)));
+            lines.add(Component.translatable("abjection.muscle.recovery").withColor(0xAAB8AE));
+        }
+        return List.copyOf(lines);
+    }
+
+    static List<Component> loadTooltip(BodySnapshot body) {
+        var s=body.survival();
+        return List.of(Component.translatable("abjection.load.title").withColor(0x72E8BC),
+                Component.translatable("abjection.load.current",decimal(s.carriedMassKg())),
+                Component.translatable("abjection.load.comfortable",decimal(s.carryingCapacityKg())),
+                Component.translatable("abjection.load.maximum",decimal(s.carryingCapacityKg()*2)),
+                Component.translatable("abjection.inventory.strength",Math.round(s.organs().strength()*100)),
+                Component.translatable("abjection.load.effect").withColor(0xAAB8AE));
+    }
+
+    private static String decimal(float value) {return String.format(java.util.Locale.ROOT,"%.1f",value);}
     static List<Component> bodyTooltip(BodyPart hover,BodySnapshot.PartSnapshot part) {
         var lines=new ArrayList<Component>();
         lines.add(Component.translatable("abjection.body_status",pretty(hover),
@@ -294,7 +339,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if(cursorRotation.active()) return true;
         if(recipeBook.isVisible()&&recipeBook.mouseClicked(event,doubleClick)) return true;
         MouseButtonEvent e=virtual(event);
-        if(event.button()==1&&pendingSlot<0&&menu.getCarried().isEmpty()) {
+        if(selected!=null&&event.button()==1&&pendingSlot<0&&menu.getCarried().isEmpty()) {
             TreatmentKind remove=DeviceRemovalControls.at(ClientMedicalState.snapshot().part(selected),e.x(),e.y());
             if(remove!=null) {
                 if(remove==TreatmentKind.TOURNIQUET)ClientMedicalState.removeTourniquet(selected);
@@ -335,8 +380,9 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             return true;
         }
         if(clickCarry) clearMedicalCarry();
-        if(part!=null&&menu.getCarried().isEmpty()) {selected=part;return true;}
+        if(part!=null&&menu.getCarried().isEmpty()) {selected=selected==part?null:part;return true;}
         Slot slot=slotAt(e.x(),e.y());
+        if(slot==null&&menu.getCarried().isEmpty()) selected=null;
         // MouseButtonEvent uses SDL button IDs in 26.3: primary=1, NOT GLFW's 0.
         if(event.button()==1 && event.modifiers()==0 && menu.getCarried().isEmpty()
                 &&slot!=null&&slot.index>=9&&slot.hasItem()

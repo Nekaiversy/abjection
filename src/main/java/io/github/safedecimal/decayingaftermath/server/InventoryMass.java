@@ -3,7 +3,7 @@ package io.github.safedecimal.decayingaftermath.server;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.component.ContainerComponent;
@@ -11,13 +11,15 @@ import net.minecraft.world.item.component.ContainerComponent;
 /** Includes armour, offhand, crafting inputs, cursor and native nested container contents once. */
 public final class InventoryMass {
     private InventoryMass(){ }
-    public static float carried(ServerPlayer player) {
+    public static float carried(Player player) {
         float total=0;
         // Slot 0 is a preview of the crafting result, NOT an additional owned item.
         for(int i=1;i<player.inventoryMenu.slots.size();i++)total+=mass(player.inventoryMenu.getSlot(i).getItem(),0);
         total+=mass(player.containerMenu.getCarried(),0);
         return Math.min(10000,total);
     }
+    /** Whole-stack kilograms, including native container, bundle and loaded projectile contents. */
+    public static float mass(ItemStack stack) { return mass(stack,0); }
     public static float mass(ItemStack stack,int depth) {
         if(stack.isEmpty())return 0;
         SurvivalConfig c=SurvivalConfig.get();
