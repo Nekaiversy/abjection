@@ -38,7 +38,7 @@ public final class MedicalOrganOverlay {
 
     // Draw order is also the reverse hover priority: the heart lies in front of the lungs.
     private static final List<Glyph> GLYPHS = List.of(
-            new Glyph(MedicalOrgan.BRAIN, BodyPart.HEAD, 98, 25, BRAIN,
+            new Glyph(MedicalOrgan.BRAIN, BodyPart.HEAD, 99, 26, BRAIN,
                     "......oooo..oooo......",
                     "....oohhhmoomhhhoo....",
                     "...ohhmsmmoomsmhhho...",
@@ -60,15 +60,15 @@ public final class MedicalOrganOverlay {
                     "...ooo.....", "..ohmmo....", ".ohhmmmo...", ".ohhmmmo...",
                     "ohhhmmmmo..", "ohmmvmmmo..", "ohhmvmmmo..", "ohmmvvmmmo.",
                     "ohhmmvmmmo.", "ohmmmvvmmmo", "ohhmmmvmmmo", "ohmmmmvmmmo",
-                    "ohmmmmmmsmo", ".ommmmssmmo", ".omsssssmo.", "..ooooooo.."),
-            new Glyph(MedicalOrgan.LEFT_LUNG, BodyPart.TORSO, 114, 55, LUNG,
-                    "..ooo....", ".omhho...", "ommmhho..", "ommmhho..",
-                    "ommmmhho.", "ommvmmho.", "ommvmmhho", ".omvmmhho",
-                    ".ommvmmho", "..omvmmho", "..omvmmho", "..ommmhho",
-                    ".ommmmhho", "ommmmmho.", "omssssmo.", ".oooooo.."),
-            new Glyph(MedicalOrgan.RIGHT_KIDNEY, BodyPart.TORSO, 97, 82, KIDNEY,
+                    "ohmmmmmmsmo", "ohmmmmmmsmo", ".ommmmssmmo", ".omsssssmo.", "..ooooooo.."),
+            new Glyph(MedicalOrgan.LEFT_LUNG, BodyPart.TORSO, 112, 55, LUNG,
+                    ".....ooo...", "....ommho..", "...ommmhho.", "...ommmhho.",
+                    "..ommmmhhho", "...ommvmmho", "...ommvmhho", "....ovvmmho",
+                    "....ovmmhho", "....ovmmmho", "....ommmhho", "...ovmmmmho",
+                    "...ommmmmho", "omsmmmmmmho", "ommssmmmmo.", ".omsssssmo.", "..ooooooo.."),
+            new Glyph(MedicalOrgan.RIGHT_KIDNEY, BodyPart.TORSO, 97, 80, KIDNEY,
                     ".ooo.", "ohmmo", "ohmso", "ohvo.", "ohvo.", "ohmso", "ommso", ".ooo."),
-            new Glyph(MedicalOrgan.LEFT_KIDNEY, BodyPart.TORSO, 120, 82, KIDNEY,
+            new Glyph(MedicalOrgan.LEFT_KIDNEY, BodyPart.TORSO, 120, 80, KIDNEY,
                     ".ooo.", "ommho", "osmho", ".ovho", ".ovho", "osmho", "osmmo", ".ooo."),
             new Glyph(MedicalOrgan.LIVER, BodyPart.TORSO, 97, 73, LIVER,
                     ".ooooooooooooooo", "ohhhhhmmmmmmmmoo", "ohmmmmmmmmmmmsmo", "ohmmmmvmmmmmssmo",
@@ -76,12 +76,16 @@ public final class MedicalOrganOverlay {
             new Glyph(MedicalOrgan.STOMACH, BodyPart.TORSO, 114, 73, STOMACH,
                     ".....oo..", "....ohmo.", "....ohmo.", "...ohmmo.", ".ooohmmmo",
                     "ohhmmmmmo", "ohmmvmmmo", ".ommmssmo", "..omssmo.", "...ooo..."),
-            new Glyph(MedicalOrgan.PANCREAS, BodyPart.TORSO, 105, 83, PANCREAS,
+            new Glyph(MedicalOrgan.PANCREAS, BodyPart.TORSO, 105, 81, PANCREAS,
                     "...ooooooooo..", ".oohhmhhmhhoo.", "ohmshmmhmmsmmo", ".oooooooooooo."),
-            new Glyph(MedicalOrgan.INTESTINES, BodyPart.TORSO, 102, 88, GUT,
-                    ".oooooooooooooo.", "ohhhhhhhhhhhhhho", "ohossssssssssoho", "ohomhmmhmmhmooho",
-                    "ohomhvvhvvhmooho", "ohomhmmhmmhmooho", "ohomvvhvvhvmsoho", "ohommmhmmhmssoho",
-                    ".ohhhhhhhhhhhho.", "..oooooooooooo.."),
+            new Glyph(MedicalOrgan.INTESTINES, BodyPart.TORSO, 98, 85, GUT,
+                    "....oooooooooooooooo....", "..oohhhhhhhhhhhhhhhhoo..",
+                    ".ohhhsssssssssssssshhho.", "ohhsoohhhhhhohhhhhooshho",
+                    "ohhsohmsssmmohmssmhoshho", "ohhsohmmhmmhohmmhmhoshho",
+                    "ohhsoovvhohmoovvhmhoshho", "ohhsohmmhohmmhmmhmhoshho",
+                    "ohhsohmshvvhmmvvmhhoshho", "ohhsohmmhmmhohmmhmhoshho",
+                    ".ohhssmmmmhmmhmmmmsshho.", ".ohhhsssssssssssssshhho.",
+                    "..ohhhhhhhhhhhhhhhhhho..", "....oooooooooooooooo...."),
             new Glyph(MedicalOrgan.HEART, BodyPart.TORSO, 108, 60, HEART,
                     "...ovvo..", "..ovomvo.", "..ommmoo.", ".oohmmmo.", "ohhhmmmmo",
                     "ohhmmvmmo", "ohmmmvmmo", ".ommmvmmo", ".ommmmsmo", "..ommsmo.", "...oooo..")
@@ -95,9 +99,9 @@ public final class MedicalOrganOverlay {
         extractCutaway(graphics, body);
         // Trachea remains within the chest. Its branches lead into the two lung silhouettes.
         if (!body.part(BodyPart.TORSO).amputated()) {
-            graphics.fill(109, 53, 112, 59, 0xFFD0B59F);
-            graphics.fill(108, 58, 110, 61, 0xFFC4A48F);
-            graphics.fill(112, 58, 114, 61, 0xFFC4A48F);
+            graphics.fill(109, 53, 111, 59, 0xFFD0B59F);
+            graphics.fill(107, 58, 110, 61, 0xFFC4A48F);
+            graphics.fill(110, 58, 113, 61, 0xFFC4A48F);
         }
         for (Glyph glyph : GLYPHS) {
             if (body.part(glyph.part).amputated()) continue;

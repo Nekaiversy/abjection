@@ -72,7 +72,7 @@ class MedicalOrganOverlayTest {
 
     @Test void skinCornersAndInventorySlotsDoNotRespondAsOrgans() {
         var body = new BodyModel().snapshot();
-        assertNull(MedicalOrganOverlay.hover(body, 98, 25)); // transparent brain corner
+        assertNull(MedicalOrganOverlay.hover(body, 99, 26)); // transparent brain corner
         assertNull(MedicalOrganOverlay.hover(body, 94, 70)); // torso skin edge
         assertNull(MedicalOrganOverlay.hover(body, 109.5, 54)); // trachea, not an independent organ
         assertNull(MedicalOrganOverlay.hover(body, 110, 110)); // legs
@@ -89,8 +89,8 @@ class MedicalOrganOverlayTest {
         assertEquals(MedicalOrgan.HEART, MedicalOrganOverlay.hover(body, 112.5, 66.5));
         assertEquals(MedicalOrgan.RIGHT_LUNG, MedicalOrganOverlay.hover(body, 101.5, 60.5));
         assertEquals(MedicalOrgan.LEFT_LUNG, MedicalOrganOverlay.hover(body, 120.5, 60.5));
-        assertEquals(MedicalOrgan.RIGHT_KIDNEY, MedicalOrganOverlay.hover(body, 99.5, 86.5));
-        assertEquals(MedicalOrgan.LEFT_KIDNEY, MedicalOrganOverlay.hover(body, 123.5, 86.5));
+        assertEquals(MedicalOrgan.RIGHT_KIDNEY, MedicalOrganOverlay.hover(body, 99.5, 83.5));
+        assertEquals(MedicalOrgan.LEFT_KIDNEY, MedicalOrganOverlay.hover(body, 123.5, 83.5));
     }
 
     @Test void cpuPreviewUsesActualNativeRendererFillCalls() throws Exception {

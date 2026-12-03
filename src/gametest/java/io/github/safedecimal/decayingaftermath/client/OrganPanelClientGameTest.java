@@ -54,7 +54,8 @@ public final class OrganPanelClientGameTest implements FabricClientGameTest {
                 context.getInput().setCursorPos(4, 4);
                 context.waitTicks(3);
                 screenshot(context, "organs-scale-" + scale);
-                for (MedicalOrgan organ : new MedicalOrgan[]{MedicalOrgan.BRAIN, MedicalOrgan.HEART, MedicalOrgan.PANCREAS}) {
+                for (MedicalOrgan organ : new MedicalOrgan[]{MedicalOrgan.BRAIN, MedicalOrgan.LEFT_LUNG,
+                        MedicalOrgan.RIGHT_LUNG, MedicalOrgan.INTESTINES}) {
                     double[] cursor = context.computeOnClient(c -> {
                         var point = point(organ);
                         float fit = (float) field(screen, "scale");
@@ -67,7 +68,7 @@ public final class OrganPanelClientGameTest implements FabricClientGameTest {
                     screenshot(context, "organ-" + organ.id() + "-scale-" + scale);
                 }
                 System.out.println("REAL_ORGAN_PANEL_PASS: gui_scale=" + scale + ";dimensions=" + screen.width + "x" + screen.height
-                        + ";all_organs_inside_body;scaled_hover;ru_native_font;brain_heart_pancreas_screenshots");
+                        + ";all_organs_inside_body;scaled_hover;ru_native_font;brain_lungs_intestines_screenshots");
                 context.runOnClient(c -> c.gui.setScreen(null));
             }
         } finally {
