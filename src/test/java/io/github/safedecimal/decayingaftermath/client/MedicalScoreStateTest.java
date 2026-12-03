@@ -20,17 +20,19 @@ class MedicalScoreStateTest {
         var a=new MedicalScoreState().advance(b,false);assertEquals("dying_drone",a.cue());assertTrue(a.start());
         var v=MedicalSituationSoundState.volumes(b);assertEquals(0,v.exhausted());assertEquals(0,v.tired());assertEquals(1,v.dying());
     }
-    @Test void exhaustionCueStartsOnceForAnUnchangedEpisodeNotEveryClipEnd() {
-        var s=new MedicalScoreState();var b=body(0,.4f,1);assertTrue(s.advance(b,false).start());
-        for(int i=0;i<4000;i++)assertFalse(s.advance(b,false).start());
+    @Test void exhaustionCueLoopsForTheWholeLowEnergyEpisode() {
+        var s=new MedicalScoreState();var b=body(0,.4f,1);var first=s.advance(b,false);
+        assertTrue(first.start());assertTrue(first.loop());
+        for(int i=0;i<4000;i++) {var action=s.advance(b,false);assertFalse(action.start());assertTrue(action.loop());}
+        var recovered=s.advance(body(0,1,1),false);assertTrue(recovered.stop());assertFalse(recovered.loop());
     }
     @Test void exhaustionIsQuietFromItsFirstSample() {
         var a=new MedicalScoreState().advance(body(0,.4f,1),false);
-        assertEquals("exhausted_drone",a.cue());assertEquals(.12f,a.volume());
+        assertEquals("exhausted_drone",a.cue());assertEquals(.12f,a.volume());assertTrue(a.loop());
     }
     @Test void higherPriorityScoreStopsTheLowerTrack() {
-        var s=new MedicalScoreState();s.advance(body(0,.4f,1),false);
-        var a=s.advance(body(0,.4f,.4f),false);assertEquals("dying_drone",a.cue());assertTrue(a.start());assertTrue(a.stop());
+        var s=new MedicalScoreState();var exhausted=s.advance(body(0,.4f,1),false);assertTrue(exhausted.loop());
+        var a=s.advance(body(0,.4f,.4f),false);assertEquals("dying_drone",a.cue());assertTrue(a.start());assertTrue(a.stop());assertFalse(a.loop());
     }
     @Test void thresholdFlappingDoesNotConstantlyRestartExhaustion() {
         var s=new MedicalScoreState();assertTrue(s.advance(body(0,.49f,1),false).start());
@@ -44,12 +46,12 @@ class MedicalScoreStateTest {
     @Test void suppressedIntroDoesNotStartACompetingScore() {
         assertFalse(new MedicalScoreState().advance(body(.8f,.1f,.4f),true).start());
     }
-    @Test void productionDoesNotReplayFinishedPredeathOrCreateExhaustionLoops() throws Exception {
+    @Test void productionUsesSelectedCueLoopPolicyForScorePlayback() throws Exception {
         var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client");
         var c=Files.readString(root.resolve("MedicalClient.java"));var sound=Files.readString(root.resolve("MedicalMusicSound.java"));
         assertFalse(c.contains("ensurePlaying"));assertFalse(sound.contains("ensurePlaying"));
         assertFalse(c.contains("MedicalLoopSound.start(name"));assertFalse(c.contains("exhaustedLoop"));
-        assertTrue(c.contains("MedicalMusicSound.start(action.cue(),false,action.volume())"));
+        assertTrue(c.contains("MedicalMusicSound.start(action.cue(),action.loop(),action.volume())"));
     }
     @Test void medicalForegroundHasOneGuiTailHookNotAHudRegistryOrScreenDuplicate() throws Exception {
         var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client");

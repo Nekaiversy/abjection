@@ -175,7 +175,7 @@ public final class MedicalClient {
     private static void updateScore(BodySnapshot body,double seconds,boolean suppressed) {
         var action=SCORE.advance(body,suppressed);
         if(action.stop()&&scoreMusic!=null) {scoreMusic.close();scoreMusic=null;}
-        if(action.start())scoreMusic=MedicalMusicSound.start(action.cue(),false,action.volume());
+        if(action.start())scoreMusic=MedicalMusicSound.start(action.cue(),action.loop(),action.volume());
         if(scoreMusic!=null) {
             scoreMusic.fadeTo(dyingMusic!=null?action.volume()*.3f:action.volume(),seconds);
             if(scoreMusic.finished(seconds)) {scoreMusic.close();scoreMusic=null;}

@@ -4,9 +4,9 @@ import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import java.util.HashSet;
 import java.util.Set;
 
-/** One foreground score at a time. A finished cue is never rearmed by an unchanged condition. */
+/** One foreground score at a time; exhaustion loops while selected, other cues remain one-shots. */
 public final class MedicalScoreState {
-    public record Action(String cue,boolean start,boolean stop,float volume) {}
+    public record Action(String cue,boolean start,boolean stop,float volume,boolean loop) {}
     private final Set<String> played=new HashSet<>();
     private String selected;
     private int quietTicks;
@@ -19,7 +19,7 @@ public final class MedicalScoreState {
         boolean start=changed&&cue!=null&&played.add(cue),stop=changed&&selected!=null;
         selected=cue;
         float volume="exhausted_drone".equals(cue)||"tired_drone".equals(cue)?.12f:.7f;
-        return new Action(cue,start,stop,volume);
+        return new Action(cue,start,stop,volume,"exhausted_drone".equals(cue));
     }
     public void reset() {played.clear();selected=null;quietTicks=0;}
 }

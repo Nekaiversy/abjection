@@ -237,13 +237,10 @@ public final class AftermathClient {
         Vec3 origin=camera.position();
         for (var player : client.level.players()) {
             if (player==client.player || player instanceof AftermathCorpse) continue;
-            obscure(graphics,matrix,origin,player.getBoundingBox().inflate(.20,.35,.20),false);
+            obscure(graphics,matrix,origin,player.getBoundingBox().inflate(.20,.35,.20));
         }
-        Vec3 body=anchor();
-        obscure(graphics,matrix,origin,new AABB(body.x-1.1,body.y-.05,body.z-1.1,
-                body.x+1.1,body.y+.65,body.z+1.1),true);
     }
-    private static void obscure(GuiGraphicsExtractor graphics,Matrix4f matrix,Vec3 origin,AABB box,boolean body) {
+    private static void obscure(GuiGraphicsExtractor graphics,Matrix4f matrix,Vec3 origin,AABB box) {
         float minX=Float.POSITIVE_INFINITY,minY=Float.POSITIVE_INFINITY,maxX=Float.NEGATIVE_INFINITY,maxY=Float.NEGATIVE_INFINITY;
         for (int corner=0;corner<8;corner++) {
             var point=new Vector4f((float)(((corner&1)==0?box.minX:box.maxX)-origin.x),
@@ -258,21 +255,8 @@ public final class AftermathClient {
         int y=(int)Math.floor(Math.clamp(minY,-graphics.guiHeight(),graphics.guiHeight()));
         int width=(int)Math.ceil(Math.clamp(maxX-minX,1,graphics.guiWidth()*2));
         int height=(int)Math.ceil(Math.clamp(maxY-minY,1,graphics.guiHeight()*2));
-        if (body) {
-            int tile = Math.clamp(Math.round(Math.min(width, height) / 5f), 3, 14);
-            int left = Math.max(0, Math.floorDiv(x, tile) * tile);
-            int top = Math.max(0, Math.floorDiv(y, tile) * tile);
-            int right = Math.min(graphics.guiWidth(), Math.ceilDiv(x + width, tile) * tile);
-            int bottom = Math.min(graphics.guiHeight(), Math.ceilDiv(y + height, tile) * tile);
-            for (int row = top; row < bottom; row += tile) {
-                for (int column = left; column < right; column += tile) {
-                    graphics.fill(column, row, Math.min(column + tile, right), Math.min(row + tile, bottom), 0xFF000000);
-                }
-            }
-        } else {
-            graphics.blit(RenderPipelines.GUI_TEXTURED,MedicalClient.id("textures/gui/afterlife/figure_smear.png"),
-                    x,y,0f,0f,width,height,128,128,128,128,0xFFFFFFFF);
-        }
+        graphics.blit(RenderPipelines.GUI_TEXTURED,MedicalClient.id("textures/gui/afterlife/figure_smear.png"),
+                x,y,0f,0f,width,height,128,128,128,128,0xFFFFFFFF);
     }
     private static void reset(Minecraft client) {
         if (music!=null) music.close(); music=null;
