@@ -145,7 +145,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
                     slot.x-1,slot.y-1,7f,83f,18,18,256,256);
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
-        BodySnapshot.PartSnapshot[] states=ClientMedicalState.snapshot().parts();
+        BodySnapshot body=ClientMedicalState.snapshot();
+        BodySnapshot.PartSnapshot[] states=body.parts();
         for(BodyPart part:BodyPart.values()) {
             int i=part.ordinal();
             var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
@@ -173,10 +174,18 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
                 int channel=Math.round(150+105*health);
                 int tint=0xFFFF0000|channel<<8|channel;
                 MinecraftBodyRenderer.part(graphics,part,b.x(),b.y(),b.width(),b.height(),tint);
-                if (states[i].bandaged()) {
-                    int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xCCF08A8E : 0xCCE8E5DC;
-                    graphics.fill(b.x(), b.y() + b.height() / 3, b.x() + b.width(), b.y() + b.height() * 2 / 3, bandCol);
-                }
+            }
+        }
+        // Anatomy belongs inside the same skin silhouette; dressings and wounds remain in front.
+        double hoverX=cursorRotation.active()?virtualX(cursorRotation.anchorX()):virtualX(mouseX);
+        double hoverY=cursorRotation.active()?virtualY(cursorRotation.anchorY()):virtualY(mouseY);
+        MedicalOrganOverlay.extract(graphics,body,hoverX,hoverY);
+        for(BodyPart part:BodyPart.values()) {
+            int i=part.ordinal();
+            var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
+            if(!states[i].amputated()&&states[i].bandaged()) {
+                int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xCCF08A8E : 0xCCE8E5DC;
+                graphics.fill(b.x(), b.y() + b.height() / 3, b.x() + b.width(), b.y() + b.height() * 2 / 3, bandCol);
             }
             MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFF2BEE91:0xFFB8B8B8);
             MedicalStatusIcons.body(graphics,states[i],b);
@@ -207,6 +216,14 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
                 && vy >= MedicalInventoryLayout.SLEEP_Y && vy < MedicalInventoryLayout.SLEEP_Y + MedicalInventoryLayout.SLEEP_SIZE) {
             String key = body.canSleep() ? "abjection.sleep.button" : "abjection.sleep.too_awake";
             graphics.setTooltipForNextFrame(font, List.of(Component.translatable(key).getVisualOrderText()), mouseX, mouseY);
+            return;
+        }
+        MedicalOrgan organ=MedicalOrganOverlay.hover(body,vx,vy);
+        if(organ!=null) {
+            var details=new ArrayList<>(organ.tooltip(body));
+            details.addAll(bodyTooltip(organ.part(),body.part(organ.part())));
+            var lines=details.stream().flatMap(line->font.split(line,Math.max(80,Math.min(240,width-24))).stream()).toList();
+            graphics.setTooltipForNextFrame(font,lines,mouseX,mouseY);
             return;
         }
         BodyPart hover=partAt(vx,vy);
