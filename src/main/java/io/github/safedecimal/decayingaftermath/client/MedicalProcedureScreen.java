@@ -29,9 +29,7 @@ public final class MedicalProcedureScreen extends Screen {
     private double pointerX=128,pointerY=225,offsetX,offsetY,objectX=47,objectY=90;
     private double previousObjectX=47,previousObjectY=90,gripLocalX,gripLocalY;
     private double angle,previousAngle,deviceAngle=-18,potionTilt,syringeAngle;
-    private final HandOrbitRotation handRotation=new HandOrbitRotation();
-    private double lastRotationX,lastRotationY;
-    private boolean rotationPointerKnown;
+    private final HandAxisRotation handRotation=new HandAxisRotation();
     private boolean syringeInserted;
     private double syringeLockX;
     private float delivered;
@@ -53,6 +51,7 @@ public final class MedicalProcedureScreen extends Screen {
         previousObjectX=objectX;previousObjectY=objectY;
     }
     @Override protected void init() {
+        handRotation.cancel();
         scale=Math.max(.25f,Math.min(1f,Math.min((width-32f)/280,(height-64f)/286)));
         ox=(int)((width-256*scale)/2);oy=(int)((height-256*scale)/2);
         if(!started) {
@@ -114,15 +113,12 @@ public final class MedicalProcedureScreen extends Screen {
         }
     }
     private void target(double x,double y) {pointerX=Math.clamp((x-ox)/scale,-3,259);pointerY=Math.clamp((y-oy)/scale,-3,259);}
-    private void updateHandRotation(double x,double y) {
-        double localX=(x-ox)/scale,localY=(y-oy)/scale;
-        if(rotationPointerKnown) {
-            boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
-            handRotation.advance(localX-lastRotationX,localY-lastRotationY,shift);
-        }
-        lastRotationX=localX;lastRotationY=localY;rotationPointerKnown=true;
+    private static boolean rotationShiftDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
     }
-    @Override public void mouseMoved(double x,double y) {updateHandRotation(x,y);target(x,y);}
+    @Override public void mouseMoved(double x,double y) {
+        if(!handRotation.drag(x,y,rotationShiftDown())) target(x,y);
+    }
     @Override public void tick() {
         elapsed++;if(errorTicks>0)errorTicks--;if(sprayFrames>0)sprayFrames--;
         if(minecraft.player==null||!minecraft.player.isAlive()) {end();return;}
@@ -131,7 +127,7 @@ public final class MedicalProcedureScreen extends Screen {
         syncSupply();
         if(sourceExhausted) {if(MedicalSupplyPolicy.installation(kind)&&completed)finish();else onClose();return;}
         previousObjectX=objectX;previousObjectY=objectY;previousAngle=angle;hand.beginTick();
-        for(int i=0;i<3&&!ended;i++) {
+        for(int i=0;i<3&&!ended&&!handRotation.active();i++) {
             double previousHandX=hand.x();
             hand.step(pointerX,pointerY,isWrap()&&holding,ClientMedicalState.snapshot().pain(),
                     ClientMedicalState.snapshot().consciousness(),ClientMedicalState.snapshot().energy());
@@ -255,8 +251,13 @@ public final class MedicalProcedureScreen extends Screen {
         }
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
-        target(event.x(),event.y());
         if(ended)return false;
+        if(handRotation.begin(event.button(),rotationShiftDown(),event.x(),event.y(),hand.x(),hand.y())) {
+            hand.holdPosition();
+            return true;
+        }
+        if(handRotation.active()) return true;
+        target(event.x(),event.y());
         if(event.button()==3&&isAntiseptic()&&holding) {
             // Check the current bottle pose, not a stage left over from an earlier grab.
             var nozzle=CuProcedureGeometry.bottleMouth(objectX,objectY,potionTilt);
@@ -284,9 +285,13 @@ public final class MedicalProcedureScreen extends Screen {
         if(isWrap()||kind==TreatmentKind.TOURNIQUET&&stage==2)wrap.grab(x,y);
         return true;
     }
-    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {updateHandRotation(event.x(),event.y());target(event.x(),event.y());return holding&&!ended;}
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        if(handRotation.drag(event.x(),event.y(),rotationShiftDown())) return true;
+        target(event.x(),event.y());return holding&&!ended;
+    }
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        target(event.x(),event.y());
+        if(handRotation.release(event.button())) return true;
+        if(!handRotation.active()) target(event.x(),event.y());
         if(event.button()==3) {injecting=false;stopSyringeLoop();return true;}
         if(event.button()!=1)return false;
         if(holding&&stage==0&&MedicalSupplyPolicy.installation(kind)&&!kind.simpleTool()) {
@@ -296,12 +301,14 @@ public final class MedicalProcedureScreen extends Screen {
         holding=false;injecting=false;stopSyringeLoop();return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        if(handRotation.active()) return true;
         target(x,y);
         if(holding&&kind==TreatmentKind.SPLINT&&stage==0) {deviceAngle=Math.clamp(deviceAngle+vertical*3,-45,45);return true;}
         if(holding&&isPotion()&&!isAntiseptic()) {potionTilt=Math.clamp(potionTilt+vertical*8,0,110);return true;}
         return false;
     }
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
+        if(!minecraft.isWindowActive()) handRotation.cancel();
         if(!ended)cursor.hide(minecraft.getWindow().handle());
         double toolX=ProcedureToolPose.interpolate(previousObjectX,objectX,partialTick),toolY=ProcedureToolPose.interpolate(previousObjectY,objectY,partialTick);
         double handX=hand.visualX(partialTick),handY=hand.visualY(partialTick);
@@ -383,8 +390,8 @@ public final class MedicalProcedureScreen extends Screen {
             }
         }
         ProcedureVisuals.beginWorkArea(graphics);
-        float handAngle=handRotation.angle()+hand.rotation(isWrap())+(kind.injection()?(float)Math.toRadians(65):isAmputation()?(float)Math.toRadians(100):0);
-        CuMedicalHand.extract(graphics,handX,handY,handAngle,holding||injecting||isAmputation());
+        float handAngle=hand.rotation(isWrap())+(kind.injection()?(float)Math.toRadians(65):isAmputation()?(float)Math.toRadians(100):0);
+        CuMedicalHand.extract(graphics,handX,handY,handAngle,handRotation.angle(),holding||injecting||isAmputation());
         if(New3dSystem.enabled()) graphics.nextStratum();
         // Held items stay readable in front of the translucent arm, at the same frame-time grip.
         if(draggingTool()) {
@@ -472,6 +479,6 @@ public final class MedicalProcedureScreen extends Screen {
     private void stopSyringeLoop() {if(syringeLoop!=null){syringeLoop.close();syringeLoop=null;}}
     private void end() {stopSyringeLoop();cursor.restore();if(!ended){ended=true;ClientMedicalState.endProcedure();}}
     @Override public void onClose() {end();if(minecraft.player!=null)minecraft.gui.setScreen(previous);}
-    @Override public void removed() {end();super.removed();}
+    @Override public void removed() {handRotation.cancel();end();super.removed();}
     @Override public boolean isPauseScreen() {return false;}
 }

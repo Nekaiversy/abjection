@@ -4,6 +4,7 @@ import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -30,6 +31,11 @@ public final class Minigame3dRenderer {
     }
 
     public static void draw3dHandAt(GuiGraphicsExtractor g, double x, double y, float rotationRad, boolean grasp, float graspAnim) {
+        draw3dHandAt(g, x, y, rotationRad, 0, grasp, graspAnim);
+    }
+
+    public static void draw3dHandAt(GuiGraphicsExtractor g, double x, double y, float rotationRad,
+            float axialRotationRad, boolean grasp, float graspAnim) {
         var player = Minecraft.getInstance().player;
         if (player == null) return;
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
@@ -50,7 +56,7 @@ public final class Minigame3dRenderer {
         float totalAngleRad = (float) Math.atan2(-g.pose().m10(), g.pose().m11());
 
         float zRot = (float) Math.PI + totalAngleRad;
-        Model.Simple model = buildHandModel(slim, mirrored, zRot);
+        Model.Simple model = new Model.Simple(handGeometry(slim, mirrored, zRot, axialRotationRad), RenderTypes::entityTranslucent);
 
         Vector2f center = g.pose().transformPosition(-4f, 50f, new Vector2f());
         float halfExtent = 73f * matScale;
@@ -122,13 +128,25 @@ public final class Minigame3dRenderer {
         g.skin(model, texture, baseScale * matScale, rotX, rotY, pivotY, x0, y0, x1, y1);
     }
 
-    private static Model.Simple buildHandModel(boolean slim, boolean leftArm, float zRot) {
+    static ModelPart handGeometry(boolean slim, boolean leftArm, float zRot, float axialRotationRad) {
         int w = slim ? 3 : 4;
         int u = leftArm ? 32 : 40;
         int v = leftArm ? 48 : 16;
         int outerU = leftArm ? 48 : 40;
         int outerV = leftArm ? 48 : 32;
-        return buildSingleBoxModel(u, v, outerU, outerV, w, 12, 4, 17.5f, zRot);
+        MeshDefinition mesh = new MeshDefinition();
+        var pose = mesh.getRoot().addOrReplaceChild("hand_pose", CubeListBuilder.create(),
+                PartPose.offsetAndRotation(0, 17.5f, 0, 0, 0, zRot));
+        // Rotate about the arm's own long axis BEFORE the screen-plane pose.
+        // Both end-face centers remain on that axis, including the grip.
+        var limb = pose.addOrReplaceChild("limb",
+                CubeListBuilder.create().texOffs(u, v).addBox(-w / 2f, -6, -2, w, 12, 4),
+                PartPose.offsetAndRotation(0, 0, 0, 0, axialRotationRad, 0));
+        limb.addOrReplaceChild("overlay",
+                CubeListBuilder.create().texOffs(outerU, outerV)
+                        .addBox(-w / 2f, -6, -2, w, 12, 4, new CubeDeformation(.25f)),
+                PartPose.ZERO);
+        return LayerDefinition.create(mesh, 64, 64).bakeRoot();
     }
 
     private static Model.Simple getForearmModel(boolean slim) {

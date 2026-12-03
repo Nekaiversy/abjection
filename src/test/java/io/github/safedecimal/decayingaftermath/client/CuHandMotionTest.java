@@ -18,6 +18,19 @@ class CuHandMotionTest {
     @Test void handDoesNotTeleportToCursor() {
         var hand=new CuHandMotion();hand.step(228,128,false);assertTrue(hand.x()>128);assertTrue(hand.x()<140);
     }
+    @Test void wristTwistStopsTranslationalInertiaAndInterpolationAtTheCurrentGrip() {
+        var hand=new CuHandMotion();
+        hand.beginTick();
+        for(int i=0;i<12;i++)hand.step(228,90,false);
+        double x=hand.x(),y=hand.y();
+        assertNotEquals(0,hand.velocityX());
+        hand.holdPosition();
+        assertEquals(0,hand.velocityX());
+        for(float partial:new float[]{0,.25f,.5f,.75f,1}) {
+            assertEquals(x,hand.visualX(partial));
+            assertEquals(y,hand.visualY(partial));
+        }
+    }
     @Test void sourceVelocityAndWindowLimitsStayFinite() {
         var hand=new CuHandMotion();for(int i=0;i<600;i++)hand.step(100000,-100000,false);
         assertTrue(Double.isFinite(hand.x()));assertTrue(Double.isFinite(hand.y()));assertTrue(hand.x()<=259.1);assertTrue(hand.y()>=-3.1);

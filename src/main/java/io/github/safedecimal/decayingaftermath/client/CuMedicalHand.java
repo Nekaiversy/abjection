@@ -16,19 +16,25 @@ public final class CuMedicalHand {
     private static long lastGraspNanos;
     private CuMedicalHand() {}
     public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,boolean grasp) {
+        extract(g,x,y,rotation,0,grasp);
+    }
+    public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,float axialRotation,boolean grasp) {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.player != null) {
             float anim = stepGraspAnim(grasp);
             if (New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dHandAt(g, x, y, rotation, grasp, anim);
+                Minigame3dRenderer.draw3dHandAt(g, x, y, rotation, axialRotation, grasp, anim);
                 return;
             }
-            extractPlayerSkinArm2d(g, mc.player, x, y, rotation, grasp, anim);
+            extractPlayerSkinArm2d(g, mc.player, x, y, rotation, axialRotation, grasp, anim);
             return;
         }
         g.pose().pushMatrix();g.pose().translate((float)x,(float)y);g.pose().rotate(rotation);
         // Minecraft's 4x12 arm ratio. Holding changes the tool interaction, not the arm's shape.
-        cube(g,-GRIP_X,-GRIP_Y,WIDTH,HEIGHT,DEPTH,HAND_FACE,grasp?0xC8A9F0C6:HAND_EDGE);
+        var faces=axialFaces(axialRotation);
+        int faceWidth=faces.frontWidth(),sideWidth=faces.sideWidth();
+        int width=faceWidth+sideWidth;
+        cube(g,-width/2,-GRIP_Y,Math.max(1,faceWidth),HEIGHT,sideWidth,HAND_FACE,grasp?0xC8A9F0C6:HAND_EDGE);
         g.pose().popMatrix();
     }
 
@@ -42,10 +48,9 @@ public final class CuMedicalHand {
     }
 
     private static void extractPlayerSkinArm2d(GuiGraphicsExtractor g, net.minecraft.client.player.LocalPlayer player,
-            double x, double y, float rotation, boolean grasp, float graspAnim) {
+            double x, double y, float rotation, float axialRotation, boolean grasp, float graspAnim) {
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         var tex = player.getSkin().body().texturePath();
-        int u = 44, v = 20, outerU = 44, outerV = 36, sideU = 40;
         int w = slim ? 3 : 4, h = 12;
         int tint = grasp ? 0xFFE6FFF0 : 0xFFFFFFFF;
         int sideTint = grasp ? 0xFFAED0BE : 0xFFC0C0C0;
@@ -54,25 +59,39 @@ public final class CuMedicalHand {
         g.pose().rotate(rotation - 0.35f);
         float pressScale = 1.0f - 0.04f * graspAnim;
         g.pose().scale(pressScale, pressScale);
-        int bx = -GRIP_X, by = -GRIP_Y;
-        // Rotate 180 degrees around the arm's center so fingers/palm sit at the cursor/grip (0, 0) and shoulder extends down.
-        g.pose().pushMatrix();
-        g.pose().translate(bx + WIDTH / 2.0f, by + HEIGHT / 2.0f);
-        g.pose().rotate((float) Math.PI);
-        g.pose().translate(-(bx + WIDTH / 2.0f), -(by + HEIGHT / 2.0f));
-        g.blit(RenderPipelines.GUI_TEXTURED, tex, bx, by, (float) u, (float) v, WIDTH, HEIGHT, w, h, 64, 64, tint);
-        g.blit(RenderPipelines.GUI_TEXTURED, tex, bx, by, (float) outerU, (float) outerV, WIDTH, HEIGHT, w, h, 64, 64, tint);
-        g.pose().popMatrix();
-
-        g.pose().pushMatrix();
-        g.pose().translate(bx + WIDTH + DEPTH / 2.0f, by + DEPTH / 2.0f + HEIGHT / 2.0f);
-        g.pose().rotate((float) Math.PI);
-        g.pose().translate(-(bx + WIDTH + DEPTH / 2.0f), -(by + DEPTH / 2.0f + HEIGHT / 2.0f));
-        g.blit(RenderPipelines.GUI_TEXTURED, tex, bx + WIDTH, by + DEPTH / 2, (float) sideU, (float) v, DEPTH, HEIGHT, 4, h, 64, 64, sideTint);
-        g.blit(RenderPipelines.GUI_TEXTURED, tex, bx + WIDTH, by + DEPTH / 2, (float) sideU, (float) outerV, DEPTH, HEIGHT, 4, h, 64, 64, sideTint);
-        g.pose().popMatrix();
+        var faces=axialFaces(axialRotation);
+        int bx=-(faces.frontWidth()+faces.sideWidth())/2,by=-GRIP_Y;
+        // A 2D projection changes visible skin faces and width only. The arm's
+        // length and grip stay fixed while its long axis turns in place.
+        if(faces.sideFirst()) {
+            skinFace(g,tex,bx,by,faces.sideWidth(),faces.sideU(),4,h,sideTint);
+            skinFace(g,tex,bx+faces.sideWidth(),by,faces.frontWidth(),faces.frontU(),w,h,tint);
+        } else {
+            skinFace(g,tex,bx,by,faces.frontWidth(),faces.frontU(),w,h,tint);
+            skinFace(g,tex,bx+faces.frontWidth(),by,faces.sideWidth(),faces.sideU(),4,h,sideTint);
+        }
 
         drawHandHitbox(g, grasp);
+        g.pose().popMatrix();
+    }
+
+    record AxialFaces(int frontWidth,int sideWidth,int frontU,int sideU,boolean sideFirst) {}
+    static AxialFaces axialFaces(float axialRotation) {
+        double yaw=(Float.isFinite(axialRotation)?axialRotation:0)+Math.atan2(DEPTH,WIDTH);
+        double c=Math.cos(yaw),s=Math.sin(yaw),radius=Math.hypot(WIDTH,DEPTH);
+        return new AxialFaces((int)Math.round(radius*Math.abs(c)),(int)Math.round(radius*Math.abs(s)),
+                c>=0?44:52,s>=0?40:48,c*s<0);
+    }
+
+    private static void skinFace(GuiGraphicsExtractor g,net.minecraft.resources.Identifier texture,
+            int x,int y,int width,int u,int sourceWidth,int sourceHeight,int tint) {
+        if(width<=0)return;
+        g.pose().pushMatrix();
+        g.pose().translate(x+width/2f,y+HEIGHT/2f);
+        g.pose().rotate((float)Math.PI);
+        g.pose().translate(-(x+width/2f),-(y+HEIGHT/2f));
+        g.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,(float)u,20f,width,HEIGHT,sourceWidth,sourceHeight,64,64,tint);
+        g.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,(float)u,36f,width,HEIGHT,sourceWidth,sourceHeight,64,64,tint);
         g.pose().popMatrix();
     }
 

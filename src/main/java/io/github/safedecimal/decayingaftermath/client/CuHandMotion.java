@@ -9,6 +9,8 @@ public final class CuHandMotion {
     public double y() { return 128+y*UI_SCALE; }
     public double velocityX() { return vx; }
     public void beginTick() {previousX=x;previousY=y;}
+    /** Freeze translation while a separate input gesture twists the wrist. */
+    public void holdPosition() {vx=vy=0;previousX=stepX=x;previousY=stepY=y;}
     public void step(double targetX,double targetY,boolean wrapping) {
         step(targetX,targetY,wrapping,0);
     }
