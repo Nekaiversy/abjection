@@ -69,7 +69,7 @@ Some textures, icons, sounds, and other materials come from **Casualties Unknown
 
 ## Push and releases
 
-Push changes to the main branch with:
+For a stable release, push verified changes to the main branch with:
 
 ```sh
 git add README.md README_RU.md VERSION
@@ -77,7 +77,11 @@ git commit -m "Refresh project README"
 git push origin main
 ```
 
-The release workflow runs when `VERSION` changes. It builds the mod and publishes the JAR to GitHub Releases. Use a new unused semantic version in `VERSION` for each release.
+CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
+
+Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<branch>/v<VERSION>-<full commit SHA>`. Their JAR names include the branch and short commit SHA. These prereleases do not replace the latest stable release.
+
+The stable release workflow runs only when `VERSION` changes on `main`. It builds the mod and publishes the JAR to GitHub Releases. Use a new unused semantic version in `VERSION` for each stable release.
 
 ## CU defibrillators (0.4.22)
 
