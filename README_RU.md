@@ -4,6 +4,8 @@ Abjection (ранее *Decaying Aftermath*) — самостоятельный �
 
 [English version](README.md)
 
+**Скачать:** [Все релизы](https://github.com/safedecimal/abjection/releases) · [Сборки raiver](https://github.com/safedecimal/abjection/releases?q=raiver) · [Сборки neku](https://github.com/safedecimal/abjection/releases?q=neku) · [Последний стабильный (main)](https://github.com/safedecimal/abjection/releases/latest).
+
 ## Возможности
 
 - **Локализованная модель тела**: отдельные голова, торс, руки и ноги с целостностью тканей, переломами, ожогами, холодовыми травмами, инородными телами, внутренними и типизированными наружными кровотечениями (капиллярное, венозное, артериальное).
@@ -90,6 +92,8 @@ git push origin main
 CI собирает мод и запускает тесты при каждом push и pull request в `main`, `neku` или `raiver`, сохраняя JAR и отчёты JUnit как артефакты workflow. CI также можно запустить вручную.
 
 Успешные push в `neku` и `raiver` публикуют отдельные prerelease с тегами `<ветка>/v<VERSION>-<полный SHA коммита>`. Имена JAR включают ветку и короткий SHA коммита. Эти prerelease не заменяют последний стабильный релиз.
+
+GitHub Releases — общий раздел для всех веток. Названия новых релизов начинаются с `[main]`, `[neku]` или `[raiver]`; названия сборок разработки также содержат короткий SHA коммита. Сборки разработки ищите через **Все релизы** или ссылку своей ветки выше: **Latest** открывает стабильный релиз из `main`.
 
 Workflow стабильного релиза запускается только при изменении `VERSION` в `main`: он собирает мод и публикует JAR в GitHub Releases. Для каждого стабильного релиза используйте новую свободную semantic-версию в `VERSION`.
 
