@@ -28,6 +28,31 @@ layout(location = 0) out vec4 fragColor;
 void main() {
     vec2 uv = texCoord;
     float edge = smoothstep(0.19, 0.70, length(uv - 0.5));
+
+    // Dynamic survival vision uses a negative Lens.w marker; all legacy effects
+    // retain their original fixed Lens semantics below.
+    if (Lens.w < -0.5) {
+        float phase = clamp(-Lens.w - 1.0, 0.0, 1.0);
+        float breathPulse = smoothstep(0.0, 0.18, phase) * (1.0 - smoothstep(0.78, 1.0, phase));
+        float pixelScale = max(Lens.x, 2.0) * (1.0 + breathPulse * 0.05);
+        float cell = max(2.0, floor(InSize.y * pixelScale / 720.0));
+        vec2 center = (floor(uv * InSize / cell) + 0.5) * cell;
+        vec2 pixelUv = min(center, InSize - 0.5) / InSize;
+        uv = mix(uv, pixelUv, clamp(Lens.y, 0.0, 1.0));
+
+        float blur = max(Lens.z, 0.0) * (1.0 + breathPulse * 0.08);
+        vec2 offset = vec2((0.35 + edge * 0.65) * blur / InSize.y);
+        vec3 color = texture(InSampler, uv).rgb;
+        if (blur > 0.001) {
+            color = color * 0.24 + 0.19 * (
+                texture(InSampler, uv + offset).rgb + texture(InSampler, uv - offset).rgb
+                + texture(InSampler, uv + vec2(offset.x, -offset.y)).rgb
+                + texture(InSampler, uv + vec2(-offset.x, offset.y)).rgb);
+        }
+        fragColor = vec4(color, 1.0);
+        return;
+    }
+
     if (Lens.x > 0.0) {
         float cell = max(2.0, floor(InSize.y * Lens.x / 720.0));
         vec2 center = (floor(uv * InSize / cell) + 0.5) * cell;

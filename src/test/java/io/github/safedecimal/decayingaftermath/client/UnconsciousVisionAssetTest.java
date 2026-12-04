@@ -13,6 +13,42 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UnconsciousVisionAssetTest {
+    @Test void dynamicSurvivalChainHasABlendableLensAndBlitPass() throws Exception {
+        var asset = getClass().getResourceAsStream("/assets/abjection/post_effect/survival_dynamic.json");
+        assertNotNull(asset);
+        try (var reader = new InputStreamReader(asset, StandardCharsets.UTF_8)) {
+            var chain = PostChainConfig.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow();
+            assertEquals(Set.of(PostChain.MAIN_TARGET_ID), PostChain.getReferencedExternalTargets(chain));
+            assertEquals(2, chain.passes().size());
+            var dynamic = chain.passes().getFirst();
+            assertEquals(Identifier.parse("abjection:post/survival_vision"), dynamic.fragmentShaderId());
+            assertEquals(Identifier.parse("swap"), dynamic.outputTarget());
+            assertTrue(dynamic.uniforms().containsKey("VisionConfig"));
+            assertEquals(Identifier.parse("minecraft:post/blit"), chain.passes().getLast().fragmentShaderId());
+        }
+    }
+
+    @Test void shaderRetainsLegacyLensPathsAndDynamicLensChannel() throws Exception {
+        var shader = getClass().getResourceAsStream("/assets/abjection/shaders/post/survival_vision.fsh");
+        assertNotNull(shader);
+        try (var reader = new InputStreamReader(shader, StandardCharsets.UTF_8)) {
+            String source = new String(reader.readAllBytes());
+            assertTrue(source.contains("if (Lens.w < -0.5)"));
+            assertTrue(source.contains("if (Lens.x > 0.0)"));
+            assertTrue(source.contains("if (Lens.x < 0.0)"));
+            assertTrue(source.contains("float cell = max(2.0, floor(InSize.y * pixelScale / 720.0))"));
+        }
+    }
+
+    @Test void postPassUniformAccessorIsRegisteredAsClientMixin() throws Exception {
+        var mixins = getClass().getResourceAsStream("/decaying-aftermath.client.mixins.json");
+        assertNotNull(mixins);
+        try (var reader = new InputStreamReader(mixins, StandardCharsets.UTF_8)) {
+            var json = JsonParser.parseReader(reader).getAsJsonObject();
+            assertTrue(json.getAsJsonArray("client").contains(com.google.gson.JsonParser.parseString("\"SurvivalVisionPostPassMixin\"")));
+        }
+    }
+
     @Test void minecraftDecodesTheTwoPassWorldBlur() throws Exception {
         assertChain("unconscious_vision", "minecraft:post/box_blur");
         assertChain("consciousness_drift", "minecraft:post/blit");

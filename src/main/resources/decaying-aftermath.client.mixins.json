@@ -18,6 +18,7 @@
     "UnconsciousHintsMixin",
     "UnconsciousToastMixin",
     "UnconsciousVisionMixin",
+    "SurvivalVisionPostPassMixin",
     "SurvivalSprintMixin",
     "MovementFovMixin",
     "GuiMedicalOverlayMixin",
