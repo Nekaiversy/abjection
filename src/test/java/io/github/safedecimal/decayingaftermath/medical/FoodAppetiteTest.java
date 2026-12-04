@@ -73,14 +73,47 @@ class FoodAppetiteTest {
         }
     }
 
-    @Test void unfamiliarNamespacesUseTheDefaultInsteadOfVanillaFoodRatings() {
-        for (String food : new String[] {"example:potato", "example:mushroom_stew", "example:unknown_meal"}) {
+    @Test void unfamiliarNamespacesDoNotInheritExactVanillaFoodRatings() {
+        for (String food : new String[] {"example:potato", "example:bread", "example:unknown_food"}) {
             FoodAppetite meals = new FoodAppetite();
             for (int portion = 0; portion < 3; portion++) {
                 assertFalse(meals.refuses(food, 100 + portion, .70f));
                 meals.ate(food, 100 + portion);
             }
             assertTrue(meals.refuses(food, 103, .70f), food);
+        }
+    }
+
+    @Test void moddedFoodUsesItsResolvedAppetiteLimitAndKeepsSeparateHistory() {
+        String rich = "example:unfamiliar_food", soup = "example:mushroom_stew";
+        int richLimit = FoodPalatability.portionsBeforeRefusal(rich, 8, 8);
+        for (int portion = 0; portion < richLimit; portion++) {
+            assertFalse(appetite.refuses(rich, 100 + portion, .70f, richLimit));
+            appetite.ate(rich, 100 + portion);
+        }
+        assertTrue(appetite.refuses(rich, 120, .70f, richLimit));
+        assertFalse(appetite.refuses(rich, 120, .30f, richLimit));
+        assertFalse(appetite.refuses("other:unfamiliar_food", 120, .70f, richLimit));
+
+        FoodAppetite soups = new FoodAppetite();
+        for (int portion = 0; portion < 11; portion++) {
+            assertFalse(soups.refuses(soup, 100 + portion, .70f));
+            soups.ate(soup, 100 + portion);
+        }
+        assertTrue(soups.refuses(soup, 120, .70f));
+    }
+
+    @Test void formerlyAlwaysEdibleFoodsAlsoDevelopAversion() {
+        for (String food : new String[] {"minecraft:golden_apple", "minecraft:enchanted_golden_apple",
+                "minecraft:honey_bottle", "minecraft:chorus_fruit", "minecraft:suspicious_stew"}) {
+            FoodAppetite meals = new FoodAppetite();
+            int limit = FoodPalatability.portionsBeforeRefusal(food);
+            for (int portion = 0; portion < limit; portion++) {
+                assertFalse(meals.refuses(food, 100 + portion, .70f));
+                meals.ate(food, 100 + portion);
+            }
+            assertTrue(meals.refuses(food, 120, .70f), food);
+            assertFalse(meals.refuses(food, 120, .30f), food);
         }
     }
 

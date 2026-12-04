@@ -1,12 +1,15 @@
 package io.github.safedecimal.decayingaftermath.server;
 
 import io.github.safedecimal.decayingaftermath.medical.FoodAppetite;
+import io.github.safedecimal.decayingaftermath.medical.FoodPalatability;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
@@ -16,10 +19,23 @@ public final class ServerFoodAppetite {
     private ServerFoodAppetite() {}
 
     public static boolean refuses(ServerPlayer player, Item food) {
+        String foodId = id(food);
+        return refuses(player, foodId, FoodPalatability.portionsBeforeRefusal(foodId));
+    }
+
+    public static boolean refuses(ServerPlayer player, ItemStack stack) {
+        var food = stack.get(DataComponents.FOOD);
+        if (food == null) return false;
+        String foodId = id(stack.getItem());
+        return refuses(player, foodId,
+                FoodPalatability.portionsBeforeRefusal(foodId, food.nutrition(), food.saturation()));
+    }
+
+    private static boolean refuses(ServerPlayer player, String foodId, int portions) {
         if (player.isCreative() || player.isSpectator()) return false;
         State state = state(player);
         long now = clock(player);
-        if (!state.appetite.refuses(id(food), now, ServerMedicalSystem.get(player).survival().nutrition())) return false;
+        if (!state.appetite.refuses(foodId, now, ServerMedicalSystem.get(player).survival().nutrition(), portions)) return false;
         if (now >= state.nextNotice) {
             state.nextNotice = now + 100;
             MedicalNetwork.thought(player, FoodAppetite.REFUSAL_THOUGHT);
