@@ -23,7 +23,8 @@ test {
 }
 
 // Opt-in real Minecraft/GPU regression; never starts a client during normal CI build.
-if (providers.gradleProperty('medicalClientTest').isPresent()) {
+def coopClientTest = providers.gradleProperty('coopClientTest').isPresent()
+if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest) {
     fabricApi.configureTests {
         createSourceSet = true
         modId = 'decaying_aftermath_guitest'
@@ -31,6 +32,22 @@ if (providers.gradleProperty('medicalClientTest').isPresent()) {
         enableClientGameTests = true
         eula = true
         clearRunDirectory = false
+    }
+    // Keep the full medical suite as the default, with a reproducible focused co-op run.
+    def testManifest = layout.buildDirectory.file('resources/gametest/fabric.mod.json')
+    tasks.named('processGametestResources') {
+        inputs.property('coopClientTest', coopClientTest)
+        doLast {
+            if (coopClientTest) {
+                def manifest = testManifest.get().asFile
+                def data = new groovy.json.JsonSlurper().parse(manifest)
+                data.entrypoints['fabric-client-gametest'] = data.entrypoints['fabric-client-gametest'].findAll {
+                    it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
+                }
+                data.entrypoints['fabric-client-gametest'].add('io.github.safedecimal.decayingaftermath.client.CoopRegressionClientGameTest')
+                manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data)) + '\n'
+            }
+        }
     }
 }
 

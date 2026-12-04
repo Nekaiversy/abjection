@@ -3,6 +3,8 @@ package io.github.safedecimal.decayingaftermath.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
+import io.github.safedecimal.decayingaftermath.network.MedicalActionPayload;
+import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -13,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** CU inertial hand/continuous wrap; fit-thread-tension and tilt-pour are explicit adaptations. */
 public final class MedicalProcedureScreen extends Screen {
-    private final MedicalInventoryScreen previous;
+    private final Screen previous;
     private final int slot;
     private final BodyPart part;
     private final TreatmentKind kind;
@@ -43,6 +45,12 @@ public final class MedicalProcedureScreen extends Screen {
     private static final double SYRINGE_ENTRY_Y=128+219*.25,SYRINGE_END_Y=128+345*.25;
 
     public MedicalProcedureScreen(MedicalInventoryScreen previous,int slot,BodyPart part,TreatmentKind kind) {
+        this((Screen)previous,slot,part,kind);
+    }
+    public MedicalProcedureScreen(CoopPatientScreen previous,int slot,BodyPart part,TreatmentKind kind) {
+        this((Screen)previous,slot,part,kind);
+    }
+    private MedicalProcedureScreen(Screen previous,int slot,BodyPart part,TreatmentKind kind) {
         super(Component.translatable("abjection.procedure.title"));
         this.previous=previous;this.slot=slot;this.part=part;this.kind=kind;
         budget=new ProcedureBudget(0,MedicalSupplyPolicy.ticksPerFill(kind));
@@ -60,7 +68,22 @@ public final class MedicalProcedureScreen extends Screen {
                     &&!MedicalNetwork.canSeparateSupply(minecraft.player.inventoryMenu,slot,source())) {
                 ThoughtTyper.enqueue(Component.translatable("abjection.thought.supply_space").getString());onClose();return;
             }
-            ClientMedicalState.beginProcedure(slot,part,kind);
+            sendAction(MedicalActionPayload.BEGIN,0);
+        }
+    }
+    public boolean isCareProcedure(){return previous instanceof CoopPatientScreen;}
+    private BodySnapshot patientSnapshot(){return isCareProcedure()?CoopPatientScreen.snapshot():ClientMedicalState.snapshot();}
+    private net.minecraft.world.entity.player.PlayerSkin patientSkin() {
+        return isCareProcedure()?CoopPatientScreen.patientSkin():minecraft.player==null?null:minecraft.player.getSkin();
+    }
+    private void sendTreatment(float amount){sendAction(MedicalActionPayload.APPLY,amount);}
+    private void sendAction(int action,float amount) {
+        if(isCareProcedure())CoopPatientScreen.action(action,slot,part,kind,amount);
+        else switch(action) {
+            case MedicalActionPayload.BEGIN -> ClientMedicalState.beginProcedure(slot,part,kind);
+            case MedicalActionPayload.APPLY -> ClientMedicalState.sendTreatment(slot,part,kind,amount);
+            case MedicalActionPayload.FINISH -> ClientMedicalState.finishProcedure(slot,part,kind);
+            case MedicalActionPayload.END -> ClientMedicalState.endProcedure();
         }
     }
     private ItemStack source() {return minecraft.player==null?ItemStack.EMPTY:minecraft.player.inventoryMenu.getSlot(slot).getItem();}
@@ -121,6 +144,9 @@ public final class MedicalProcedureScreen extends Screen {
     }
     @Override public void tick() {
         elapsed++;if(errorTicks>0)errorTicks--;if(sprayFrames>0)sprayFrames--;
+        if(isCareProcedure()&&(!CoopPatientScreen.active()||!CoopPatientScreen.allowed(CoopPermission.forTreatment(kind)))) {
+            end();minecraft.gui.setScreen(CoopPatientScreen.active()?previous:null);return;
+        }
         if(minecraft.player==null||!minecraft.player.isAlive()) {end();return;}
         var mode=ClientMedicalState.snapshot().mode();
         if(mode==BodySnapshot.Mode.UNCONSCIOUS||mode==BodySnapshot.Mode.DEAD) {onClose();return;}
@@ -141,7 +167,7 @@ public final class MedicalProcedureScreen extends Screen {
             sawDistance=0;
             if(gain>0) {
                 amputationProgress=Math.min(1,amputationProgress+gain);
-                ClientMedicalState.sendTreatment(slot,part,kind,gain);
+                sendTreatment(gain);
                 if(elapsed%7==0)MedicalClient.sound("procedure_bandage",.55f,.55f);
                 if(amputationProgress>=1-.0001f)finish();
             }
@@ -160,7 +186,7 @@ public final class MedicalProcedureScreen extends Screen {
         ItemStack stack=source();
         if(isAmputation()) {
             if(stack.isEmpty()||!MedicalItems.isAmputationTool(stack)||!part.isLimb()
-                    ||ClientMedicalState.snapshot().part(part).amputated()) {
+                    ||patientSnapshot().part(part).amputated()) {
                 remaining=0;sourceExhausted=true;return;
             }
             remaining=1f-amputationProgress;outstanding=0;lastFill=remaining;return;
@@ -183,7 +209,7 @@ public final class MedicalProcedureScreen extends Screen {
         float granted=budget.grant(Math.max(0,elapsed-4),pendingUse,Math.max(0,remaining-outstanding));
         if(granted<=0)return;
         pendingUse=Math.max(0,pendingUse-granted);outstanding+=granted;
-        ClientMedicalState.sendTreatment(slot,part,kind,granted);if(kind.injection())delivered+=granted;
+        sendTreatment(granted);if(kind.injection())delivered+=granted;
         if(minecraft.player.hasInfiniteMaterials()&&!MedicalSupplyPolicy.installation(kind)&&budget.delivered()>=1-MedicalSupplyPolicy.EMPTY)
             budget=new ProcedureBudget(Math.max(0,elapsed-4),MedicalSupplyPolicy.ticksPerFill(kind));
     }
@@ -268,7 +294,7 @@ public final class MedicalProcedureScreen extends Screen {
                 float cost=MedicalSupplyPolicy.sprayCost(available);
                 float granted=budget.grantSpray(Math.max(0,elapsed-4),cost,available);
                 if(granted>0) {
-                    ClientMedicalState.sendTreatment(slot,part,kind,granted);
+                    sendTreatment(granted);
                     nextSpray=elapsed+MedicalSupplyPolicy.SPRAY_COOLDOWN+2;
                     sprayFrames=8;MedicalClient.sound("procedure_spray",.65f,1);
                     if(creative&&budget.delivered()>=1-MedicalSupplyPolicy.EMPTY)
@@ -331,7 +357,7 @@ public final class MedicalProcedureScreen extends Screen {
         graphics.centeredText(font,Component.translatable(part.translationKey()).getString(),128,-1,0xFFDDE3DE);
         if(isWrap()) {
             if(New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y());
+                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
                 graphics.nextStratum();
             }
             MedicalClient.blit(graphics,"bandage_inner",65,65,126,126,164,164,0xFFFFFFFF);
@@ -341,11 +367,11 @@ public final class MedicalProcedureScreen extends Screen {
             graphics.pose().pushMatrix();graphics.pose().translate(128,128);graphics.pose().rotate((float)radians);
             MedicalClient.blit(graphics,"bandage_pointer",-101,-101,202,202,300,300,0xFFFFFFFF);graphics.pose().popMatrix();
             if(!holding)drawBandageRoll(graphics,toolX,toolY,visualAngle);
-            var woundPart=ClientMedicalState.snapshot().part(part);
+            var woundPart=patientSnapshot().part(part);
             MedicalStatusIcons.drawBleeding(graphics,woundPart,128,128,32,MedicalStatusIcons.bleedingColor(woundPart));
         } else if(kind.injection()) {
             if(New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y());
+                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
                 graphics.nextStratum();
             }
             MedicalClient.blit(graphics,"syringe_ground",-22,(int)Math.round(SYRINGE_ENTRY_Y),300,44,200,29,0xFFFFFFFF);
@@ -359,7 +385,7 @@ public final class MedicalProcedureScreen extends Screen {
                 graphics.outline(zone.x(),zone.y(),zone.width(),zone.height(),holding&&stage==1?0xFF8EF2BC:0xFFA4CCC6);
                 var wound=CuProcedureGeometry.part(part,111,80,34,116);
                 // Render the server's protection status even before returning to the inventory.
-                var state=ClientMedicalState.snapshot().part(part);
+                var state=patientSnapshot().part(part);
                 MedicalStatusIcons.draw(graphics,MedicalStatusIcons.disinfection(state),
                         wound.x()+wound.width()+17,wound.y()+wound.height()/2,23,
                         MedicalStatusIcons.disinfectionColor(state));
@@ -461,7 +487,7 @@ public final class MedicalProcedureScreen extends Screen {
     }
     private void drawSelectedPart(GuiGraphicsExtractor graphics,int x,int y,int w,int h) {
         if(New3dSystem.enabled()) {
-            Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y());
+            Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
             graphics.nextStratum();
         } else {
             ProcedureVisuals.part(graphics,part,x,y,w,h);
@@ -473,11 +499,11 @@ public final class MedicalProcedureScreen extends Screen {
     }
     private void finish() {
         if(ended)return;
-        if(MedicalSupplyPolicy.installation(kind)||isAmputation())ClientMedicalState.finishProcedure(slot,part,kind);
+        if(MedicalSupplyPolicy.installation(kind)||isAmputation())sendAction(MedicalActionPayload.FINISH,0);
         end();minecraft.gui.setScreen(previous);
     }
     private void stopSyringeLoop() {if(syringeLoop!=null){syringeLoop.close();syringeLoop=null;}}
-    private void end() {stopSyringeLoop();cursor.restore();if(!ended){ended=true;ClientMedicalState.endProcedure();}}
+    private void end() {stopSyringeLoop();cursor.restore();if(!ended){ended=true;sendAction(MedicalActionPayload.END,0);}}
     @Override public void onClose() {end();if(minecraft.player!=null)minecraft.gui.setScreen(previous);}
     @Override public void removed() {handRotation.cancel();end();super.removed();}
     @Override public boolean isPauseScreen() {return false;}

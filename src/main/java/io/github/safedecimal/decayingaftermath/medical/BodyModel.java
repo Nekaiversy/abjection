@@ -54,6 +54,7 @@ public final class BodyModel {
     private float blood = 1, oxygen = 1, energy = 1, drug, bpm = 72;
     private float brainHealth=1;
     private boolean lobotomized;
+    private int cprSupportTicks;
     private Mode mode = Mode.CONSCIOUS;
     private int lastStandingTicks, wakeTicks, stableTicks, cardiacTicks;
     private int lastStandingBoostTicks, dyingTicks = -1;
@@ -71,7 +72,7 @@ public final class BodyModel {
     public BodyModel() { reset(); }
 
     public void reset() {
-        lobotomized = false;
+        lobotomized = false;cprSupportTicks=0;
         Arrays.fill(integrity, 1); Arrays.fill(bleeding, BleedProfile.NONE); Arrays.fill(localPain, 0);
         Arrays.fill(fractured, false); Arrays.fill(bandaged, false); Arrays.fill(splinted, false);
         Arrays.fill(tourniquet, false); Arrays.fill(careTicks, 0); Arrays.fill(regenerationTicks, 0);
@@ -266,6 +267,7 @@ public final class BodyModel {
         if (targetMode == Mode.DEAD) { kill(); return; }
         this.mode = targetMode;
         if (targetMode == Mode.CONSCIOUS) {
+            cprSupportTicks = 0;
             cardiacTicks = 0;
             dyingTicks = -1;
             wakeTicks = 0;
@@ -480,6 +482,7 @@ public final class BodyModel {
     public void tick(BodyEnvironment environment) {
         Objects.requireNonNull(environment);
         boolean sprinting=environment.sprinting(),moving=environment.moving();
+        if(cardiacTicks>=0)cprSupportTicks=0;
         if (mode == Mode.DEAD) { bpm = 0; voluntarySleeping = false; voluntarySleepTicks = 0; return; }
         if (voluntarySleeping && (mode != Mode.CONSCIOUS || cardiacTicks < 0)) {
             voluntarySleeping = false;
@@ -629,7 +632,7 @@ public final class BodyModel {
                 - Math.max(0,activeDrug-.3f)*.00012f - sepsis()*.00018f - survival.systemicStress()*.00018f);
         if(survival.nutrition()<.08f) energy=unit(energy-.0001f);
         if(mode!=Mode.LAST_STANDING&&mode!=Mode.DYING) {
-            float delivery=cardiacTicks<0?0:oxygen*survival.oxygenDelivery(1-lungCollapse)*Math.clamp(blood/.5f,0,1);
+            float delivery=cardiacTicks<0?(cprSupportTicks>0?.30f*oxygen*Math.clamp(blood/.5f,0,1):0):oxygen*survival.oxygenDelivery(1-lungCollapse)*Math.clamp(blood/.5f,0,1);
             brainHealth=BrainPhysiology.advance(brainHealth,delivery,survival.nutrition(),survival.hydration(),
                     survival.systemicStress(),!moving||effectiveEnv.sleeping());
         }
@@ -655,9 +658,10 @@ public final class BodyModel {
         if(survival.nutrition()<.02f||survival.hydration()<.04f||survival.systemicStress()>.85f)
             integrity[BodyPart.TORSO.ordinal()]=unit(integrity[BodyPart.TORSO.ordinal()]-.000025f);
         if (cardiacTicks < 0) {
-            cardiacTicks = CardiacRhythm.advance(cardiacTicks, false);
+            if(cprSupportTicks>0)cprSupportTicks--;
+            else cardiacTicks = CardiacRhythm.advance(cardiacTicks, false);
             if (cardiacTicks == 0) { kill(); return; }
-            oxygen = unit(oxygen - .0024f); energy = unit(energy - .0012f); bpm = 0;
+            oxygen = unit(oxygen - (cprSupportTicks>0?.0006f:.0024f)); energy = unit(energy - .0012f); bpm = 0;
             return;
         }
         evaluateAndAlign(true);
@@ -766,7 +770,7 @@ public final class BodyModel {
     }
 
     /** Explicit lethal sources such as void/kill; ordinary attacks use damage(). */
-    public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = 0; dyingTicks = 0; }
+    public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = cprSupportTicks = 0; dyingTicks = 0; }
 
     public boolean headBlownOff() { return headBlownOff; }
     public void setHeadBlownOff(boolean value) { this.headBlownOff = value; }
@@ -776,6 +780,15 @@ public final class BodyModel {
 
     public boolean canDefibrillate() { return mode != Mode.DEAD; }
 
+    /** Fictional co-op compressions support perfusion while rescue equipment is prepared.
+     * They never restore tissue, blood, brain health or convert the underlying rhythm. */
+    public boolean cprCompression() {
+        if(mode==Mode.DEAD||cardiacTicks>=0)return false;
+        cprSupportTicks=12;
+        if(lastEnvironment.breathable())oxygen=Math.max(oxygen,Math.min(.55f,oxygen+.008f));
+        return true;
+    }
+
     /**
      * Legacy therapeutic adapter. Device gameplay uses the energy-aware overload below.
      * Never restores oxygen, blood or tissue. The arrest timer models a shockable rhythm.
@@ -783,6 +796,7 @@ public final class BodyModel {
     public boolean defibrillate() {
         if (!canDefibrillate()) return false;
         if (CardiacRhythm.shockable(cardiacTicks)) {
+            cprSupportTicks = 0;
             cardiacTicks = CardiacRhythm.RECOVERY;
             bpm = 78;
         }
@@ -804,6 +818,7 @@ public final class BodyModel {
         burns[torso]=unit(burns[torso]+effect.injury());
         if(!automatic)localPain[torso]=unit(localPain[torso]+.025f+effect.power()*.06f+effect.injury());
         if(result==DefibShockPolicy.Result.CONVERTED) {
+            cprSupportTicks=0;
             cardiacTicks=CardiacRhythm.RECOVERY;bpm=78;wakeTicks=stableTicks=0;
             survival.mental().onNearDeath(0.08f);
         } else if(result==DefibShockPolicy.Result.ARREST) {

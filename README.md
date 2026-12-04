@@ -19,6 +19,9 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 
 ## Requirements
 
+Co-op friends, queued requests, and 33 separate inventory and treatment permissions:
+[controls and consent rules (Russian)](docs/COOP.md).
+
 - Minecraft 26.3
 - Fabric Loader 0.20.1 or newer
 - Fabric API for Minecraft 26.3

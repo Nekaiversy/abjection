@@ -63,7 +63,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         int gap=MedicalPanelLayout.GAP;
         int inventoryLeft=panel.x()+panel.width()+gap;
         scale=panel.scale();
-        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-CANVAS_W*scale)/2);
+        int canvasWidth=CoopFriendsClient.available()?MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE:CANVAS_W;
+        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-canvasWidth*scale)/2);
         originY=Math.max(gap,(int)((height-CANVAS_H*scale)/2));
         for(int i=0;i<menu.slots.size();i++) {
             var p=MedicalInventoryLayout.slot(i);position(i,p.x(),p.y());
@@ -204,7 +205,21 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         graphics.blit(RenderPipelines.GUI_TEXTURED, SLEEP_ICON,
                 MedicalInventoryLayout.SLEEP_X + 3, MedicalInventoryLayout.SLEEP_Y + 4,
                 0f, 0f, 18, 16, 26, 24, 26, 24, iconTint);
+        if(CoopFriendsClient.available()) extractFriendsButton(graphics,virtualX(mouseX),virtualY(mouseY));
         graphics.pose().popMatrix();
+    }
+    private void extractFriendsButton(GuiGraphicsExtractor g,double mouseX,double mouseY) {
+        int x=MedicalInventoryLayout.FRIENDS_X,y=MedicalInventoryLayout.FRIENDS_Y,s=MedicalInventoryLayout.FRIENDS_SIZE;
+        boolean hover=mouseX>=x&&mouseX<x+s&&mouseY>=y&&mouseY<y+s;
+        g.fill(x,y,x+s,y+s,hover?0xFF3D5148:0xFF29382F);
+        g.outline(x,y,s,s,hover?0xFFFFFFFF:0xFF94A39A);
+        // Contact card with a white person and plus, drawn on the same virtual inventory canvas.
+        g.outline(x+4,y+4,11,16,0xFFEDF3EF);
+        g.fill(x+8,y+7,x+12,y+11,0xFFFFFFFF);
+        g.fill(x+6,y+13,x+14,y+17,0xFFFFFFFF);
+        g.fill(x+17,y+8,x+19,y+17,0xFFFFFFFF);
+        g.fill(x+14,y+11,x+22,y+13,0xFFFFFFFF);
+        if(CoopFriendsClient.incoming()>0) g.fill(x+18,y+1,x+23,y+6,0xFFFF7777);
     }
     @Override protected void extractLabels(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
         graphics.text(font,Component.translatable("container.crafting").getString(),215,19,0xFFFFFFFF,false);
@@ -221,6 +236,10 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     }
     private void extractBodyTooltip(GuiGraphicsExtractor graphics,BodySnapshot body,int mouseX,int mouseY) {
         double vx = virtualX(mouseX), vy = virtualY(mouseY);
+        if(CoopFriendsClient.available()&&vx>=MedicalInventoryLayout.FRIENDS_X&&vx<MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE
+                &&vy>=MedicalInventoryLayout.FRIENDS_Y&&vy<MedicalInventoryLayout.FRIENDS_Y+MedicalInventoryLayout.FRIENDS_SIZE) {
+            graphics.setTooltipForNextFrame(font,List.of(Component.translatable("abjection.coop.friends").getVisualOrderText()),mouseX,mouseY);return;
+        }
         if(vx>=0&&vx<92&&vy>=128&&vy<151) {
             setBodyTooltip(graphics,loadTooltip(body),mouseX,mouseY);return;
         }
@@ -339,6 +358,11 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if(cursorRotation.active()) return true;
         if(recipeBook.isVisible()&&recipeBook.mouseClicked(event,doubleClick)) return true;
         MouseButtonEvent e=virtual(event);
+        if(event.button()==1&&pendingSlot<0&&menu.getCarried().isEmpty()&&CoopFriendsClient.available()
+                &&e.x()>=MedicalInventoryLayout.FRIENDS_X&&e.x()<MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE
+                &&e.y()>=MedicalInventoryLayout.FRIENDS_Y&&e.y()<MedicalInventoryLayout.FRIENDS_Y+MedicalInventoryLayout.FRIENDS_SIZE) {
+            clearMedicalCarry();CoopFriendsClient.open(this);return true;
+        }
         if(selected!=null&&event.button()==1&&pendingSlot<0&&menu.getCarried().isEmpty()) {
             TreatmentKind remove=DeviceRemovalControls.at(ClientMedicalState.snapshot().part(selected),e.x(),e.y());
             if(remove!=null) {

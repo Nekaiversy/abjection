@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.network;
 
 import io.github.safedecimal.decayingaftermath.medical.DefibGame;
+import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.DefibrillatorItem;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.HashMap;
@@ -54,6 +55,11 @@ public final class DefibNetwork {
             reply(s,ABORT);return true;
         });
     }
+    /** Navigation cancels only this helper's device, never another helper treating them. */
+    public static void cancelActor(ServerPlayer actor) {
+        Session session=SESSIONS.remove(actor.getUUID());
+        if(session!=null)reply(session,ABORT);
+    }
     /** Inventory drag onto the torso: the device stays in its slot and the actor treats themselves. */
     private static void applyFromInventory(ServerPlayer actor,Apply packet) {
         int slot=packet.slot();
@@ -63,8 +69,19 @@ public final class DefibNetwork {
         if(!(stack.getItem() instanceof DefibrillatorItem item))return;
         start(actor,actor,InteractionHand.MAIN_HAND,slot,stack,item.automatic());
     }
+    public static void applyForPatient(ServerPlayer actor,ServerPlayer patient,int slot) {
+        if(CoopCareNetwork.patient(actor)!=patient||!CoopCareNetwork.validCare(actor,patient)
+                ||slot<9||slot>=actor.inventoryMenu.slots.size()||actor.containerMenu!=actor.inventoryMenu
+                ||!actor.inventoryMenu.getCarried().isEmpty())return;
+        ItemStack stack=actor.inventoryMenu.getSlot(slot).getItem();
+        if(stack.getItem() instanceof DefibrillatorItem item)
+            start(actor,patient,InteractionHand.MAIN_HAND,slot,stack,item.automatic());
+    }
     private static void start(ServerPlayer actor,ServerPlayer patient,InteractionHand hand,int slot,ItemStack device,boolean automatic) {
         if(!ServerPlayNetworking.canSend(actor,State.TYPE) || actor.isSpectator() || !ServerMedicalSystem.canAct(actor))return;
+        if(actor!=patient&&!CoopCareNetwork.allowed(actor,patient,automatic?CoopPermission.AED:CoopPermission.MANUAL_DEFIB)) {
+            CoopCareNetwork.feedback(actor,"abjection.coop.action_denied");return;
+        }
         if(!eligible(actor,patient)) {
             MedicalNetwork.thought(actor,"abjection.defib.not_needed");
             return;
@@ -89,7 +106,8 @@ public final class DefibNetwork {
         long elapsed=s.actor.level().getGameTime()-s.started;
         return elapsed>=0 && !s.actor.isRemoved() && !s.actor.isSpectator()
                 && s.actor.containerMenu==s.actor.inventoryMenu && source(s)==s.device && !s.device.isEmpty()
-                && ServerMedicalSystem.canAct(s.actor) && eligible(s.actor,s.patient);
+                && ServerMedicalSystem.canAct(s.actor) && eligible(s.actor,s.patient)
+                &&(s.actor==s.patient||CoopCareNetwork.allowed(s.actor,s.patient,s.automatic?CoopPermission.AED:CoopPermission.MANUAL_DEFIB));
     }
     private static ItemStack source(Session s) {
         return s.slot<0 ? s.actor.getItemInHand(s.hand) : s.actor.inventoryMenu.getSlot(s.slot).getItem();
@@ -127,27 +145,34 @@ public final class DefibNetwork {
         ServerPlayNetworking.send(s.actor,new State(s.id,result,s.automatic,s.game.stage().ordinal(),s.game.held(),
                 s.actor.level().getGameTime(),s.game.stageAt(),s.game.shocks(),s.game.currentCharge(),s.game.desiredCharge(),
                 s.actor.getAbilities().instabuild?1:s.game.battery(),s.game.padX(0),s.game.padY(0),s.game.padX(1),s.game.padY(1),
-                body.bpm(),body.oxygen(),body.cardiacTicks(),s.game.estimateLow(severity),s.game.estimateHigh(severity),left));
+                body.bpm(),body.oxygen(),body.cardiacTicks(),s.game.estimateLow(severity),s.game.estimateHigh(severity),left,s.patient.getId()));
     }
     private record Session(ServerPlayer actor,ServerPlayer patient,InteractionHand hand,int slot,ItemStack device,int id,
                            boolean automatic,long started,DefibGame game) {}
 
     public record State(int session,int result,boolean automatic,int stage,int held,long serverTick,long stageAt,int shocks,
                         float currentCharge,float desiredCharge,float battery,float pad0X,float pad0Y,float pad1X,float pad1Y,
-                        float bpm,float oxygen,int cardiacTicks,int estimateLow,int estimateHigh,boolean leftHand) implements CustomPacketPayload {
-        public static final Type<State> TYPE=new Type<>(Identifier.fromNamespaceAndPath("abjection","cu_defib_state"));
+                        float bpm,float oxygen,int cardiacTicks,int estimateLow,int estimateHigh,boolean leftHand,int patientEntityId) implements CustomPacketPayload {
+        /** Source compatibility for existing self-care fixtures; live states always identify their patient. */
+        public State(int session,int result,boolean automatic,int stage,int held,long serverTick,long stageAt,int shocks,
+                     float currentCharge,float desiredCharge,float battery,float pad0X,float pad0Y,float pad1X,float pad1Y,
+                     float bpm,float oxygen,int cardiacTicks,int estimateLow,int estimateHigh,boolean leftHand) {
+            this(session,result,automatic,stage,held,serverTick,stageAt,shocks,currentCharge,desiredCharge,battery,
+                    pad0X,pad0Y,pad1X,pad1Y,bpm,oxygen,cardiacTicks,estimateLow,estimateHigh,leftHand,-1);
+        }
+        public static final Type<State> TYPE=new Type<>(Identifier.fromNamespaceAndPath("abjection","cu_defib_state_v2"));
         public static final StreamCodec<RegistryFriendlyByteBuf,State> CODEC=CustomPacketPayload.codec(State::write,State::read);
         public Type<State> type(){return TYPE;}
         private void write(RegistryFriendlyByteBuf b) {
             b.writeInt(session);b.writeByte(result);b.writeBoolean(automatic);b.writeByte(stage);b.writeByte(held);
             b.writeLong(serverTick);b.writeLong(stageAt);b.writeInt(shocks);b.writeFloat(currentCharge);b.writeFloat(desiredCharge);
             b.writeFloat(battery);b.writeFloat(pad0X);b.writeFloat(pad0Y);b.writeFloat(pad1X);b.writeFloat(pad1Y);
-            b.writeFloat(bpm);b.writeFloat(oxygen);b.writeInt(cardiacTicks);b.writeInt(estimateLow);b.writeInt(estimateHigh);b.writeBoolean(leftHand);
+            b.writeFloat(bpm);b.writeFloat(oxygen);b.writeInt(cardiacTicks);b.writeInt(estimateLow);b.writeInt(estimateHigh);b.writeBoolean(leftHand);b.writeVarInt(patientEntityId);
         }
         private static State read(RegistryFriendlyByteBuf b) {
             return new State(b.readInt(),b.readUnsignedByte(),b.readBoolean(),b.readUnsignedByte(),b.readByte(),
                     b.readLong(),b.readLong(),b.readInt(),b.readFloat(),b.readFloat(),b.readFloat(),
-                    b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readInt(),b.readInt(),b.readInt(),b.readBoolean());
+                    b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readInt(),b.readInt(),b.readInt(),b.readBoolean(),b.readVarInt());
         }
     }
     /** Carries only an inventory slot of the sender; the patient is always the sender. */

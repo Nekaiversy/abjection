@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.network;
 
 import io.github.safedecimal.decayingaftermath.medical.*;
+import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -59,6 +60,7 @@ public final class MedicalNetwork {
     public static void sync(ServerPlayer player,BodySnapshot snapshot) {
         if(ServerPlayNetworking.canSend(player,BodyPayload.TYPE))
             ServerPlayNetworking.send(player,new BodyPayload(snapshot.withBloodGroup(BloodGroup.forPlayer(player.getUUID()))));
+        CoopCareNetwork.syncPatient(player);
     }
     public static void cancelProcedures(ServerPlayer player) {SESSIONS.remove(player.getUUID());}
     public static void thought(ServerPlayer player,String message) {
@@ -72,6 +74,25 @@ public final class MedicalNetwork {
         return MedicalSupplyPolicy.fill(val);
     }
     private static void handle(ServerPlayer player,MedicalActionPayload request) {
+        handle(player,player,request);
+    }
+    public static void handleCare(ServerPlayer actor,ServerPlayer patient,MedicalActionPayload request) {
+        if(CoopCareNetwork.patient(actor)!=patient||!CoopCareNetwork.validCare(actor,patient))return;
+        if(request.action()!=MedicalActionPayload.END) {
+            CoopPermission permission;
+            if(request.action()==MedicalActionPayload.REMOVE_TOURNIQUET)permission=CoopPermission.REMOVE_TOURNIQUET;
+            else if(request.action()==MedicalActionPayload.REMOVE_SPLINT)permission=CoopPermission.REMOVE_SPLINT;
+            else {
+                if(request.kind()<0||request.kind()>=TreatmentKind.values().length)return;
+                permission=CoopPermission.forTreatment(TreatmentKind.values()[request.kind()]);
+            }
+            if(!CoopCareNetwork.allowed(actor,patient,permission)) {
+                SESSIONS.remove(actor.getUUID());CoopCareNetwork.feedback(actor,"abjection.coop.action_denied");return;
+            }
+        }
+        handle(actor,patient,request);
+    }
+    private static void handle(ServerPlayer player,ServerPlayer patient,MedicalActionPayload request) {
         if(request.action()==MedicalActionPayload.END) {SESSIONS.remove(player.getUUID());return;}
         if(request.action()==MedicalActionPayload.REMOVE_TOURNIQUET||request.action()==MedicalActionPayload.REMOVE_SPLINT) {
             TreatmentKind device=request.action()==MedicalActionPayload.REMOVE_TOURNIQUET?TreatmentKind.TOURNIQUET:TreatmentKind.SPLINT;
@@ -80,7 +101,7 @@ public final class MedicalNetwork {
                     ||player.containerMenu!=player.inventoryMenu||!player.inventoryMenu.getCarried().isEmpty()
                     ||!ServerMedicalSystem.canAct(player))return;
             SESSIONS.remove(player.getUUID());
-            BodyPart part=BodyPart.values()[request.part()];removeDevice(player,part,device);
+            BodyPart part=BodyPart.values()[request.part()];removeDevice(player,patient,part,device);
             return;
         }
         if(!Float.isFinite(request.amount())||request.amount()<0||request.amount()>1
@@ -93,25 +114,25 @@ public final class MedicalNetwork {
         BodyPart part=BodyPart.values()[request.part()];TreatmentKind kind=TreatmentKind.values()[request.kind()];
         long now=player.level().getGameTime();
         if(request.action()==MedicalActionPayload.BEGIN) {
-            if (kind == TreatmentKind.LOBOTOMY && !ServerMedicalSystem.get(player).canTreat(part, kind)) {
+            if (kind == TreatmentKind.LOBOTOMY && !ServerMedicalSystem.get(patient).canTreat(part, kind)) {
                 thought(player, "abjection.thought.lobotomy_unavailable");
                 return;
             }
             boolean validAmputation = kind == TreatmentKind.AMPUTATION && part.isLimb()
                     && MedicalItems.isAmputationTool(stack)
-                    && !ServerMedicalSystem.get(player).snapshot().part(part).amputated();
+                    && !ServerMedicalSystem.get(patient).snapshot().part(part).amputated();
             if(!validAmputation && (stack.isEmpty()||MedicalItems.treatment(stack)!=kind||remainingFill(stack)<=MedicalSupplyPolicy.EMPTY))return;
             Session prior=SESSIONS.get(player.getUUID());
             if(prior!=null&&now-prior.start<40)return;
-            SESSIONS.put(player.getUUID(),new Session(request.slot(),part,kind,stack.copy(),now,
+            SESSIONS.put(player.getUUID(),new Session(patient.getUUID(),request.slot(),part,kind,stack.copy(),now,
                     kind == TreatmentKind.AMPUTATION ? 1f : remainingFill(stack)));
             return;
         }
         Session session=SESSIONS.get(player.getUUID());
-        if(session==null||session.slot!=request.slot()||session.part!=part||session.kind!=kind
+        if(session==null||!session.patient.equals(patient.getUUID())||session.slot!=request.slot()||session.part!=part||session.kind!=kind
                 ||now-session.start<0||now-session.start>2400||session.signature.getCount()!=stack.getCount()
                 ||!ItemStack.isSameItemSameComponents(session.signature,stack)) {SESSIONS.remove(player.getUUID());return;}
-        BodyModel body=ServerMedicalSystem.get(player);
+        BodyModel body=ServerMedicalSystem.get(patient);
         if(request.action()==MedicalActionPayload.FINISH) {
             if(kind==TreatmentKind.AMPUTATION) {
                 if(!part.isLimb()||!MedicalItems.isAmputationTool(stack)||session.spent<1-.0001f
@@ -119,15 +140,15 @@ public final class MedicalNetwork {
                     SESSIONS.remove(player.getUUID());return;
                 }
                 if(body.amputate(part)) {
-                    io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(player,part);
-                    MedicalInjurySounds.play(player, MedicalInjurySounds.AMPUTATION, .9f, .95f);
-                    MedicalInjurySounds.onTrauma(player, 12);
+                    io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
+                    MedicalInjurySounds.play(patient, MedicalInjurySounds.AMPUTATION, .9f, .95f);
+                    MedicalInjurySounds.onTrauma(patient, 12);
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
                         stack.hurtAndBreak(4,(ServerLevel)player.level(),player,ignored->{});
                         slot.setChanged();player.inventoryMenu.broadcastChanges();
                     }
-                    ServerMedicalSystem.mirrorHealth(player);
-                    sync(player,body.snapshot());
+                    ServerMedicalSystem.mirrorHealth(patient);
+                    sync(patient,body.snapshot());
                     thought(player,"abjection.thought.amputated");
                 }
                 SESSIONS.remove(player.getUUID());
@@ -145,7 +166,7 @@ public final class MedicalNetwork {
                 slot.setChanged();player.inventoryMenu.broadcastChanges();
             }
             SESSIONS.remove(player.getUUID());
-            sync(player,body.snapshot());return;
+            sync(patient,body.snapshot());return;
         }
         if(request.action()!=MedicalActionPayload.APPLY||stack.isEmpty())return;
         if(kind==TreatmentKind.AMPUTATION) {
@@ -176,7 +197,7 @@ public final class MedicalNetwork {
         if(spray) session.nextSpray=now+MedicalSupplyPolicy.SPRAY_COOLDOWN;
         if(!MedicalSupplyPolicy.installation(kind)) {
             if(kind==TreatmentKind.HEALING_POTION||kind==TreatmentKind.REGENERATION_POTION||kind==TreatmentKind.POTION)
-                applyPotion(player,body,part,stack,spend.used(),spend.exhausted());
+                applyPotion(patient,body,part,stack,spend.used(),spend.exhausted());
             else if(kind==TreatmentKind.BOTCHED_INJECTION) {
                 var error=BotchedChemistryItem.getError(stack);
                 String msg=ChemicalRecipeBook.applyBotchedChemistry(body,part,error,true,spend.used());
@@ -202,12 +223,15 @@ public final class MedicalNetwork {
             if(creative)session.budget=new ProcedureBudget(now,MedicalSupplyPolicy.ticksPerFill(kind));
             else SESSIONS.remove(player.getUUID());
         }
-        slot.setChanged();player.inventoryMenu.broadcastChanges();sync(player,body.snapshot());
+        slot.setChanged();player.inventoryMenu.broadcastChanges();sync(patient,body.snapshot());
     }
     /** Server-owned one-time removal. Return the installed device, or drop it if inventory is full. */
     public static boolean removeDevice(ServerPlayer player,BodyPart part,TreatmentKind device) {
+        return removeDevice(player,player,part,device);
+    }
+    private static boolean removeDevice(ServerPlayer player,ServerPlayer patient,BodyPart part,TreatmentKind device) {
         if(!ServerMedicalSystem.canAct(player))return false;
-        BodyModel body=ServerMedicalSystem.get(player);
+        BodyModel body=ServerMedicalSystem.get(patient);
         boolean removed=device==TreatmentKind.TOURNIQUET?body.removeTourniquet(part)
                 :device==TreatmentKind.SPLINT&&body.removeSplint(part);
         if(!removed)return false;
@@ -215,7 +239,7 @@ public final class MedicalNetwork {
             ItemStack returned=new ItemStack(device==TreatmentKind.TOURNIQUET?MedicalItems.TOURNIQUET:MedicalItems.SPLINT);
             if(!player.getInventory().add(returned))player.drop(returned,false,net.minecraft.util.Prediction.SERVER_ONLY);
         }
-        ServerMedicalSystem.mirrorHealth(player);player.inventoryMenu.broadcastChanges();sync(player,body.snapshot());
+        ServerMedicalSystem.mirrorHealth(patient);player.inventoryMenu.broadcastChanges();sync(patient,body.snapshot());
         return true;
     }
     /** A counted partial stack contains equal-fill units, not one partial plus magically full units. */
@@ -327,10 +351,10 @@ public final class MedicalNetwork {
         if(depleted&&!other.isEmpty())new PotionContents(Optional.empty(),contents.customColor(),other,contents.customName()).applyToLivingEntity(player,stack.getOrDefault(DataComponents.POTION_DURATION_SCALE,1f));
     }
     private static final class Session {
-        final int slot;final BodyPart part;final TreatmentKind kind;final long start;final float initialFill;
+        final UUID patient;final int slot;final BodyPart part;final TreatmentKind kind;final long start;final float initialFill;
         ItemStack signature;ProcedureBudget budget;float spent;boolean warnedSpace;long nextSpray;
-        Session(int slot,BodyPart part,TreatmentKind kind,ItemStack signature,long start,float fill) {
-            this.slot=slot;this.part=part;this.kind=kind;this.signature=signature;this.start=start;this.initialFill=fill;
+        Session(UUID patient,int slot,BodyPart part,TreatmentKind kind,ItemStack signature,long start,float fill) {
+            this.patient=patient;this.slot=slot;this.part=part;this.kind=kind;this.signature=signature;this.start=start;this.initialFill=fill;
             budget=new ProcedureBudget(start,MedicalSupplyPolicy.ticksPerFill(kind));
         }
     }

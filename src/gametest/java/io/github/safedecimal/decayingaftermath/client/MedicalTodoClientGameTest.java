@@ -6,6 +6,10 @@ import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
+import io.github.safedecimal.decayingaftermath.network.CoopSocialNetwork;
+import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
+import io.github.safedecimal.decayingaftermath.coop.CoopSocialData;
+import io.github.safedecimal.decayingaftermath.coop.CoopSocialStore;
 import io.github.safedecimal.decayingaftermath.server.ServerBodyOwner;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.List;
@@ -99,6 +103,8 @@ public final class MedicalTodoClientGameTest implements FabricClientGameTest {
             world.getServer().runCommand("gamemode survival @a");
             context.waitFor(c -> c.player != null && c.gui.screen() == null && ClientMedicalState.received() && !c.player.isCreative());
             var patient = world.getServer().computeOnServer(s -> {
+                if(!s.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN,false,net.minecraft.util.HttpUtil.getAvailablePort()))
+                    throw new AssertionError("Could not publish disposable defibrillator consent fixture");
                 var actor = s.getPlayerList().getPlayers().getFirst();
                 var profile = new GameProfile(UUID.randomUUID(), "TodoPatient");
                 var target = new ServerPlayer(s, actor.level(), profile, ClientInformation.createDefault());
@@ -107,6 +113,7 @@ public final class MedicalTodoClientGameTest implements FabricClientGameTest {
                 target.setPos(actor.getX() + 2, actor.getY(), actor.getZ());
                 actor.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(target)));
                 actor.level().addNewPlayer(target);
+                grantDefibConsent(s,target,actor);
                 return target;
             });
             context.waitFor(c -> c.level.getEntity(patient.getId()) != null);
@@ -123,6 +130,7 @@ public final class MedicalTodoClientGameTest implements FabricClientGameTest {
                     context.waitForScreen(DefibScreen.class);
                     context.runOnClient(c -> {
                         if (state((DefibScreen)c.gui.screen()).automatic() != automatic) throw new AssertionError("Wrong device screen");
+                        if (state((DefibScreen)c.gui.screen()).patientEntityId() != c.player.getId()) throw new AssertionError("Self device has wrong server patient");
                     });
                     context.takeScreenshot(automatic ? "todo-aed-self-air" : "todo-manual-self-air");
                     context.runOnClient(c -> c.gui.screen().mouseClicked(new MouseButtonEvent(0, 0, new MouseButtonInfo(3, 0)), false));
@@ -141,6 +149,14 @@ public final class MedicalTodoClientGameTest implements FabricClientGameTest {
                     });
                     context.waitForScreen(DefibScreen.class);
                     var screen = context.computeOnClient(c -> (DefibScreen)c.gui.screen());
+                    context.runOnClient(c -> {
+                        if(state(screen).patientEntityId()!=patient.getId()) throw new AssertionError("Remote device has wrong server patient");
+                        try {
+                            var method=DefibScreen.class.getDeclaredMethod("patientSkin");method.setAccessible(true);
+                            var expected=((net.minecraft.client.player.AbstractClientPlayer)c.level.getEntity(patient.getId())).getSkin();
+                            if(!expected.equals(method.invoke(screen))) throw new AssertionError("Remote chest preview uses another player's skin");
+                        } catch(ReflectiveOperationException error) {throw new AssertionError(error);}
+                    });
                     context.waitFor(c -> state(screen).cardiacTicks() < 0 && state(screen).bpm() == 0);
                     if (automatic) {
                         for (int pad : new int[]{1, 0}) {
@@ -198,6 +214,20 @@ public final class MedicalTodoClientGameTest implements FabricClientGameTest {
                 });
             }
         }
+    }
+    private static void grantDefibConsent(net.minecraft.server.MinecraftServer server,ServerPlayer owner,ServerPlayer actor) {
+        try {
+            var method=CoopSocialNetwork.class.getDeclaredMethod("world",net.minecraft.server.MinecraftServer.class);
+            method.setAccessible(true);Object state=method.invoke(null,server);
+            var dataField=state.getClass().getDeclaredField("data");dataField.setAccessible(true);
+            var data=(CoopSocialData)dataField.get(state);
+            data.joined(owner.getUUID(),owner.getPlainTextName());data.joined(actor.getUUID(),actor.getPlainTextName());
+            data.request(owner.getUUID(),actor.getPlainTextName());data.accept(actor.getUUID(),owner.getUUID());
+            if(data.setPermissions(owner.getUUID(),actor.getUUID(),CoopPermission.AED.bit()|CoopPermission.MANUAL_DEFIB.bit())!=CoopSocialData.Result.PERMISSIONS_SAVED)
+                throw new AssertionError("Could not grant explicit defibrillator consent in test fixture");
+            var pathField=state.getClass().getDeclaredField("path");pathField.setAccessible(true);
+            CoopSocialStore.save((java.nio.file.Path)pathField.get(state),data);
+        } catch(Exception error) {throw new AssertionError(error);}
     }
 
     private static boolean soundActive(Minecraft client, String name) {
