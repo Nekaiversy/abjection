@@ -173,7 +173,8 @@ public final class MedicalClient {
         criticalLoop = unconsciousLoop = null;
     }
     private static void updateScore(BodySnapshot body,double seconds,boolean suppressed) {
-        var action=SCORE.advance(body,suppressed);
+        var action=SCORE.advance(body,suppressed,net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(
+                io.github.safedecimal.decayingaftermath.network.VoicePreferencePayload.TYPE));
         if(action.stop()&&scoreMusic!=null) {scoreMusic.close();scoreMusic=null;}
         if(action.start())scoreMusic=MedicalMusicSound.start(action.cue(),action.loop(),action.volume());
         if(scoreMusic!=null) {

@@ -30,6 +30,9 @@ public final class MedicalNetwork {
         PayloadTypeRegistry.serverboundPlay().register(StandUpPayload.TYPE, StandUpPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CaveSoundPayload.TYPE, CaveSoundPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SleepPayload.TYPE, SleepPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(VoicePreferencePayload.TYPE, VoicePreferencePayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(VoicePreferencePayload.TYPE,
+                (p,c)->c.server().execute(()->io.github.safedecimal.decayingaftermath.server.ServerStaminaBreathing.preference(c.player(),p.female())));
         ServerPlayNetworking.registerGlobalReceiver(StandUpPayload.TYPE,
                 (p,c)->c.server().execute(()->ServerMedicalSystem.tryStandUp(c.player())));
         ServerPlayNetworking.registerGlobalReceiver(CaveSoundPayload.TYPE,

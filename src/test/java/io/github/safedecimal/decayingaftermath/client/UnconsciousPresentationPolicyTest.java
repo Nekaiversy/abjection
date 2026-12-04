@@ -60,6 +60,15 @@ class UnconsciousPresentationPolicyTest {
         assertTrue(UnconsciousPresentationPolicy.keepsPlayback(conscious, chicken));
     }
 
+    @Test void nearbyStaminaBreathingIsAWorldSoundDuringBlackout() {
+        var fainted = body(BodySnapshot.Mode.UNCONSCIOUS, 1, 1, 72);
+        var conscious = body(BodySnapshot.Mode.CONSCIOUS, 1, 1, 72);
+        var breathing = sound("abjection:stamina.insarabmale1.heavy.inhale_01");
+        assertFalse(UnconsciousPresentationPolicy.keepsPlayback(fainted, breathing));
+        assertTrue(UnconsciousPresentationPolicy.keepsPlayback(conscious, breathing));
+        assertTrue(UnconsciousPresentationPolicy.keepsPlayback(fainted, sound("abjection:heartbeat")));
+    }
+
     @Test void otherModsAreThirdPartySoundsToo() {
         var fainted = body(BodySnapshot.Mode.UNCONSCIOUS, 1, 1, 72);
         assertFalse(UnconsciousPresentationPolicy.keepsPlayback(fainted, sound("sodium:ui.click")));

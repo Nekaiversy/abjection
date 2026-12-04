@@ -86,6 +86,7 @@ public final class ServerMedicalSystem {
         if (registered) return;
         registered = true;
         ServerCombatMorale.register();
+        ServerStaminaBreathing.register();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) tick(player);
         });
@@ -103,10 +104,12 @@ public final class ServerMedicalSystem {
             next.setProfile(CharacterProfile.fromUuid(newPlayer.getUUID()));
             owner(newPlayer).decayingAftermath$setBody(next);
             ServerFoodAppetite.copy(oldPlayer, newPlayer);
+            ServerStaminaBreathing.reset(newPlayer);
             LAST_SOURCE.remove(newPlayer); FALL_TRACKERS.remove(newPlayer); mirrorHealth(newPlayer);
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> syncBody(player, get(player).snapshot()));
         ServerPlayerEvents.LEAVE.register(player -> {
+            ServerStaminaBreathing.disconnect(player);
             LAST_SOURCE.remove(player);
             CARRIED_MASS.remove(player);SLEEP_TICKS.remove(player);FALL_TRACKERS.remove(player);
             io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
@@ -343,6 +346,7 @@ public final class ServerMedicalSystem {
         } else {
             applyMobOrPhysicalHit(model, hitPart, source, amount);
         }
+        ServerCombatMorale.observeSuffering(model);
         if (model.snapshot().mode() == Mode.DEAD) tryBodyTotem(player, source);
         BodySnapshot afterHit = get(player).snapshot();
         if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
@@ -426,15 +430,20 @@ public final class ServerMedicalSystem {
     private static void tick(ServerPlayer player) {
         BodyModel model = get(player);
         if (player.isCreative() || player.isSpectator()) {
+            ServerStaminaBreathing.reset(player);
             FALL_TRACKERS.remove(player);
             model.setLavaImmersion(false);
             if (player.tickCount % 5 == 0) applyInjuryModifiers(player, model.snapshot(), false);
             if (player.tickCount % 5 == 0) syncBody(player, model.snapshot());
             return;
         }
-        if (player.isRemoved() || owner(player).decayingAftermath$isVanillaDead()) return;
+        if (player.isRemoved() || owner(player).decayingAftermath$isVanillaDead()) {
+            ServerStaminaBreathing.reset(player);
+            return;
+        }
         trackFluidFallAndLava(player, model);
         if (model.mode() == Mode.DEAD) {
+            ServerStaminaBreathing.reset(player);
             DamageSource source = LAST_SOURCE.getOrDefault(player, player.damageSources().generic());
             if (!tryBodyTotem(player, source)) {
                 player.die(source);
@@ -451,6 +460,7 @@ public final class ServerMedicalSystem {
         boolean wasVoluntarySleeping = model.voluntarySleeping();
         model.irradiate(ServerRadiationSources.dosePerTick(player));
         model.tick(ServerSurvivalEnvironment.sample(player,CARRIED_MASS.getOrDefault(player,0f)));
+        ServerCombatMorale.observeSuffering(model);
         BodySnapshot snapshot = model.snapshot();
         float bodyTemp = snapshot.survival().temperature();
         if (bodyTemp <= 35.5f && !player.isInPowderSnow) {
@@ -469,6 +479,7 @@ public final class ServerMedicalSystem {
             player.setSprinting(false);
             if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.voluntarySleeping()) player.stopUsingItem();
         }
+        ServerStaminaBreathing.tick(player, snapshot);
         if (player.tickCount % 5 == 0
                 && io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
                         snapshot, player.isAlive(), player.isSleeping(),

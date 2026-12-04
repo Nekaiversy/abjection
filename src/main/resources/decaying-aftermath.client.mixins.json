@@ -33,7 +33,8 @@
     "AftermathRedactionMixin",
     "InjuredPoseMixin",
     "AvatarRendererMixin",
-    "ClientHealthMixin"
+    "ClientHealthMixin",
+    "VoiceOptionsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

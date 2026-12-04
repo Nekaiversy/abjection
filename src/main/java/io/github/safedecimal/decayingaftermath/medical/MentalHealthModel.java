@@ -8,11 +8,12 @@ package io.github.safedecimal.decayingaftermath.medical;
  */
 public final class MentalHealthModel {
     public static final float PTSD_THRESHOLD = 0.35f;
-    public static final int NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA = 30;
     public static final float MAX_COMBAT_MORALE = .15f;
 
     private int nightMonsterKills;
     private boolean nyctophobiaOvercome;
+    private float nightCombatConfidence;
+    private float recentCombatSuffering;
     // Short-lived confidence is separate from the baseline used to classify and recover depression.
     private float combatMoraleBonus;
 
@@ -90,11 +91,26 @@ public final class MentalHealthModel {
     public float combatMoraleBonus() { return Math.min(combatMoraleBonus, 1 - moodReserve); }
     public int nightMonsterKills() { return nightMonsterKills; }
     public boolean nyctophobiaOvercome() { return nyctophobiaOvercome; }
+    public float nightCombatConfidence() { return nightCombatConfidence; }
+    public float recentCombatSuffering() { return recentCombatSuffering; }
 
     public void restoreCombatExperience(int kills, boolean overcome) {
-        nightMonsterKills = Math.clamp(kills, 0, NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA);
-        nyctophobiaOvercome = overcome || nightMonsterKills == NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA;
+        restoreCombatExperience(kills, overcome, 0);
+    }
+
+    public void restoreCombatExperience(int kills, boolean overcome, float confidence) {
+        nightMonsterKills = Math.clamp(kills, 0, 1_000_000);
+        nightCombatConfidence = overcome ? 1 : clamp(confidence, 0, 1);
+        nyctophobiaOvercome = overcome || nightCombatConfidence >= 1;
         if (nyctophobiaOvercome) acquiredPhobiasMask &= ~(1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal());
+    }
+
+    public void restoreCombatSuffering(float suffering) {
+        recentCombatSuffering = clamp(suffering, 0, 1);
+    }
+
+    public void observeCombatSuffering(float suffering) {
+        if (Float.isFinite(suffering)) recentCombatSuffering = Math.max(recentCombatSuffering, clamp(suffering, 0, 1));
     }
 
     public void restoreCombatMorale(float bonus) {
@@ -103,13 +119,22 @@ public final class MentalHealthModel {
 
     /** Called once for an attributed hostile death. Returns true only when an existing fear disappears. */
     public boolean noteMonsterKill(boolean darkNight, CharacterProfile baseProfile) {
+        return noteMonsterKill(darkNight, baseProfile, 0);
+    }
+
+    public boolean noteMonsterKill(boolean darkNight, CharacterProfile baseProfile, float suffering) {
+        observeCombatSuffering(suffering);
         CharacterProfile effective = (baseProfile == null ? CharacterProfile.DEFAULT : baseProfile)
                 .withAcquired(acquiredPhobiasMask, acquiredDislikesMask, nyctophobiaOvercome);
+        float safe = 1 - recentCombatSuffering;
         combatMoraleBonus = Math.min(MAX_COMBAT_MORALE,
-                combatMoraleBonus + .025f * depression.positiveGainFactor());
-        if (!darkNight || nyctophobiaOvercome) return false;
-        nightMonsterKills = Math.min(NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA, nightMonsterKills + 1);
-        if (nightMonsterKills < NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA) return false;
+                combatMoraleBonus + .025f * depression.positiveGainFactor() * (.05f + .95f * safe * safe * safe));
+        if (!darkNight) return false;
+        nightMonsterKills = Math.min(1_000_000, nightMonsterKills + 1);
+        if (nyctophobiaOvercome) return false;
+        nightCombatConfidence = Math.min(1, nightCombatConfidence
+                + CombatConfidencePolicy.confidenceGain(nightCombatConfidence, recentCombatSuffering, baseProfile));
+        if (nightCombatConfidence < 1) return false;
         boolean hadFear = effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA);
         nyctophobiaOvercome = true;
         acquiredPhobiasMask &= ~(1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal());
@@ -222,6 +247,7 @@ public final class MentalHealthModel {
                 .withAcquired(acquiredPhobiasMask, acquiredDislikesMask, nyctophobiaOvercome);
         CharacterProfile.PersonalityTrait trait = p.trait();
         combatMoraleBonus = Math.max(0, combatMoraleBonus - .00025f);
+        recentCombatSuffering = Math.max(0, recentCombatSuffering - 1f / 1200);
         if (complicationCooldown > 0) complicationCooldown--;
         if (recentFoodTicks > 0) recentFoodTicks--;
         if (!mentalEnabled) {
@@ -254,10 +280,11 @@ public final class MentalHealthModel {
         boolean dark = env.lightLevel() <= 4 && !env.nearCampfire();
         if (dark) {
             factors |= MoodFactors.DARKNESS;
-            float mult = trait.negativeMoodFactor * (p.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA) ? 1.85f : 1.0f);
+            float fear = p.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA) ? 1 - nightCombatConfidence : 0;
+            float mult = trait.negativeMoodFactor * (1 + .85f * fear);
             if (p.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
                 phobiaTriggered = true;
-                situationalStress = clamp(situationalStress + 0.00010f, 0, 1);
+                situationalStress = clamp(situationalStress + 0.00010f * fear, 0, 1);
             }
             delta -= 0.000080f * mult;
             lightDeficit = clamp(lightDeficit + 0.000090f * trait.negativeMoodFactor, 0, 1);
@@ -507,6 +534,7 @@ public final class MentalHealthModel {
 
     public void onNearDeath(float severity) {
         if (!Float.isFinite(severity) || severity <= 0) return;
+        observeCombatSuffering(1);
         float sev = clamp(severity, 0, 1);
         ptsdLoad = clamp(ptsdLoad + sev, 0, 1);
         situationalStress = clamp(situationalStress + sev * 0.9f, 0, 1);
@@ -522,6 +550,7 @@ public final class MentalHealthModel {
 
     /** Remember the death across respawn/revive: depression, mood, and PTSD persist and deepen. */
     public void onDeath() {
+        observeCombatSuffering(1);
         rememberedDeaths = Math.min(1_000_000, rememberedDeaths + 1);
         ptsdLoad = clamp(ptsdLoad + 0.42f, 0, 1);
         situationalStress = clamp(situationalStress + 0.35f, 0, 1);
@@ -545,7 +574,8 @@ public final class MentalHealthModel {
                 depression, activeFactors,
                 ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown,
                 acquiredPhobiasMask, acquiredDislikesMask);
-        next.restoreCombatExperience(nightMonsterKills, nyctophobiaOvercome);
+        next.restoreCombatExperience(nightMonsterKills, nyctophobiaOvercome, nightCombatConfidence);
+        next.restoreCombatSuffering(recentCombatSuffering);
         next.onDeath();
         return next;
     }
@@ -564,7 +594,8 @@ public final class MentalHealthModel {
         copy.previousOpiateOrStim = previousOpiateOrStim;
         copy.withdrawalLoad = withdrawalLoad;
         copy.complicationCooldown = complicationCooldown;
-        copy.restoreCombatExperience(nightMonsterKills, nyctophobiaOvercome);
+        copy.restoreCombatExperience(nightMonsterKills, nyctophobiaOvercome, nightCombatConfidence);
+        copy.restoreCombatSuffering(recentCombatSuffering);
         copy.combatMoraleBonus = combatMoraleBonus;
         return copy;
     }

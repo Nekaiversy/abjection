@@ -42,13 +42,20 @@ class CombatMoraleTest {
         }
     }
 
-    @Test void thirtyDarkNightKillsRemoveInnateFearButPreserveUnrelatedPhobias() {
+    @Test void sustainedSafeVictoriesRemoveInnateFearButThirtyKillsDoNot() {
         MentalHealthModel mental = new MentalHealthModel();
         for (int kill = 0; kill < 100; kill++) assertFalse(mental.noteMonsterKill(false, FEARFUL));
         assertEquals(0, mental.nightMonsterKills());
-        for (int kill = 0; kill < 29; kill++) assertFalse(mental.noteMonsterKill(true, FEARFUL));
+        for (int kill = 0; kill < 30; kill++) assertFalse(mental.noteMonsterKill(true, FEARFUL));
         assertFalse(mental.nyctophobiaOvercome());
-        assertTrue(mental.noteMonsterKill(true, FEARFUL));
+        boolean recovered = false;
+        int victories = 30;
+        while (!recovered && victories < 1000) {
+            recovered = mental.noteMonsterKill(true, FEARFUL);
+            victories++;
+        }
+        assertTrue(recovered);
+        assertTrue(victories > 100);
         assertTrue(mental.nyctophobiaOvercome());
         CharacterProfile effective = FEARFUL.withAcquired(mental.acquiredPhobiasMask(),
                 mental.acquiredDislikesMask(), mental.nyctophobiaOvercome());
@@ -56,7 +63,7 @@ class CombatMoraleTest {
         assertTrue(effective.hasPhobia(CharacterProfile.Phobia.HEMOPHOBIA));
         assertTrue(FEARFUL.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA));
         assertFalse(mental.noteMonsterKill(true, FEARFUL), "Recovery notice is only emitted once");
-        assertEquals(30, mental.nightMonsterKills());
+        assertEquals(victories + 1, mental.nightMonsterKills());
     }
 
     @Test void acquiredFearAlsoDisappearsAndDarknessPenaltyStopsUsingIt() {
@@ -64,7 +71,7 @@ class CombatMoraleTest {
         MentalHealthModel fearful = new MentalHealthModel(.1f, 0, 0, 0, 0, 0, 0, 0,
                 DepressionType.NONE, 0, 0, 0, 0, 0, fearBit, 0);
         MentalHealthModel experienced = fearful.copyMemory();
-        for (int kill = 0; kill < 29; kill++) experienced.noteMonsterKill(true, CharacterProfile.DEFAULT);
+        experienced.restoreCombatExperience(200, false, .999f);
         assertTrue(experienced.noteMonsterKill(true, CharacterProfile.DEFAULT));
         assertEquals(0, experienced.acquiredPhobiasMask() & fearBit);
         experienced.restoreCombatMorale(0);
@@ -82,8 +89,56 @@ class CombatMoraleTest {
 
     @Test void learningWithoutAPhobiaDoesNotEmitAFalseRecoveryNotice() {
         MentalHealthModel mental = new MentalHealthModel();
-        for (int kill = 0; kill < 40; kill++) assertFalse(mental.noteMonsterKill(true, CharacterProfile.DEFAULT));
-        assertEquals(30, mental.nightMonsterKills());
+        for (int kill = 0; kill < 500; kill++) assertFalse(mental.noteMonsterKill(true, CharacterProfile.DEFAULT));
+        assertEquals(500, mental.nightMonsterKills());
         assertTrue(mental.nyctophobiaOvercome());
+    }
+
+    @Test void survivalFightsProgressMuchMoreSlowlyThanComfortableVictories() {
+        MentalHealthModel safe = new MentalHealthModel(), desperate = new MentalHealthModel();
+        for (int kill = 0; kill < 150; kill++) {
+            safe.noteMonsterKill(true, FEARFUL, 0);
+            desperate.noteMonsterKill(true, FEARFUL, 1);
+        }
+        assertFalse(safe.nyctophobiaOvercome());
+        assertTrue(safe.nightCombatConfidence() > .3f);
+        assertTrue(desperate.nightCombatConfidence() > 0, "Survival still teaches a little");
+        assertTrue(desperate.nightCombatConfidence() < safe.nightCombatConfidence() / 30);
+        assertFalse(desperate.nyctophobiaOvercome());
+        assertEquals(safe.nightMonsterKills(), desperate.nightMonsterKills());
+
+        MentalHealthModel comfortable = new MentalHealthModel(), injured = new MentalHealthModel();
+        comfortable.adminSetMood(0);
+        injured.adminSetMood(0);
+        comfortable.noteMonsterKill(false, FEARFUL, 0);
+        injured.noteMonsterKill(false, FEARFUL, 1);
+        assertTrue(injured.combatMoraleBonus() > 0);
+        assertTrue(injured.combatMoraleBonus() < comfortable.combatMoraleBonus() / 10);
+    }
+
+    @Test void nearDeathKeepsLearningSlowEvenAfterHealingUntilRecentSufferingFades() {
+        MentalHealthModel mental = new MentalHealthModel();
+        mental.onNearDeath(.1f);
+        mental.noteMonsterKill(true, FEARFUL, 0);
+        float shakenGain = mental.nightCombatConfidence();
+        assertEquals(1, mental.recentCombatSuffering());
+        for (int tick = 0; tick < 1250; tick++) mental.tick(DARK, 0, 0, 0, 1, 0, 37, 0, true);
+        assertEquals(0, mental.recentCombatSuffering());
+        float before = mental.nightCombatConfidence();
+        mental.noteMonsterKill(true, FEARFUL, 0);
+        assertTrue(mental.nightCombatConfidence() - before > shakenGain * 30);
+    }
+
+    @Test void partialConfidenceWeakensDarknessPhobiaGradually() {
+        MentalHealthModel fearful = new MentalHealthModel(), adapting = new MentalHealthModel();
+        adapting.restoreCombatExperience(150, false, .5f);
+        for (int tick = 0; tick < 100; tick++) {
+            fearful.tick(DARK, 0, 0, 0, 1, 0, 37, 0, true, FEARFUL, false);
+            adapting.tick(DARK, 0, 0, 0, 1, 0, 37, 0, true, FEARFUL, false);
+        }
+        assertFalse(adapting.nyctophobiaOvercome());
+        assertTrue(adapting.moodReserve() > fearful.moodReserve());
+        assertTrue(adapting.situationalStress() < fearful.situationalStress());
+        assertNotEquals(0, adapting.activeFactors() & MoodFactors.PHOBIA);
     }
 }

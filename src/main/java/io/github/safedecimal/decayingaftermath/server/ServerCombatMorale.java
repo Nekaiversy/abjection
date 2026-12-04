@@ -1,5 +1,7 @@
 package io.github.safedecimal.decayingaftermath.server;
 
+import io.github.safedecimal.decayingaftermath.medical.BodyModel;
+import io.github.safedecimal.decayingaftermath.medical.CombatConfidencePolicy;
 import io.github.safedecimal.decayingaftermath.medical.SurvivalConfig;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -27,10 +29,16 @@ public final class ServerCombatMorale {
                 || !SurvivalConfig.get().mentalHealth || !ServerMedicalSystem.canAct(player)) return;
 
         var body = ServerMedicalSystem.get(player);
-        if (body.survival().mental().noteMonsterKill(isDarkNight(player), body.profile())) {
+        if (body.survival().mental().noteMonsterKill(isDarkNight(player), body.profile(),
+                CombatConfidencePolicy.suffering(body.snapshot()))) {
             MedicalNetwork.thought(player, "abjection.thought.nyctophobia_overcome");
         }
         ServerMedicalSystem.syncNow(player);
+    }
+
+    static void observeSuffering(BodyModel body) {
+        if (SurvivalConfig.get().mentalHealth)
+            body.survival().mental().observeCombatSuffering(CombatConfidencePolicy.suffering(body.snapshot()));
     }
 
     private static boolean isDarkNight(ServerPlayer player) {

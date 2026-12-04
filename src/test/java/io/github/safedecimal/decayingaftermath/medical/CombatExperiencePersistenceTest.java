@@ -18,7 +18,10 @@ class CombatExperiencePersistenceTest {
         var body = new BodyModel();
         body.survival().setMental(new MentalHealthModel(-.7f, 0, 0, 0, .1f, .2f, .8f, .1f,
                 DepressionType.MELANCHOLIC, 0));
-        for (int i = 0; i < kills; i++) body.survival().mental().noteMonsterKill(true, body.profile());
+        var mental = body.survival().mental();
+        mental.restoreCombatExperience(kills, kills >= 400, kills >= 400 ? 1 : .375f);
+        mental.restoreCombatMorale(.08f);
+        mental.restoreCombatSuffering(.625f);
         return body;
     }
 
@@ -30,6 +33,8 @@ class CombatExperiencePersistenceTest {
             var actual = restored.snapshot().survival();
             assertEquals(17, actual.nightMonsterKills());
             assertFalse(actual.nyctophobiaOvercome());
+            assertEquals(.375f, actual.nightCombatConfidence());
+            assertEquals(.625f, actual.recentCombatSuffering());
             assertEquals(expected.combatMoraleBonus(), actual.combatMoraleBonus(), .00001f);
             assertEquals(expected.moodReserve(), actual.moodReserve(), .00001f);
             assertEquals(DepressionType.MELANCHOLIC, actual.depression());
@@ -40,7 +45,7 @@ class CombatExperiencePersistenceTest {
     }
 
     @Test void nativePersistencePreservesEarnedRecoveryAndLegacySavesDefaultToNoExperience() {
-        var body = experienced(MentalHealthModel.NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA);
+        var body = experienced(400);
         var expected = body.snapshot().survival();
         var data = new HashMap<String, Object>();
         data.put("version", 7);
@@ -53,10 +58,12 @@ class CombatExperiencePersistenceTest {
         assertEquals(0, legacy.nightMonsterKills());
         assertFalse(legacy.nyctophobiaOvercome());
         assertEquals(0, legacy.combatMoraleBonus());
+        assertEquals(0, legacy.nightCombatConfidence());
+        assertEquals(0, legacy.recentCombatSuffering());
     }
 
     @Test void networkRoundTripCarriesCombatProgressAndRewardWithoutLosingOtherState() {
-        var snapshot = experienced(30).snapshot().withBloodGroup(BloodGroup.O_POSITIVE);
+        var snapshot = experienced(200).snapshot().withBloodGroup(BloodGroup.O_POSITIVE);
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             BodyPayload.CODEC.encode(buffer, new BodyPayload(snapshot));
@@ -70,24 +77,29 @@ class CombatExperiencePersistenceTest {
     }
 
     @Test void deathAndAftermathKeepProgressAndOvercomeStateWhileDeathClearsShortLivedReward() {
-        for (int kills : new int[] {17, 30}) {
+        for (int kills : new int[] {17, 400}) {
             var body = experienced(kills);
             var respawned = body.respawnAfterDeath();
             for (var fresh : new BodyModel[] {respawned, respawned.withFreshBodyRememberingMental()}) {
                 var state = fresh.snapshot().survival();
                 assertEquals(kills, state.nightMonsterKills());
-                assertEquals(kills == 30, state.nyctophobiaOvercome());
+                assertEquals(kills == 400, state.nyctophobiaOvercome());
+                assertEquals(kills == 400 ? 1f : .375f, state.nightCombatConfidence());
                 assertEquals(0, state.combatMoraleBonus());
+                assertEquals(1f, state.recentCombatSuffering(), "Death remains a recent near-death experience");
             }
             var unchanged = body.withFreshBodyRememberingMental().snapshot().survival();
             assertEquals(body.snapshot().survival().combatMoraleBonus(), unchanged.combatMoraleBonus());
+            assertEquals(.625f, unchanged.recentCombatSuffering(), "A copy must retain actual recent suffering");
         }
     }
 
     @Test void saturatedMoodRestoresItsBaselineAndAnatomyUpdatesRetainExperience() {
         var body = new BodyModel();
         body.survival().setMental(new MentalHealthModel(.98f, 0, 0, 0, 0, 0, 0, 0, DepressionType.NONE, 0));
-        body.survival().mental().noteMonsterKill(true, body.profile());
+        body.survival().mental().restoreCombatExperience(150, false, .375f);
+        body.survival().mental().restoreCombatMorale(.025f);
+        body.survival().mental().restoreCombatSuffering(.625f);
         var saved = body.snapshot().survival();
         assertEquals(1, saved.moodReserve());
         assertEquals(.02f, saved.combatMoraleBonus(), .00001f);
@@ -98,6 +110,8 @@ class CombatExperiencePersistenceTest {
         assertEquals(saved.nightMonsterKills(), updated.nightMonsterKills());
         assertEquals(saved.nyctophobiaOvercome(), updated.nyctophobiaOvercome());
         assertEquals(saved.combatMoraleBonus(), updated.combatMoraleBonus());
+        assertEquals(saved.nightCombatConfidence(), updated.nightCombatConfidence());
+        assertEquals(saved.recentCombatSuffering(), updated.recentCombatSuffering());
     }
 
     @Test void legacySnapshotConstructorStartsWithoutCombatExperience() {
@@ -105,6 +119,19 @@ class CombatExperiencePersistenceTest {
         assertEquals(0, legacy.nightMonsterKills());
         assertFalse(legacy.nyctophobiaOvercome());
         assertEquals(0, legacy.combatMoraleBonus());
+        assertEquals(0, legacy.nightCombatConfidence());
+        assertEquals(0, legacy.recentCombatSuffering());
+    }
+
+    @Test void oldKillCountWithoutEarnedFlagCannotAutomaticallyCureFear() {
+        var legacyData = new HashMap<String, Object>();
+        legacyData.put("version", 7);
+        legacyData.put("survival", Map.of("night_monster_kills", 30));
+        var loaded = BodyModel.restoreState(SurvivalPersistence.load(input(legacyData), new BodyModel().saveState()));
+        var state = loaded.snapshot().survival();
+        assertEquals(30, state.nightMonsterKills());
+        assertEquals(0, state.nightCombatConfidence());
+        assertFalse(state.nyctophobiaOvercome());
     }
 
     @SuppressWarnings("unchecked")

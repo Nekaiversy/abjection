@@ -7,7 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload {
-    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v14"));
+    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v15"));
     public static final StreamCodec<RegistryFriendlyByteBuf, BodyPayload> CODEC = CustomPacketPayload.codec(BodyPayload::write, BodyPayload::read);
     @Override public Type<BodyPayload> type() { return TYPE; }
     private void write(RegistryFriendlyByteBuf b) {
@@ -41,6 +41,8 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
         writeOrgans(b,s.organs());b.writeFloat(s.carriedMassKg());b.writeFloat(s.carryingCapacityKg());
         b.writeVarInt(s.nightMonsterKills());b.writeBoolean(s.nyctophobiaOvercome());
         b.writeFloat(s.combatMoraleBonus());
+        b.writeFloat(s.nightCombatConfidence());
+        b.writeFloat(s.recentCombatSuffering());
         b.writeEnum(snapshot.bloodGroup()); b.writeInt(snapshot.cardiacTicks());b.writeFloat(snapshot.brainHealth());
         b.writeBoolean(snapshot.voluntarySleeping());b.writeFloat(snapshot.sleepProgress());
     }
@@ -63,7 +65,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
                 b.readFloat(),b.readFloat(),b.readFloat(),
                 b.readFloat(),b.readEnum(DepressionType.class),b.readFloat(),b.readFloat(),b.readFloat(),b.readVarInt(),
                 b.readFloat(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readVarInt(),readOrgans(b),b.readFloat(),b.readFloat(),
-                b.readVarInt(),b.readBoolean(),b.readFloat());
+                b.readVarInt(),b.readBoolean(),b.readFloat(),b.readFloat(),b.readFloat());
         var group=b.readEnum(BloodGroup.class);
         return new BodyPayload(new BodySnapshot(condition,blood,oxygen,pain,drug,bpm,BodySnapshot.Mode.values()[mode],progress,energy,consciousness,parts,s,group,b.readInt(),b.readFloat(),b.readBoolean(),b.readFloat()));
     }

@@ -26,8 +26,9 @@ public final class SurvivalModel {
                 s.therapyProgress(),0,0,0,0,s.depression(),s.moodFactors(),
                 s.ptsdLoad(),s.rememberedDeaths(),s.ptsdFlashback()?120:0,0,
                 s.acquiredPhobiasMask(),s.acquiredDislikesMask());
-        mental.restoreCombatExperience(s.nightMonsterKills(),s.nyctophobiaOvercome());
+        mental.restoreCombatExperience(s.nightMonsterKills(),s.nyctophobiaOvercome(),s.nightCombatConfidence());
         mental.restoreCombatMorale(s.combatMoraleBonus());
+        mental.restoreCombatSuffering(s.recentCombatSuffering());
     }
     public SurvivalSnapshot snapshot(float internalBleeding,float lungFunction) {
         return new SurvivalSnapshot(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,
@@ -37,7 +38,8 @@ public final class SurvivalModel {
                 mental.therapyProgress(),mental.activeFactors(),
                 mental.ptsdLoad(),mental.rememberedDeaths(),mental.ptsdFlashback(),
                 mental.acquiredPhobiasMask(),mental.acquiredDislikesMask(),organs.snapshot(),carriedMassKg,carryingCapacityKg,
-                mental.nightMonsterKills(),mental.nyctophobiaOvercome(),mental.combatMoraleBonus());
+                mental.nightMonsterKills(),mental.nyctophobiaOvercome(),mental.combatMoraleBonus(),
+                mental.nightCombatConfidence(),mental.recentCombatSuffering());
     }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
     public float effectiveOpiate(float burden) { return burden/(1+antagonist*4); }
@@ -252,8 +254,9 @@ public final class SurvivalModel {
                 state.psychosisLoad(),snap.depression(),snap.moodFactors(),
                 snap.ptsdLoad(),snap.rememberedDeaths(),state.ptsdFlashbackTicks(),state.ptsdFlashbackCooldown(),
                 snap.acquiredPhobiasMask(),snap.acquiredDislikesMask());
-        s.mental.restoreCombatExperience(snap.nightMonsterKills(),snap.nyctophobiaOvercome());
+        s.mental.restoreCombatExperience(snap.nightMonsterKills(),snap.nyctophobiaOvercome(),snap.nightCombatConfidence());
         s.mental.restoreCombatMorale(snap.combatMoraleBonus());
+        s.mental.restoreCombatSuffering(snap.recentCombatSuffering());
         return s;
     }
     private static float unit(float value) { return Math.clamp(value,0,1); }
