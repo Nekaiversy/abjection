@@ -8,6 +8,13 @@ package io.github.safedecimal.decayingaftermath.medical;
  */
 public final class MentalHealthModel {
     public static final float PTSD_THRESHOLD = 0.35f;
+    public static final int NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA = 30;
+    public static final float MAX_COMBAT_MORALE = .15f;
+
+    private int nightMonsterKills;
+    private boolean nyctophobiaOvercome;
+    // Short-lived confidence is separate from the baseline used to classify and recover depression.
+    private float combatMoraleBonus;
 
     private float moodReserve = 1.0f; // +1 healthy baseline, -1 deep distress (maps with physical wellbeing)
     private float antidepressant;     // 0..3; therapeutic plateau builds gradually
@@ -79,7 +86,35 @@ public final class MentalHealthModel {
     public void setDrugClearance(float clearance) {
         if(Float.isFinite(clearance))drugClearance=Math.clamp(clearance,0,1);
     }
-    public float moodReserve() { return moodReserve; }
+    public float moodReserve() { return clampSigned(moodReserve + combatMoraleBonus); }
+    public float combatMoraleBonus() { return Math.min(combatMoraleBonus, 1 - moodReserve); }
+    public int nightMonsterKills() { return nightMonsterKills; }
+    public boolean nyctophobiaOvercome() { return nyctophobiaOvercome; }
+
+    public void restoreCombatExperience(int kills, boolean overcome) {
+        nightMonsterKills = Math.clamp(kills, 0, NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA);
+        nyctophobiaOvercome = overcome || nightMonsterKills == NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA;
+        if (nyctophobiaOvercome) acquiredPhobiasMask &= ~(1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal());
+    }
+
+    public void restoreCombatMorale(float bonus) {
+        combatMoraleBonus = Float.isFinite(bonus) ? clamp(bonus, 0, MAX_COMBAT_MORALE) : 0;
+    }
+
+    /** Called once for an attributed hostile death. Returns true only when an existing fear disappears. */
+    public boolean noteMonsterKill(boolean darkNight, CharacterProfile baseProfile) {
+        CharacterProfile effective = (baseProfile == null ? CharacterProfile.DEFAULT : baseProfile)
+                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask, nyctophobiaOvercome);
+        combatMoraleBonus = Math.min(MAX_COMBAT_MORALE,
+                combatMoraleBonus + .025f * depression.positiveGainFactor());
+        if (!darkNight || nyctophobiaOvercome) return false;
+        nightMonsterKills = Math.min(NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA, nightMonsterKills + 1);
+        if (nightMonsterKills < NIGHT_KILLS_TO_OVERCOME_NYCTOPHOBIA) return false;
+        boolean hadFear = effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA);
+        nyctophobiaOvercome = true;
+        acquiredPhobiasMask &= ~(1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal());
+        return hadFear;
+    }
     public float antidepressant() { return antidepressant; }
     public float anxiolytic() { return anxiolytic; }
     public float therapyProgress() { return therapyProgress; }
@@ -111,7 +146,7 @@ public final class MentalHealthModel {
             float severity, boolean heavyBleed, boolean burnTrauma, boolean fallTrauma, boolean toxicSickness) {
         if (complicationCooldown > 0 || severity < 0.30f) return null;
         CharacterProfile effective = (baseProfile == null ? CharacterProfile.DEFAULT : baseProfile)
-                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask);
+                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask, nyctophobiaOvercome);
         if (env != null && Math.abs(env.jukeboxMood()) > 0.1f && !effective.dislikes(CharacterProfile.Preference.GOOD_MUSIC)) {
             acquiredDislikesMask |= 1 << CharacterProfile.Preference.GOOD_MUSIC.ordinal();
             complicationCooldown = 1200;
@@ -152,7 +187,7 @@ public final class MentalHealthModel {
             complicationCooldown = 1200;
             return "Потолок давит на грудь... Воздуха не хватает, мне срочно нужно наружу!";
         }
-        if (env != null && env.lightLevel() <= 4 && !effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
+        if (!nyctophobiaOvercome && env != null && env.lightLevel() <= 4 && !effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal();
             complicationCooldown = 1200;
             return "В этой темноте точно кто-то есть... Я не останусь без света ни на секунду.";
@@ -184,14 +219,16 @@ public final class MentalHealthModel {
             float fatigue, float temperature, float opiateOrStimBurden, boolean mentalEnabled,
             CharacterProfile profile, boolean activeBleeding) {
         CharacterProfile p = (profile == null ? CharacterProfile.DEFAULT : profile)
-                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask);
+                .withAcquired(acquiredPhobiasMask, acquiredDislikesMask, nyctophobiaOvercome);
         CharacterProfile.PersonalityTrait trait = p.trait();
+        combatMoraleBonus = Math.max(0, combatMoraleBonus - .00025f);
         if (complicationCooldown > 0) complicationCooldown--;
         if (recentFoodTicks > 0) recentFoodTicks--;
         if (!mentalEnabled) {
             activeFactors = 0;
             depression = DepressionType.NONE;
             moodReserve = 1.0f;
+            combatMoraleBonus = 0;
             ptsdFlashbackTicks = 0;
             return;
         }
@@ -508,6 +545,7 @@ public final class MentalHealthModel {
                 depression, activeFactors,
                 ptsdLoad, rememberedDeaths, ptsdFlashbackTicks, ptsdFlashbackCooldown,
                 acquiredPhobiasMask, acquiredDislikesMask);
+        next.restoreCombatExperience(nightMonsterKills, nyctophobiaOvercome);
         next.onDeath();
         return next;
     }
@@ -526,6 +564,8 @@ public final class MentalHealthModel {
         copy.previousOpiateOrStim = previousOpiateOrStim;
         copy.withdrawalLoad = withdrawalLoad;
         copy.complicationCooldown = complicationCooldown;
+        copy.restoreCombatExperience(nightMonsterKills, nyctophobiaOvercome);
+        copy.combatMoraleBonus = combatMoraleBonus;
         return copy;
     }
 

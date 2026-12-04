@@ -32,6 +32,9 @@ public final class SurvivalPersistence {
         out.putBoolean("ptsd_flashback",v.ptsdFlashback());
         out.putInt("acquired_phobias",v.acquiredPhobiasMask());
         out.putInt("acquired_dislikes",v.acquiredDislikesMask());
+        out.putInt("night_monster_kills",v.nightMonsterKills());
+        out.putBoolean("nyctophobia_overcome",v.nyctophobiaOvercome());
+        out.putFloat("combat_morale_bonus",v.combatMoraleBonus());
         out.putInt("ptsd_flashback_ticks",s.ptsdFlashbackTicks());out.putInt("ptsd_flashback_cooldown",s.ptsdFlashbackCooldown());
         out.putFloat("pending_food",s.pendingFood());out.putFloat("pending_water",s.pendingWater());
         out.putFloat("pending_germs",s.pendingGerms());out.putInt("incubation",s.incubationTicks());
@@ -97,7 +100,9 @@ public final class SurvivalPersistence {
                 s.getBooleanOr("ptsd_flashback",false),
                 s.getIntOr("acquired_phobias",0),
                 s.getIntOr("acquired_dislikes",0),loadOrgans(s.childOrEmpty("organs")),
-                number(s,"carried_mass_kg",0,0,10000),number(s,"carrying_capacity_kg",120,1,1000));
+                number(s,"carried_mass_kg",0,0,10000),number(s,"carrying_capacity_kg",120,1,1000),
+                Math.clamp(s.getIntOr("night_monster_kills",0),0,30),s.getBooleanOr("nyctophobia_overcome",false),
+                number(s,"combat_morale_bonus",0,0,.15f));
         WoundState wounds=new WoundState(burns,bleed,open,foreign,bone,cool,collapse,s.getBooleanOr("chest_drain",false),suppressed,cold,amp,soak);
         int flashbackTicks=Math.clamp(s.getIntOr("ptsd_flashback_ticks",snapshot.ptsdFlashback()?120:0),0,12000);
         int flashbackCooldown=Math.clamp(s.getIntOr("ptsd_flashback_cooldown",0),0,12000);

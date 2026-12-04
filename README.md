@@ -13,6 +13,7 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - **Functional anatomy**: inspect or select a body part to reveal its organs and muscles. Heart and lung damage affects circulation and oxygenation; the liver and kidneys affect clearance. Food passes through the stomach and intestines, with pancreatic function affecting digestion and fuel availability. Muscles tire under load and recover at rest.
 - **Inventory mass**: items, equipment, cursor stacks and container contents have weight. A healthy strong character has a normal carrying capacity of 120 kg and can slowly carry 150–200 kg; twice the current capacity prevents movement. Injuries and muscle fatigue reduce capacity. A stack of cobblestone weighs 48 kg. These are portable game material units, with compressed physiological time, rather than literal cubic metres of stone or clinical measurements.
 - **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
+- **Combat confidence**: defeating hostile mobs briefly improves mood without treating depression. After 30 monster kills in darkness (light level 4 or lower) at night (ticks 13000–22999 in a dimension with a day/night cycle), nyctophobia disappears; progress and overcoming the fear survive logout and death.
 - **Survival feedback**: characters may refuse repetitive food unless very hungry and sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
 - **Consciousness**: falling consciousness blurs and distorts the world, with longer periods of darkness at lower levels. The recovery ring fades in and out.
 - **Fictional lobotomy kit**: craft it from an echo shard, a copper ingot and redstone, then apply it to the head in the medical inventory. It clears current depression once, at the cost of reduced neural function for that life. It does not prevent future depression.
@@ -69,15 +70,15 @@ Some textures, icons, sounds, and other materials come from **Casualties Unknown
 
 ## Push and releases
 
-Push changes to the main branch with:
+Development in this checkout stays on `neku`. After a successful local build and tests, push changes with:
 
 ```sh
 git add README.md README_RU.md VERSION
 git commit -m "Refresh project README"
-git push origin main
+git push origin neku
 ```
 
-The release workflow runs when `VERSION` changes. It builds the mod and publishes the JAR to GitHub Releases. Use a new unused semantic version in `VERSION` for each release.
+The release workflow runs only when `VERSION` changes in `main`; it does not publish builds from `neku`. Do not merge or publish to `main` without an explicit user request. Use a new unused semantic version in `VERSION` for each build.
 
 ## CU defibrillators (0.4.22)
 

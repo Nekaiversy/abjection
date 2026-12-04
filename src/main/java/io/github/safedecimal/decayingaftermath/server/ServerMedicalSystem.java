@@ -85,6 +85,7 @@ public final class ServerMedicalSystem {
     public static void register() {
         if (registered) return;
         registered = true;
+        ServerCombatMorale.register();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) tick(player);
         });
