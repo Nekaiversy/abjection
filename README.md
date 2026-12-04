@@ -78,7 +78,11 @@ git commit -m "Refresh project README"
 git push origin neku
 ```
 
-The release workflow runs only when `VERSION` changes in `main`; it does not publish builds from `neku`. Do not merge or publish to `main` without an explicit user request. Use a new unused semantic version in `VERSION` for each build.
+CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
+
+Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<branch>/v<VERSION>-<full commit SHA>`. Their JAR names include the branch and short commit SHA. These prereleases do not replace the latest stable release.
+
+The stable release workflow runs only when `VERSION` changes in `main`. Do not merge or publish to `main` without an explicit user request. Use a new unused semantic version in `VERSION` for each build.
 
 ## CU defibrillators (0.4.22)
 

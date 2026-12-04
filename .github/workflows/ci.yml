@@ -1,0 +1,86 @@
+name: CI and branch releases
+
+on:
+  push:
+    branches: [main, neku, raiver]
+  pull_request:
+    branches: [main, neku, raiver]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Test release policies
+        run: node --test .github/scripts/*.test.cjs
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build and test Fabric mod
+        run: ./gradlew --no-daemon build
+      - name: Save built JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: abjection-jar-${{ github.run_attempt }}
+          path: |
+            build/libs/abjection-*.jar
+            !build/libs/*-sources.jar
+            !build/libs/*-javadoc.jar
+          if-no-files-found: error
+          retention-days: 14
+      - name: Save JUnit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-reports-${{ github.run_attempt }}
+          path: build/test-results/test/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  branch-release:
+    name: Publish branch prerelease
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/neku' || github.ref == 'refs/heads/raiver') && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Download tested JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: abjection-jar-${{ github.run_attempt }}
+          path: build/libs
+      - name: Publish immutable branch prerelease
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { publishBranchRelease } = require('./.github/scripts/publish-branch-release.cjs');
+            const versionText = fs.readFileSync('VERSION', 'utf8');
+            const version = versionText.trim();
+            if (!/^[0-9A-Za-z.-]+$/.test(version)) {
+              throw new Error('Invalid VERSION for JAR path.');
+            }
+            await publishBranchRelease({
+              github, core,
+              context: {
+                repo: context.repo, sha: context.sha, ref: context.ref,
+                eventName: context.eventName, runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+              },
+              versionText,
+              data: fs.readFileSync(`build/libs/abjection-${version}.jar`),
+            });
