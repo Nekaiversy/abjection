@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import io.github.safedecimal.decayingaftermath.client.ClientMedicalState;
+import io.github.safedecimal.decayingaftermath.client.DepressionSoundPolicy;
 import io.github.safedecimal.decayingaftermath.client.DistortedEcho;
 import io.github.safedecimal.decayingaftermath.client.SurvivalPerception;
 import io.github.safedecimal.decayingaftermath.client.UnconsciousPresentationPolicy;
@@ -52,6 +53,7 @@ public abstract class SoundEngineMixin {
 
     @Inject(method = "calculatePitch", at = @At("RETURN"), cancellable = true)
     private void abjection$detune(SoundInstance sound, CallbackInfoReturnable<Float> cir) {
+        if (!DepressionSoundPolicy.detunesPitch(sound)) return;
         int mood = SurvivalPerception.mood(Minecraft.getInstance());
         if (SurvivalPerception.distorted(mood)) {
             cir.setReturnValue(SurvivalPerception.detune(cir.getReturnValueF(), mood,
@@ -61,7 +63,8 @@ public abstract class SoundEngineMixin {
 
     @Inject(method = "play", at = @At("RETURN"))
     private void abjection$echoNewSound(SoundInstance sound, CallbackInfoReturnable<SoundEngine.PlayResult> cir) {
-        if (cir.getReturnValue() == SoundEngine.PlayResult.NOT_STARTED || sound instanceof DistortedEcho) return;
+        if (cir.getReturnValue() == SoundEngine.PlayResult.NOT_STARTED || sound instanceof DistortedEcho
+                || !DepressionSoundPolicy.affected(sound)) return;
         var client = Minecraft.getInstance();
         if (SurvivalPerception.distorted(SurvivalPerception.mood(client))) abjection$queueEcho(sound, client);
     }
@@ -74,7 +77,7 @@ public abstract class SoundEngineMixin {
             abjection$wasDistorted = distorted;
             for (var entry : instanceToChannel.entrySet()) {
                 SoundInstance sound = entry.getKey();
-                if (sound instanceof DistortedEcho) continue;
+                if (sound instanceof DistortedEcho || !DepressionSoundPolicy.affected(sound)) continue;
                 if (distorted) abjection$queueEcho(sound, client);
                 if (!(sound instanceof TickableSoundInstance)) {
                     float pitch = calculatePitch(sound);
@@ -97,7 +100,7 @@ public abstract class SoundEngineMixin {
 
     @Unique
     private void abjection$queueEcho(SoundInstance sound, Minecraft client) {
-        if (sound.getSound() == null) return;
+        if (!DepressionSoundPolicy.affected(sound) || sound.getSound() == null) return;
         int echoCount = abjection$nextEchoes.size();
         for (DistortedEcho echo : abjection$nextEchoes) if (echo.original() == sound) return;
         for (SoundInstance queued : queuedSounds.keySet()) {

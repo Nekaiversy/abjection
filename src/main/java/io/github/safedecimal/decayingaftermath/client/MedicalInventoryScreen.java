@@ -32,7 +32,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private int[][] originalPositions;
     private final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
-    private final HandAxisRotation cursorRotation=new HandAxisRotation();
+    private final HandAxisRotation cursorRotation=HandAxisRotation.shared();
     private float scale=1;
     private int originX,originY;
     private int pendingSlot=-1;
@@ -93,6 +93,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFB8F5C6,false);
         }
         graphics.pose().popMatrix();
+        extractHandDebug(graphics,panel);
         extractBodyTooltip(graphics,body,mouseX,mouseY);
         if(pendingSlot>=0) {
             graphics.item(dragged,mouseX-8,mouseY-8);
@@ -113,6 +114,19 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             graphics.pose().popMatrix();
             cursor.hide(minecraft.getWindow().handle());
         } else cursor.restore();
+    }
+
+    private void extractHandDebug(GuiGraphicsExtractor graphics,MedicalPanelLayout.Box panel) {
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(panel.x(),panel.y()+panel.height()+3);
+        graphics.pose().scale(panel.scale(),panel.scale());
+        graphics.fill(0,0,MedicalPanelLayout.SOURCE_WIDTH,39,0xD910181B);
+        graphics.text(font,Component.translatable("abjection.hand_debug.title"),4,3,0xFF9ED9BE,false);
+        String degrees=String.format(java.util.Locale.ROOT,"%.1f",cursorRotation.degrees());
+        graphics.text(font,Component.translatable("abjection.hand_debug.axial",degrees),4,15,0xFFE4E9E4,false);
+        graphics.pose().pushMatrix();graphics.pose().translate(4,28);graphics.pose().scale(.75f,.75f);
+        graphics.text(font,Component.translatable("abjection.hand_debug.controls"),0,0,0xFFADBDB5,false);
+        graphics.pose().popMatrix();graphics.pose().popMatrix();
     }
 
     private Slot grabSourceAt(int mouseX,int mouseY,BodySnapshot body) {
@@ -473,6 +487,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         return x<0||y<0||x>=CANVAS_W||y>=CANVAS_H;
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        if(cursorRotation.scroll(vertical,rotationShiftDown())) return true;
         if(cursorRotation.active()) return true;
         // Bundle item selection and ordinary scrolling keep their existing priority.
         if(super.mouseScrolled(virtualX(x),virtualY(y),horizontal,vertical)) return true;

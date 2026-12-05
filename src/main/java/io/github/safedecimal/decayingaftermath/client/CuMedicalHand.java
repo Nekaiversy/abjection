@@ -16,7 +16,7 @@ public final class CuMedicalHand {
     private static long lastGraspNanos;
     private CuMedicalHand() {}
     public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,boolean grasp) {
-        extract(g,x,y,rotation,0,grasp);
+        extract(g,x,y,rotation,HandAxisRotation.shared().angle(),grasp);
     }
     public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,float axialRotation,boolean grasp) {
         Minecraft mc = Minecraft.getInstance();

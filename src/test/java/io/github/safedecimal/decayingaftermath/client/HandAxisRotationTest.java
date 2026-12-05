@@ -4,6 +4,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HandAxisRotationTest {
+    @Test void shiftWheelTwistsInPlaceWithoutCapturingOrMovingThePointer() {
+        var rotation=new HandAxisRotation();
+        assertFalse(rotation.scroll(2,false));
+        assertTrue(rotation.scroll(3,true));
+        assertEquals(15,rotation.degrees(),1e-5);
+        assertFalse(rotation.active());
+        rotation.cancel();
+        assertEquals(15,rotation.degrees(),1e-5,"closing a screen retains calibration");
+        rotation.scroll(-3,true);
+        assertEquals(0,rotation.angle(),1e-6);
+    }
+
+    @Test void wheelSupportsFractionalInputAndWrapsAfterOneFullTurn() {
+        var rotation=new HandAxisRotation();
+        rotation.scroll(.2,true);
+        assertEquals(1,rotation.degrees(),1e-5);
+        assertFalse(rotation.scroll(Double.NaN,true));
+        assertFalse(rotation.scroll(Double.POSITIVE_INFINITY,true));
+        rotation.scroll(72,true);
+        assertEquals(1,rotation.degrees(),1e-5);
+        rotation.scroll(-.2,true);
+        assertEquals(0,rotation.degrees(),1e-5);
+    }
+
     @Test void onlyShiftAndPressedMiddleButtonStartTheGesture() {
         var rotation = new HandAxisRotation();
         assertFalse(rotation.begin(1,true,30,40,30,40));

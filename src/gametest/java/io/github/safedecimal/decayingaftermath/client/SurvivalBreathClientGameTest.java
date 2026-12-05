@@ -12,6 +12,7 @@ import io.github.safedecimal.decayingaftermath.server.ServerPlayerVoice;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -22,13 +23,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.PostPass;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import org.lwjgl.openal.AL10;
 
 /** Exercises the transformed post pass and real voice-timing packets in a disposable world. */
 public final class SurvivalBreathClientGameTest implements FabricClientGameTest {
     @Override public void runTest(ClientGameTestContext context) {
         var controllingAir = new AtomicBoolean();
         var air = new AtomicInteger(300);
+        var audioProbes = new ArrayList<SoundInstance>();
         context.runOnClient(client -> ClientTickEvents.END_CLIENT_TICK.register(current -> {
             if (controllingAir.get() && current.player != null) current.player.setAirSupply(air.get());
         }));
@@ -125,10 +132,78 @@ public final class SurvivalBreathClientGameTest implements FabricClientGameTest 
                 if (injuryChannels(client) != 1 || channels(client, event) != 0)
                     throw new AssertionError("Repeated lava damage or healing overlapped the selected female voice");
             });
+            context.runOnClient(client -> {
+                for (String id : new String[]{"minecraft:ui.button.click", "abjection:text_ping",
+                        "abjection:heartbeat_monitor", "abjection:critical", "abjection:heartbeat",
+                        "abjection:procedure_syringe_loop"}) audioProbes.add(loopProbe(client, id));
+            });
+            context.waitFor(client -> audioProbes.stream().allMatch(client.getSoundManager()::isActive), 80);
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                ServerMedicalSystem.get(player).survival().mental().adminSetMood(-1);
+                ServerMedicalSystem.syncNow(player);
+            });
+            context.waitFor(client -> SurvivalPerception.mood(client) <= -95, 80);
+            context.waitFor(client -> hasEcho(client, audioProbes.get(4)) && hasEcho(client, audioProbes.get(5)), 80);
+            context.runOnClient(client -> {
+                for (int index = 0; index < 4; index++) {
+                    if (hasEcho(client, audioProbes.get(index)))
+                        throw new AssertionError("Clear UI/monitor/score gained an echo: " + audioProbes.get(index).getIdentifier());
+                }
+                // Also cover sounds first played while the distortion is already active.
+                audioProbes.add(loopProbe(client, "minecraft:ui.button.click"));
+                audioProbes.add(loopProbe(client, "abjection:heartbeat_monitor"));
+                audioProbes.add(loopProbe(client, "abjection:stamina.insarabmale1.heavy.inhale_01"));
+                audioProbes.add(loopProbe(client, "abjection:injury.secarabmale1.incapacitated_pain_07"));
+            });
+            context.waitFor(client -> audioProbes.stream().allMatch(client.getSoundManager()::isActive), 80);
+            context.waitFor(client -> hasEcho(client, audioProbes.get(8)) && hasEcho(client, audioProbes.get(9)), 80);
+            context.waitTicks(6);
+            List<CompletableFuture<Float>> distortedPitches = context.computeOnClient(client ->
+                    audioProbes.stream().map(sound -> nativePitch(client, sound)).toList());
+            context.waitFor(client -> distortedPitches.stream().allMatch(CompletableFuture::isDone), 80);
+            for (int index = 0; index < audioProbes.size(); index++) {
+                float pitch = distortedPitches.get(index).join();
+                boolean physical = index == 4 || index == 5;
+                if (physical ? pitch >= .93f : Math.abs(pitch - 1f) > .001f)
+                    throw new AssertionError("Unexpected native pitch for " + audioProbes.get(index).getIdentifier() + ": " + pitch);
+            }
+            context.runOnClient(client -> {
+                for (int index : new int[]{0, 1, 2, 3, 6, 7}) {
+                    if (hasEcho(client, audioProbes.get(index)))
+                        throw new AssertionError("Protected sound gained a delayed echo: " + audioProbes.get(index).getIdentifier());
+                }
+            });
+            world.getServer().runOnServer(server ->
+                    ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
+            context.waitFor(client -> !SurvivalPerception.distorted(SurvivalPerception.mood(client))
+                    && audioProbes.stream().noneMatch(sound -> hasEcho(client, sound)), 100);
+            // Healing intentionally stops every heartbeat/monitor event in clearPresentation().
+            // Preserve the other live probes so their native pitch restoration is still exercised.
+            context.waitFor(client -> !client.getSoundManager().isActive(audioProbes.get(2))
+                    && !client.getSoundManager().isActive(audioProbes.get(4))
+                    && !client.getSoundManager().isActive(audioProbes.get(7)), 80);
+            context.waitTicks(3);
+            context.runOnClient(client -> {
+                for (int index : new int[]{2, 4, 7}) {
+                    audioProbes.set(index, loopProbe(client, audioProbes.get(index).getIdentifier().toString()));
+                }
+            });
+            context.waitFor(client -> audioProbes.stream().allMatch(client.getSoundManager()::isActive), 80);
+            List<CompletableFuture<Float>> restoredPitches = context.computeOnClient(client ->
+                    audioProbes.stream().map(sound -> nativePitch(client, sound)).toList());
+            context.waitFor(client -> restoredPitches.stream().allMatch(CompletableFuture::isDone), 80);
+            for (var pitch : restoredPitches) {
+                if (Math.abs(pitch.join() - 1f) > .001f) throw new AssertionError("Healing did not restore native pitch");
+            }
+            System.out.println("DEPRESSION_AUDIO_NATIVE_PASS: gui_and_monitor_and_score_pitch_1;no_protected_echo;heartbeat_and_procedure_detuned_and_echoed;timed_voice_pitch_1_with_echo;new_sounds_protected;healed_pitch_and_echo_restored");
             System.out.println("SURVIVAL_BREATH_GPU_PASS: writable_native_postpass;fine_air_pixels;smooth_critical_transition;rendered_9px;recovered;inhale_exhale_packets;no_duplicate_audio;female_burn_voice;repeated_damage_and_heal_no_overlap");
         } finally {
             controllingAir.set(false);
-            context.runOnClient(client -> SurvivalVision.reset());
+            context.runOnClient(client -> {
+                for (var sound : audioProbes) client.getSoundManager().stop(sound);
+                SurvivalVision.reset();
+            });
         }
     }
 
@@ -154,6 +229,34 @@ public final class SurvivalBreathClientGameTest implements FabricClientGameTest 
         var engine = ((SoundManagerAccessor) client.getSoundManager()).decayingAftermath$engine();
         return ((SoundEngineAccessor) engine).decayingAftermath$channels().keySet().stream()
                 .filter(sound -> sound.getIdentifier().equals(event)).count();
+    }
+
+    private static SoundInstance loopProbe(Minecraft client, String id) {
+        var sound = new SimpleSoundInstance(Identifier.parse(id), SoundSource.MASTER, .15f, 1f,
+                RandomSource.create(), true, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        client.getSoundManager().play(sound);
+        return sound;
+    }
+
+    private static boolean hasEcho(Minecraft client, SoundInstance original) {
+        var engine = ((SoundManagerAccessor) client.getSoundManager()).decayingAftermath$engine();
+        return ((SoundEngineAccessor) engine).decayingAftermath$channels().keySet().stream()
+                .anyMatch(sound -> sound instanceof DistortedEcho echo && echo.original() == original && engine.isActive(echo));
+    }
+
+    private static CompletableFuture<Float> nativePitch(Minecraft client, SoundInstance original) {
+        var engine = ((SoundManagerAccessor) client.getSoundManager()).decayingAftermath$engine();
+        var handle = ((SoundEngineAccessor) engine).decayingAftermath$channels().get(original);
+        if (handle == null) throw new AssertionError("No native audio channel: " + original.getIdentifier());
+        var result = new CompletableFuture<Float>();
+        handle.execute(channel -> {
+            try {
+                var source = channel.getClass().getDeclaredField("source");
+                source.setAccessible(true);
+                result.complete(AL10.alGetSourcef(source.getInt(channel), AL10.AL_PITCH));
+            } catch (ReflectiveOperationException exception) { result.completeExceptionally(exception); }
+        });
+        return result;
     }
 
     private static long injuryChannels(Minecraft client) {

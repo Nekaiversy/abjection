@@ -4,6 +4,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DefibHandMotionTest {
+    @Test void handRotationInterpolatesBetweenTickVelocities() {
+        var hand=new DefibHandMotion();hand.beginTick();
+        for(int i=0;i<3;i++)hand.step(400,0,0,1,false);
+        assertEquals(0,hand.visualRotation(0),1e-7);
+        assertEquals(hand.rotation(),hand.visualRotation(1));
+        assertEquals(hand.rotation()/2,hand.visualRotation(.5f),1e-7);
+    }
     @Test void handUsesCuInertiaRatherThanTeleportingToMouse() {
         var hand=new DefibHandMotion();hand.beginTick();hand.step(300,200,0,1,false);
         assertTrue(hand.x()>0&&hand.x()<300);assertTrue(hand.y()>0&&hand.y()<200);

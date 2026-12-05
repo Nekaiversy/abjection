@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.medical.DefibGame;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -83,6 +84,10 @@ public final class DefibScreen extends Screen {
         pointerY=Math.clamp((128-(y-oy)/scale)*4,-524,524);
     }
     @Override public void mouseMoved(double x,double y) {target(x,y);}
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+        return HandAxisRotation.shared().scroll(vertical,shift)||super.mouseScrolled(x,y,horizontal,vertical);
+    }
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {target(event.x(),event.y());return pressed;}
     @Override public void tick() {
         if(harmTicks>0)harmTicks--;
@@ -157,12 +162,14 @@ public final class DefibScreen extends Screen {
         g.pose().popMatrix();
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick) {
+        partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        double hx=hand.visualX(partialTick,held==2),hy=hand.visualY(partialTick,held==2);
         extractTransparentBackground(g);
         if(!aborted)cursor.hide(minecraft.getWindow().handle());else cursor.restore();
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
         sprite(g,"base_minigamescreen",0,0,1048,1048,256,256,0xFFFFFFFF);
         if(New3dSystem.enabled()) {
-            Minigame3dRenderer.draw3dDefibChest(g, (float)(128+hand.x()*.25), (float)(128-hand.y()*.25));
+            Minigame3dRenderer.draw3dDefibChest(g, (float)(128+hx*.25), (float)(128-hy*.25));
             g.nextStratum();
         }
         guide(g);
@@ -173,9 +180,8 @@ public final class DefibScreen extends Screen {
         else if(harmTicks>0)text(g,Component.translatable(KEY+"harm").getString(),0,-330,28,1000,0xFFFF6060);
         text(g,Component.translatable(KEY+"cu_exit").getString(),0,-493,24,850,0xFFFFFFFF);
         if(!aborted) {
-            double hx=hand.visualX(partialTick,held==2),hy=hand.visualY(partialTick,held==2);
             boolean grasp=automatic?stage().ordinal()<=1:hx<=-60;
-            extractHand(g,128+hx*.25,128-hy*.25,hand.rotation(),state.leftHand(),grasp&&pressed);
+            extractHand(g,128+hx*.25,128-hy*.25,hand.visualRotation(partialTick),state.leftHand(),grasp&&pressed);
         }
         g.pose().popMatrix();
     }

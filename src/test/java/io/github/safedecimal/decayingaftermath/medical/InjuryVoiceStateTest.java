@@ -8,6 +8,126 @@ class InjuryVoiceStateTest {
         return new BodySnapshot(1, 1, 1, 0, 0, 72, mode, 1, 1, 1, new BodyModel().snapshot().parts());
     }
     private static final BodySnapshot HEALTHY = body(BodySnapshot.Mode.CONSCIOUS);
+    private static BodySnapshot pain(float pain) {
+        return new BodySnapshot(1, 1, 1, pain, 0, 72, BodySnapshot.Mode.CONSCIOUS,
+                1, 1, 1, new BodyModel().snapshot().parts());
+    }
+
+    @Test void suddenPainAtSixtyPercentTriggersWhilePlayerIsStillConscious() {
+        var state = new InjuryVoiceState();
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN,
+                state.damage(0, pain(.4f), pain(.6f), 4, false, false, false, true, 1));
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN,
+                state.damage(1, pain(.6f), pain(.8f), 4, false, false, false, true, 1));
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN,
+                state.damage(2, pain(.3f), pain(.6f), 3, true, false, false, false, 1));
+        // Strong fire keeps its higher-priority burning scream even when pain also spikes.
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(3, pain(.3f), pain(.6f), 4, true, false, false, false, 1));
+    }
+
+    @Test void highChronicPainAndSubthresholdJumpsDoNotTriggerLongIncapacitation() {
+        var state = new InjuryVoiceState();
+        assertNull(state.damage(0, pain(.599f), pain(.6f), 1, false, false, false, true, 1));
+        assertNull(state.damage(1, pain(.41f), pain(.6f), 1, false, false, false, true, 1));
+        assertNull(state.damage(2, pain(0), pain(.599f), 1, false, false, false, true, 1));
+        assertNull(state.damage(3, pain(.8f), pain(.8f), 1, false, false, false, true, 1));
+        assertNull(state.damage(4, pain(.2f), pain(.8f), 0, false, false, false, true, 1));
+    }
+
+    @Test void effectivePainUsesMultipleLimbsAndNotTheMostPainfulLimbAlone() {
+        var model = new BodyModel();
+        var before = model.snapshot();
+        model.adminSetPart(BodyPart.LEFT_ARM, "pain", 1);
+        assertEquals(7f / 12f, model.snapshot().pain(), .00001f);
+        var state = new InjuryVoiceState();
+        assertNull(state.damage(0, before, model.snapshot(), 1, false, false, false, false, 1));
+        model.adminSetPart(BodyPart.RIGHT_ARM, "pain", .3f);
+        assertTrue(model.snapshot().pain() >= .6f);
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN,
+                state.damage(0, before, model.snapshot(), 1, false, false, false, false, 1));
+    }
+
+    @Test void strongBurnRepeatsWholeClipsWithoutFurtherDamageAndWithoutOverlap() {
+        var state = new InjuryVoiceState();
+        state.burning(true);
+        state.request(InjuryVoiceState.Cue.BURN_DEATH, 0);
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH, state.ready(0));
+        state.played(0, 104, InjuryVoiceState.Cue.BURN_DEATH);
+        for (int tick = 1; tick < 106; tick++) {
+            state.burning(true);
+            assertNull(state.ready(tick));
+            assertFalse(state.canBreathe(tick));
+        }
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH, state.ready(106));
+        state.played(106, 160, InjuryVoiceState.Cue.BURN_DEATH);
+        assertNull(state.ready(267));
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH, state.ready(268));
+    }
+
+    @Test void extinguishingStopsFutureBurnClipsButKeepsTheCurrentFullClipReserved() {
+        var state = new InjuryVoiceState();
+        state.burning(true);
+        state.request(InjuryVoiceState.Cue.BURN_DEATH, 0);
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH, state.ready(0));
+        state.played(0, 160, InjuryVoiceState.Cue.BURN_DEATH);
+        state.burning(false);
+        assertNull(state.ready(161));
+        assertFalse(state.canBreathe(161));
+        assertNull(state.ready(162));
+        assertTrue(state.canBreathe(162));
+        // Reigniting weakly must not inherit the preceding strong-fire loop.
+        state.burning(true);
+        assertNull(state.ready(163));
+        assertTrue(state.canBreathe(163));
+    }
+
+    @Test void extinguishingCancelsBurnDeathWaitingBehindAnotherVoice() {
+        var state = new InjuryVoiceState();
+        state.played(0, 666, InjuryVoiceState.Cue.INCAPACITATED_PAIN);
+        state.burning(true);
+        state.request(InjuryVoiceState.Cue.BURN_DEATH, 1);
+        state.burning(false);
+        assertNull(state.ready(668));
+        assertTrue(state.canBreathe(668));
+    }
+
+    @Test void weakBurnPainNeverArmsTheContinuousStrongBurnLoop() {
+        var state = new InjuryVoiceState();
+        state.burning(true);
+        state.request(InjuryVoiceState.Cue.BURN_PAIN, 0);
+        assertEquals(InjuryVoiceState.Cue.BURN_PAIN, state.ready(0));
+        state.played(0, 20, InjuryVoiceState.Cue.BURN_PAIN);
+        assertNull(state.ready(22));
+        assertTrue(state.canBreathe(22));
+    }
+
+    @Test void extinguishingStartsAFreshDirectFireExposureForTheNextIgnition() {
+        var state = new InjuryVoiceState();
+        state.burning(true);
+        for (int tick = 0; tick < 5; tick++)
+            assertNull(state.damage(tick, HEALTHY, HEALTHY, 1, true, false, true, false, 1));
+        state.burning(false);
+        state.burning(true);
+        // The sixth point across two separate ignitions must not satisfy the strong-fire threshold.
+        assertNull(state.damage(6, HEALTHY, HEALTHY, 1, true, false, true, false, 1));
+        for (int tick = 7; tick < 11; tick++)
+            assertNull(state.damage(tick, HEALTHY, HEALTHY, 1, true, false, true, false, 1));
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(11, HEALTHY, HEALTHY, 1, true, false, true, false, 1));
+    }
+
+    @Test void healingResetDisarmsTheStrongBurnLoopUntilANewSevereBurn() {
+        var state = new InjuryVoiceState();
+        state.burning(true);
+        state.request(InjuryVoiceState.Cue.BURN_DEATH, 0);
+        state.ready(0);
+        state.played(0, 160, InjuryVoiceState.Cue.BURN_DEATH);
+        state.reset();
+        state.burning(true);
+        assertNull(state.ready(162));
+        assertTrue(state.canBreathe(162));
+    }
 
     @Test void actualAcuteCollapseUsesIncapacitatedVoiceRegardlessOfDamageMagnitude() {
         var state = new InjuryVoiceState();

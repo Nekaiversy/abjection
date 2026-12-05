@@ -45,6 +45,18 @@ class CuHandMotionTest {
         var hand=new CuHandMotion();hand.beginTick();double old=hand.x();for(int i=0;i<3;i++)hand.step(220,128,false);
         assertEquals(old,hand.visualX(0));assertEquals(hand.x(),hand.visualX(1));assertTrue(hand.visualX(.5f)>old&&hand.visualX(.5f)<hand.x());
     }
+    @Test void wristInertiaRotatesSmoothlyWithTheSameTickFractionAsTranslation() {
+        var hand=new CuHandMotion();hand.beginTick();
+        for(int i=0;i<3;i++)hand.step(220,128,false);
+        assertEquals(0,hand.visualRotation(0,false));
+        assertEquals(hand.rotation(false),hand.visualRotation(1,false));
+        assertEquals(hand.rotation(false)/2,hand.visualRotation(.5f,false),1e-7);
+        hand.beginTick();
+        float prior=hand.rotation(true);
+        for(int i=0;i<3;i++)hand.step(30,90,false);
+        assertEquals(prior,hand.visualRotation(0,true),1e-7);
+        assertEquals(hand.rotation(true),hand.visualRotation(1,true),1e-7);
+    }
     private static int reach80(float consciousness,float energy) {
         var hand=new CuHandMotion();double goal=Math.hypot(92,92)*.8;
         for(int i=1;i<=1000;i++) {

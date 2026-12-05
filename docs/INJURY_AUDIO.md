@@ -124,3 +124,25 @@ rewriting them. After import the script checks audio SHA-256 and durations,
 individual event mappings, the entire injury file set, both manifests, and that
 existing sound events remain intact. Resource validation does not build the project
 or run its test suite, change version/branch, commit, or push.
+
+## Runtime injury voices
+
+`ServerPlayerVoice` uses the player's persistent voice choice and one shared voice
+lane for injury clips and stamina breathing. A clip reserves its complete manifest
+duration plus two ticks; a second clip never overlaps it.
+
+Strong fire/lava activates `burn_death`. After each full clip another variant plays
+while the living player remains on fire or immersed in lava, without requiring a
+new damage event. Extinguishing, death, fire immunity, healing, respawn and disconnect
+disarm repeats and cancel a queued burning reaction. A clip already broadcast is
+allowed to finish, and healing keeps its remaining reservation. A later weak fire
+does not inherit the previous strong-fire loop. Weak fire keeps the independent
+15% `burn_pain` roll per actual damage event and does not start this loop.
+
+`incapacitated_pain` plays for acute entry into a critical medical state, amputation,
+or a single actual injury that raises effective pain by at least 20 percentage
+points to 60% or more. Effective pain is `0.5 * mean(limb pain) + 0.5 * max(limb pain)`,
+after local anesthesia and systemic analgesia; one maximally painful limb in a
+previously healthy six-part body produces only 58.33%. The 20-point rise distinguishes
+an abrupt injury from chronic high pain or a gradual crossing of the 60% boundary.
+Strong burning retains priority when both reactions qualify.

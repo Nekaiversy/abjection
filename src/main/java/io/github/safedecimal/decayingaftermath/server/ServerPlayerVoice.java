@@ -56,6 +56,7 @@ public final class ServerPlayerVoice {
             DamageSource source, float amount) {
         if (!allowed(player)) return;
         var session = session(player);
+        session.state.burning(activeBurn(player, after));
         long tick = player.level().getGameTime();
         var cue = session.state.damage(tick, before, after, amount, source.is(DamageTypeTags.IS_FIRE),
                 source.is(DamageTypes.LAVA), source.is(DamageTypes.IN_FIRE), source.getEntity() != null
@@ -77,6 +78,7 @@ public final class ServerPlayerVoice {
     public static void tick(ServerPlayer player, BodySnapshot body) {
         if (!allowed(player)) return;
         var session = session(player);
+        session.state.burning(activeBurn(player, body));
         long tick = player.level().getGameTime();
         var cue = session.state.ready(tick);
         if (cue == null) return;
@@ -114,6 +116,10 @@ public final class ServerPlayerVoice {
     private static boolean allowed(ServerPlayer player) {
         return !player.isRemoved() && !player.isCreative() && !player.isSpectator()
                 && !ServerAftermathSystem.active(player);
+    }
+    private static boolean activeBurn(ServerPlayer player, BodySnapshot body) {
+        return player.isAlive() && body.mode() != BodySnapshot.Mode.DEAD && !player.fireImmune()
+                && (player.isOnFire() || player.isInLava());
     }
     public static void reset(ServerPlayer player) {
         var session = SESSIONS.get(player.getUUID());

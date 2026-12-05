@@ -33,15 +33,19 @@ if (providers.gradleProperty('medicalClientTest').isPresent()) {
         clearRunDirectory = false
     }
     def focusedBreathTest = providers.gradleProperty('survivalBreathClientTest').isPresent()
+    def focusedHandTest = providers.gradleProperty('medicalHandClientTest').isPresent()
     tasks.named('processGametestResources') {
         inputs.property 'survivalBreathClientTest', focusedBreathTest
+        inputs.property 'medicalHandClientTest', focusedHandTest
         doLast {
-            if (focusedBreathTest) {
+            if (focusedBreathTest || focusedHandTest) {
                 def descriptor = new File(destinationDir, 'fabric.mod.json')
                 def metadata = new groovy.json.JsonSlurper().parse(descriptor)
-                metadata.entrypoints['fabric-client-gametest'] = [
-                    'io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest'
-                ]
+                metadata.entrypoints['fabric-client-gametest'] = []
+                if (focusedBreathTest) metadata.entrypoints['fabric-client-gametest'].add(
+                    'io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest')
+                if (focusedHandTest) metadata.entrypoints['fabric-client-gametest'].add(
+                    'io.github.safedecimal.decayingaftermath.client.MedicalHandClientGameTest')
                 descriptor.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
             }
         }
