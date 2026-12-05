@@ -15,6 +15,9 @@
     ],
     "client": [
       "io.github.safedecimal.decayingaftermath.client.DecayingAftermathClient"
+    ],
+    "voicechat": [
+      "io.github.safedecimal.decayingaftermath.compat.voice.AbjectionVoicechatPlugin"
     ]
   },
   "mixins": [
@@ -29,6 +32,7 @@
     "fabric-api": "*"
   },
   "suggests": {
+    "voicechat": "*",
     "cruor": "*",
     "ragdollified": "*"
   }

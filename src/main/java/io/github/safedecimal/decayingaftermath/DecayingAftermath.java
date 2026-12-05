@@ -16,6 +16,7 @@ public final class DecayingAftermath implements ModInitializer {
         io.github.safedecimal.decayingaftermath.medical.SurvivalConfig.load();
         io.github.safedecimal.decayingaftermath.medical.MedicalLoot.register();
         io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem.register();
+        io.github.safedecimal.decayingaftermath.server.SpeechImpairmentChatHook.register();
         io.github.safedecimal.decayingaftermath.server.SurvivalWaterSources.register();
         io.github.safedecimal.decayingaftermath.server.MedicalCommands.register();
         io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.register();
