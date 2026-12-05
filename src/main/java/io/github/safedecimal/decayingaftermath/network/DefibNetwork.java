@@ -3,6 +3,7 @@ package io.github.safedecimal.decayingaftermath.network;
 import io.github.safedecimal.decayingaftermath.medical.DefibGame;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.DefibrillatorItem;
+import io.github.safedecimal.decayingaftermath.medical.CareThoughts;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.HashMap;
 import java.util.Map;
@@ -126,6 +127,8 @@ public final class DefibNetwork {
     }
     private static int shock(Session s) {
         var result=ServerMedicalSystem.defibrillate(s.patient,s.automatic,s.game.lastShockCharge(),s.actor.getRandom().nextFloat());
+        String observation=CareThoughts.defibrillation(result,s.actor==s.patient);
+        if(observation!=null)MedicalNetwork.thought(s.actor,observation);
         return switch(result) {
             case REJECTED -> ABORT;
             case BLOCKED,NO_CONVERSION -> NO_EFFECT;

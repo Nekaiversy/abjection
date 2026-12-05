@@ -66,6 +66,10 @@ public final class MedicalNetwork {
     public static void thought(ServerPlayer player,String message) {
         if(ServerPlayNetworking.canSend(player,ThoughtPayload.TYPE))ServerPlayNetworking.send(player,new ThoughtPayload(message));
     }
+    private static void careThoughts(ServerPlayer actor,ServerPlayer patient,CareThoughts.Reactions reactions) {
+        if(reactions.actor()!=null)thought(actor,reactions.actor());
+        if(reactions.patient()!=null&&patient!=actor)thought(patient,reactions.patient());
+    }
     public static float remainingFill(ItemStack stack) {
         if(stack==null||stack.isEmpty())return 0;
         if(MedicalItems.treatment(stack)==null)return 1;
@@ -149,7 +153,7 @@ public final class MedicalNetwork {
                     }
                     ServerMedicalSystem.mirrorHealth(patient);
                     sync(patient,body.snapshot());
-                    thought(player,"abjection.thought.amputated");
+                    careThoughts(player,patient,session.thoughts.applied(kind,player==patient,true));
                 }
                 SESSIONS.remove(player.getUUID());
                 return;
@@ -159,7 +163,7 @@ public final class MedicalNetwork {
             // A fitted device is installed, not a fractional pharmacological dose. A remainder
             // resumed after cancellation must still tighten the tourniquet below the 50% mark.
             if(!body.canTreat(part,kind)||!body.treat(part,kind,1)) {SESSIONS.remove(player.getUUID());return;}
-            if (kind == TreatmentKind.LOBOTOMY) thought(player, "abjection.thought.lobotomy_done");
+            careThoughts(player,patient,session.thoughts.applied(kind,player==patient,true));
             if(kind.reusable()&&!player.getAbilities().instabuild) {
                 stack.hurtAndBreak(1,(ServerLevel)player.level(),player,ignored->{});
                 if(!stack.isEmpty())writeFill(stack,1);
@@ -196,16 +200,19 @@ public final class MedicalNetwork {
         session.spent+=spend.used();
         if(spray) session.nextSpray=now+MedicalSupplyPolicy.SPRAY_COOLDOWN;
         if(!MedicalSupplyPolicy.installation(kind)) {
+            boolean treated=false;
             if(kind==TreatmentKind.HEALING_POTION||kind==TreatmentKind.REGENERATION_POTION||kind==TreatmentKind.POTION)
-                applyPotion(patient,body,part,stack,spend.used(),spend.exhausted());
+                treated=applyPotion(patient,body,part,stack,spend.used(),spend.exhausted());
             else if(kind==TreatmentKind.BOTCHED_INJECTION) {
                 var error=BotchedChemistryItem.getError(stack);
                 String msg=ChemicalRecipeBook.applyBotchedChemistry(body,part,error,true,spend.used());
-                if(!session.warnedSpace&&msg!=null) {thought(player,msg);session.warnedSpace=true;}
+                careThoughts(player,patient,session.thoughts.botched(msg,player==patient));
             } else {
                 float treatment=MedicalSupplyPolicy.treatmentAmount(kind,spend.used());
-                while(treatment>0) {float dose=Math.min(1,treatment);body.treat(part,kind,dose);treatment=Math.max(0,treatment-dose);}
+                while(treatment>0) {float dose=Math.min(1,treatment);treated|=body.treat(part,kind,dose);treatment=Math.max(0,treatment-dose);}
             }
+            if(kind!=TreatmentKind.BOTCHED_INJECTION)
+                careThoughts(player,patient,session.thoughts.applied(kind,player==patient,treated));
         }
         if(!creative&&!kind.reusable()) {
             if(spend.exhausted()) {
@@ -240,6 +247,8 @@ public final class MedicalNetwork {
             if(!player.getInventory().add(returned))player.drop(returned,false,net.minecraft.util.Prediction.SERVER_ONLY);
         }
         ServerMedicalSystem.mirrorHealth(patient);player.inventoryMenu.broadcastChanges();sync(patient,body.snapshot());
+        String removalThought=CareThoughts.removed(device,player==patient);
+        if(removalThought!=null)thought(player,removalThought);
         return true;
     }
     /** A counted partial stack contains equal-fill units, not one partial plus magically full units. */
@@ -339,20 +348,26 @@ public final class MedicalNetwork {
         }
         source.setChanged();
     }
-    private static void applyPotion(ServerPlayer player,BodyModel body,BodyPart part,ItemStack stack,float amount,boolean depleted) {
+    private static boolean applyPotion(ServerPlayer player,BodyModel body,BodyPart part,ItemStack stack,float amount,boolean depleted) {
         PotionContents contents=stack.getOrDefault(DataComponents.POTION_CONTENTS,PotionContents.EMPTY);
         var other=new ArrayList<net.minecraft.world.effect.MobEffectInstance>();
+        boolean treated=false;
         for(var effect:contents.getAllEffects()) {
-            if(effect.is(MobEffects.INSTANT_HEALTH))body.treat(part,TreatmentKind.HEALING_POTION,Math.min(1,.5f*(effect.getAmplifier()+1)*amount));
-            else if(effect.is(MobEffects.REGENERATION))body.treat(part,TreatmentKind.REGENERATION_POTION,Math.min(1,.5f*(effect.getAmplifier()+1)*amount));
+            if(effect.is(MobEffects.INSTANT_HEALTH))treated|=body.treat(part,TreatmentKind.HEALING_POTION,Math.min(1,.5f*(effect.getAmplifier()+1)*amount));
+            else if(effect.is(MobEffects.REGENERATION))treated|=body.treat(part,TreatmentKind.REGENERATION_POTION,Math.min(1,.5f*(effect.getAmplifier()+1)*amount));
             else other.add(new net.minecraft.world.effect.MobEffectInstance(effect));
         }
         // Non-medical vanilla effects are applied once when the bottle is exhausted, not once per packet.
-        if(depleted&&!other.isEmpty())new PotionContents(Optional.empty(),contents.customColor(),other,contents.customName()).applyToLivingEntity(player,stack.getOrDefault(DataComponents.POTION_DURATION_SCALE,1f));
+        if(depleted&&!other.isEmpty()) {
+            new PotionContents(Optional.empty(),contents.customColor(),other,contents.customName()).applyToLivingEntity(player,stack.getOrDefault(DataComponents.POTION_DURATION_SCALE,1f));
+            treated=true;
+        }
+        return treated;
     }
     private static final class Session {
         final UUID patient;final int slot;final BodyPart part;final TreatmentKind kind;final long start;final float initialFill;
         ItemStack signature;ProcedureBudget budget;float spent;boolean warnedSpace;long nextSpray;
+        final CareThoughts.Procedure thoughts=new CareThoughts.Procedure();
         Session(UUID patient,int slot,BodyPart part,TreatmentKind kind,ItemStack signature,long start,float fill) {
             this.patient=patient;this.slot=slot;this.part=part;this.kind=kind;this.signature=signature;this.start=start;this.initialFill=fill;
             budget=new ProcedureBudget(start,MedicalSupplyPolicy.ticksPerFill(kind));

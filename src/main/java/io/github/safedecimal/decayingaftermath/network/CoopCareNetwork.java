@@ -112,6 +112,9 @@ public final class CoopCareNetwork {
                 if(now<s.lastCompression||now-s.lastCompression<10)return;
                 s.lastCompression=now;
                 if(ServerMedicalSystem.get(s.patient).cprCompression()) {
+                    if(!s.cprAnnounced) {
+                        MedicalNetwork.thought(actor,"abjection.coop.thought.cpr");s.cprAnnounced=true;
+                    }
                     ServerMedicalSystem.syncNow(s.patient);sendState(s,false);
                 } else feedback(actor,"abjection.coop.cpr_not_needed");
             }
@@ -139,7 +142,7 @@ public final class CoopCareNetwork {
                         ServerMedicalSystem.get(s.patient).snapshot().withBloodGroup(BloodGroup.forPlayer(s.patient.getUUID())),open));
     }
     private static final class CareSession {
-        final ServerPlayer actor,patient;final int id;long lastCompression=Long.MIN_VALUE/2;
+        final ServerPlayer actor,patient;final int id;long lastCompression=Long.MIN_VALUE/2;boolean cprAnnounced;
         CareSession(ServerPlayer actor,ServerPlayer patient,int id){this.actor=actor;this.patient=patient;this.id=id;}
     }
     private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> type(String name) {

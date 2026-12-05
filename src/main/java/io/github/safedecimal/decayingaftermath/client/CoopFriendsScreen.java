@@ -14,6 +14,13 @@ import net.minecraft.network.chat.Component;
 
 /** Friends and queued requests; a separate editor changes only the rights this player grants. */
 public final class CoopFriendsScreen extends Screen {
+    private static final int PANEL = 0xFF080808;
+    private static final int BORDER = 0xFF666666;
+    private static final int TEXT = 0xFFE8E8E8;
+    private static final int MUTED = 0xFFA0A0A0;
+    private static final int DIMMED = 0xFF707070;
+    private static final int ROW = 0xFF161616;
+    private static final int DESTRUCTIVE = 0xFFE0A0A0;
     private final Screen parent;
     private EditBox nickname;
     private int tab, page;
@@ -38,10 +45,35 @@ public final class CoopFriendsScreen extends Screen {
     }
 
     private Button button(String key, int bx, int by, int bw, Runnable action) {
-        var button = addRenderableWidget(Button.builder(Component.translatable(key), b -> action.run()).bounds(bx, by, bw, 20).build());
+        return button(key, bx, by, bw, action, false);
+    }
+    private Button button(String key, int bx, int by, int bw, Runnable action, boolean selected) {
+        boolean destructive = List.of("abjection.coop.remove", "abjection.coop.decline", "abjection.coop.cancel", "abjection.coop.revoke_all").contains(key);
+        var button = addRenderableWidget(new DarkButton(Component.translatable(key), bx, by, bw, action, selected, destructive));
         if (List.of("abjection.coop.add", "abjection.coop.remove", "abjection.coop.accept", "abjection.coop.decline",
                 "abjection.coop.cancel", "abjection.coop.grant_all", "abjection.coop.revoke_all").contains(key)) button.active = !CoopFriendsClient.busy();
         return button;
+    }
+    /** Keep native button focus, narration and click handling, with the mod's flat dark presentation. */
+    private final class DarkButton extends Button {
+        private final boolean selected;
+        private final boolean destructive;
+
+        private DarkButton(Component label, int bx, int by, int bw, Runnable action, boolean selected, boolean destructive) {
+            super(bx, by, bw, 20, label, b -> action.run(), DEFAULT_NARRATION);
+            this.selected = selected;
+            this.destructive = destructive;
+        }
+
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
+            boolean hover = active && isHoveredOrFocused();
+            int fill = hover ? 0xFF2B2B2B : selected ? 0xFF242424 : 0xFF101010;
+            int edge = hover ? 0xFFF0F0F0 : selected ? 0xFFC8C8C8 : active ? BORDER : 0xFF383838;
+            int color = !active && !selected ? DIMMED : destructive ? DESTRUCTIVE : TEXT;
+            g.fill(getX(), getY(), getRight(), getBottom(), fill);
+            g.outline(getX(), getY(), getWidth(), getHeight(), edge);
+            g.text(font, getMessage(), getX() + (getWidth() - font.width(getMessage())) / 2, getY() + 6, color, false);
+        }
     }
     private void rebuild() {
         String typed = nickname == null ? "" : nickname.getValue();
@@ -51,6 +83,9 @@ public final class CoopFriendsScreen extends Screen {
         nickname = new EditBox(font, x + 10, y + 32, panelWidth - 112, 20, Component.translatable("abjection.coop.nickname"));
         nickname.setMaxLength(16);
         nickname.setHint(Component.translatable("abjection.coop.nickname"));
+        nickname.setTextColor(TEXT);
+        nickname.setTextColorUneditable(DIMMED);
+        nickname.setTextShadow(false);
         nickname.setValue(typed);
         addRenderableWidget(nickname);
         button("abjection.coop.add", x + panelWidth - 96, y + 32, 86, () -> {
@@ -60,7 +95,7 @@ public final class CoopFriendsScreen extends Screen {
         String[] tabs = {"abjection.coop.tab.friends", "abjection.coop.tab.incoming", "abjection.coop.tab.outgoing"};
         for (int i = 0; i < tabs.length; i++) {
             int index = i, bw = (panelWidth - 24) / 3;
-            var b = button(tabs[i], x + 10 + i * (bw + 2), y + 59, bw, () -> { tab = index; page = 0; rebuild(); });
+            var b = button(tabs[i], x + 10 + i * (bw + 2), y + 59, bw, () -> { tab = index; page = 0; rebuild(); }, i == tab);
             b.active = i != tab;
         }
         int relation = tab == 0 ? CoopSocialStatePayload.FRIEND : tab == 1 ? CoopSocialStatePayload.INCOMING : CoopSocialStatePayload.OUTGOING;
@@ -102,8 +137,9 @@ public final class CoopFriendsScreen extends Screen {
             var permission = CoopPermission.values()[i];
             boolean allowed = (entry.permissions() & permission.bit()) != 0;
             var label = Component.literal(allowed ? "[+] " : "[ ] ").append(Component.translatable(permission.key()));
-            Button toggle = addRenderableWidget(Button.builder(label, b -> togglePermission(entry.id(), permission))
-                    .bounds(x + 10, listY + (i - page * pageSize) * 24, panelWidth - 20, 20).build());
+            Button toggle = addRenderableWidget(new DarkButton(label, x + 10,
+                    listY + (i - page * pageSize) * 24, panelWidth - 20,
+                    () -> togglePermission(entry.id(), permission), allowed, false));
             toggle.setTooltip(Tooltip.create(Component.translatable("abjection.coop.permission_hint", entry.name())));
             toggle.active = !CoopFriendsClient.busy();
         }
@@ -139,33 +175,33 @@ public final class CoopFriendsScreen extends Screen {
     }
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         extractTransparentBackground(g);
-        g.fill(x, y, x + panelWidth, y + panelHeight, 0xF0151B1D);
-        g.outline(x, y, panelWidth, panelHeight, 0xFF52645C);
+        g.fill(x, y, x + panelWidth, y + panelHeight, PANEL);
+        g.outline(x, y, panelWidth, panelHeight, BORDER);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
         var entry = editing == null ? null : editedEntry();
-        g.text(font, entry == null ? title : Component.translatable("abjection.coop.permissions_title", entry.name()), x + 10, y + 10, 0xFFF0F4F1, false);
+        g.text(font, entry == null ? title : Component.translatable("abjection.coop.permissions_title", entry.name()), x + 10, y + 10, TEXT, false);
         if (entry != null) {
             String text = Component.translatable("abjection.coop.granted_count", Long.bitCount(entry.permissions()), CoopPermission.values().length).getString();
-            g.text(font, text, x + 10, y + 27, 0xFFA2B8AB, false);
+            g.text(font, text, x + 10, y + 27, MUTED, false);
         } else {
-            g.text(font, Component.translatable("abjection.coop.friendship_no_rights"), x + 10, y + 83, 0xFFA2B8AB, false);
-            if (visibleEntries.isEmpty()) g.text(font, Component.translatable("abjection.coop.empty"), x + 14, listY + 8, 0xFF88988F, false);
+            g.text(font, Component.translatable("abjection.coop.friendship_no_rights"), x + 10, y + 83, MUTED, false);
+            if (visibleEntries.isEmpty()) g.text(font, Component.translatable("abjection.coop.empty"), x + 14, listY + 8, DIMMED, false);
             for (int i = page * pageSize; i < Math.min(visibleEntries.size(), (page + 1) * pageSize); i++) {
                 var friend = visibleEntries.get(i);
                 int rowY = listY + (i - page * pageSize) * 29;
-                g.fill(x + 10, rowY - 1, x + panelWidth - 10, rowY + 23, 0x70404A44);
-                g.fill(x + 14, rowY + 7, x + 18, rowY + 11, friend.online() ? 0xFF97E5B3 : 0xFF68716C);
+                g.fill(x + 10, rowY - 1, x + panelWidth - 10, rowY + 23, ROW);
+                g.fill(x + 14, rowY + 7, x + 18, rowY + 11, friend.online() ? TEXT : DIMMED);
                 int room = panelWidth - (tab == 1 ? 190 : 137);
-                g.text(font, font.plainSubstrByWidth(friend.name(), Math.max(28, room)), x + 24, rowY + 5, 0xFFE7EEE9, false);
+                g.text(font, font.plainSubstrByWidth(friend.name(), Math.max(28, room)), x + 24, rowY + 5, TEXT, false);
             }
         }
         String feedback = CoopFriendsClient.feedback();
         if (!feedback.isEmpty()) {
             String text = font.plainSubstrByWidth(Component.translatable(feedback).getString(), panelWidth - 20);
-            g.text(font, text, x + 10, y + panelHeight - 43, 0xFFEBC591, false);
+            g.text(font, text, x + 10, y + panelHeight - 43, TEXT, false);
         }
-        g.text(font, Component.translatable("abjection.coop.page", page + 1), x + 85, y + panelHeight - 22, 0xFFB0BEB5, false);
+        g.text(font, Component.translatable("abjection.coop.page", page + 1), x + 85, y + panelHeight - 22, MUTED, false);
         super.extractRenderState(g, mx, my, partialTick);
     }
 }

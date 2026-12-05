@@ -8,6 +8,7 @@
     "fabric-client-gametest": [
       "io.github.safedecimal.decayingaftermath.client.CoopSocialClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopCareClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.CoopThoughtClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopInteractionClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MovementFovClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MedicalTodoClientGameTest",

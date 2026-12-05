@@ -381,9 +381,10 @@ public final class MedicalClient {
             blit(graphics, "heat_overlay", 0, 0, graphics.guiWidth(), graphics.guiHeight(),
                     256, 256, color(heatAlpha, 0xFFFFFF));
         }
-        if (MedicalPhysiology.isEuphoric(body)) {
+        // This ambience belongs to the world; drawing it over menus turns neutral black UI green.
+        if (client.gui.screen()==null && MedicalPhysiology.isEuphoric(body)) {
             double breath = 0.5 + 0.5 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * 1.8);
-            double euphoriaAlpha = (0.065 + 0.035 * breath) * (isMedicalPanelOpen(client) ? 0.45 : 1.0);
+            double euphoriaAlpha = 0.065 + 0.035 * breath;
             graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), color(euphoriaAlpha, 0x2CE66B));
         }
         var dep = s.depression();

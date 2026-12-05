@@ -90,8 +90,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if(grabSource!=null) extractGrabMarker(graphics,grabSource);
         for(var button:selected==null?List.<DeviceRemovalControls.Button>of():DeviceRemovalControls.buttons(body.part(selected))) {
             boolean hover=button.contains(virtualX(mouseX),virtualY(mouseY));
-            graphics.fill(button.x(),button.y(),button.x()+button.width(),button.y()+button.height(),hover?0xFF44654E:0xFF283A2E);
-            graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFB8F5C6,false);
+            graphics.fill(button.x(),button.y(),button.x()+button.width(),button.y()+button.height(),hover?0xFF363636:0xFF1B1B1B);
+            graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFE3E3E3,false);
         }
         graphics.pose().popMatrix();
         extractBodyTooltip(graphics,body,mouseX,mouseY);
@@ -126,7 +126,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
 
     private static void extractGrabMarker(GuiGraphicsExtractor graphics,Slot slot) {
         // Bracket the actual pickup hitbox without tinting the item itself.
-        int color=0xFF92EBC5;
+        int color=0xFFE7E7E7;
         for(int dx=-4;dx<=4;dx+=8) for(int dy=-4;dy<=4;dy+=8) {
             int x=slot.x+(dx>0?-1:16),y=slot.y+(dy>0?-1:16);
             graphics.fill(Math.min(x,x+dx),y,Math.max(x,x+dx)+1,y+1,color);
@@ -146,51 +146,9 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
         BodySnapshot body=ClientMedicalState.snapshot();
-        BodySnapshot.PartSnapshot[] states=body.parts();
-        for(BodyPart part:BodyPart.values()) {
-            int i=part.ordinal();
-            var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
-            if (states[i].amputated()) {
-                int right = b.x() + b.width();
-                int bottom = b.y() + b.height();
-                int cap = states[i].bandaged()
-                        ? (states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4)
-                        : 0xFFEAE4D3;
-                graphics.fill(b.x(), b.y(), right, bottom, 0xFF6B1016);
-                int boneY = b.y() + b.height() / 2 - 2;
-                int boneX = b.x() + b.width() / 2 - 2;
-                if (part == BodyPart.RIGHT_ARM) {
-                    graphics.fill(b.x() + 1, states[i].bandaged() ? b.y() + 1 : boneY, b.x() + 5,
-                            states[i].bandaged() ? bottom - 1 : boneY + 4, cap);
-                } else if (part == BodyPart.LEFT_ARM) {
-                    graphics.fill(right - 5, states[i].bandaged() ? b.y() + 1 : boneY, right - 1,
-                            states[i].bandaged() ? bottom - 1 : boneY + 4, cap);
-                } else {
-                    graphics.fill(states[i].bandaged() ? b.x() + 1 : boneX, bottom - 5,
-                            states[i].bandaged() ? right - 1 : boneX + 4, bottom - 1, cap);
-                }
-            } else {
-                float health=states[i].integrity();
-                int channel=Math.round(150+105*health);
-                int tint=0xFFFF0000|channel<<8|channel;
-                MinecraftBodyRenderer.part(graphics,part,b.x(),b.y(),b.width(),b.height(),tint);
-            }
-        }
-        // Anatomy belongs inside the same skin silhouette; dressings and wounds remain in front.
         double hoverX=cursorRotation.active()?virtualX(cursorRotation.anchorX()):virtualX(mouseX);
         double hoverY=cursorRotation.active()?virtualY(cursorRotation.anchorY()):virtualY(mouseY);
-        BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,hoverX,hoverY,selected,MinecraftBodyRenderer.slim());
-        MedicalOrganOverlay.extract(graphics,body,hoverX,hoverY,inspected,MinecraftBodyRenderer.slim());
-        for(BodyPart part:BodyPart.values()) {
-            int i=part.ordinal();
-            var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
-            if(!states[i].amputated()&&states[i].bandaged()) {
-                int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xCCF08A8E : 0xCCE8E5DC;
-                graphics.fill(b.x(), b.y() + b.height() / 3, b.x() + b.width(), b.y() + b.height() * 2 / 3, bandCol);
-            }
-            MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFF2BEE91:0xFFB8B8B8);
-            MedicalStatusIcons.body(graphics,states[i],b);
-        }
+        MedicalInventoryAppearance.body(graphics,body,minecraft.player==null?null:minecraft.player.getSkin(),selected,hoverX,hoverY);
         graphics.item(Items.KNOWLEDGE_BOOK.getDefaultInstance(),MedicalInventoryLayout.RECIPE_X,MedicalInventoryLayout.RECIPE_Y);
         boolean canSleep = ClientMedicalState.snapshot().canSleep();
         boolean sleepHover = virtualX(mouseX) >= MedicalInventoryLayout.SLEEP_X
@@ -211,10 +169,10 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private void extractFriendsButton(GuiGraphicsExtractor g,double mouseX,double mouseY) {
         int x=MedicalInventoryLayout.FRIENDS_X,y=MedicalInventoryLayout.FRIENDS_Y,s=MedicalInventoryLayout.FRIENDS_SIZE;
         boolean hover=mouseX>=x&&mouseX<x+s&&mouseY>=y&&mouseY<y+s;
-        g.fill(x,y,x+s,y+s,hover?0xFF3D5148:0xFF29382F);
-        g.outline(x,y,s,s,hover?0xFFFFFFFF:0xFF94A39A);
+        g.fill(x,y,x+s,y+s,hover?0xFF343434:0xFF171717);
+        g.outline(x,y,s,s,hover?0xFFFFFFFF:0xFF929292);
         // Contact card with a white person and plus, drawn on the same virtual inventory canvas.
-        g.outline(x+4,y+4,11,16,0xFFEDF3EF);
+        g.outline(x+4,y+4,11,16,0xFFEDEDED);
         g.fill(x+8,y+7,x+12,y+11,0xFFFFFFFF);
         g.fill(x+6,y+13,x+14,y+17,0xFFFFFFFF);
         g.fill(x+17,y+8,x+19,y+17,0xFFFFFFFF);

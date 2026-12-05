@@ -20,6 +20,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,6 +40,17 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
     private static final long VIEW = CoopPermission.INVENTORY_VIEW.bit();
 
     @Override public void runTest(ClientGameTestContext context) {
+        int originalScale = context.computeOnClient(c -> c.options.guiScale().get());
+        String originalOptionLanguage = context.computeOnClient(c -> c.options.languageCode);
+        String originalSelectedLanguage = context.computeOnClient(c -> c.getLanguageManager().getSelected());
+        try {
+        var languageLoad = context.computeOnClient(c -> {
+            c.options.languageCode = "ru_ru";
+            c.getLanguageManager().setSelected("ru_ru");
+            return c.reloadResourcePacks();
+        });
+        context.waitFor(c -> languageLoad.isDone());
+        languageLoad.join();
         try (var world = context.worldBuilder().create()) {
             world.getServer().runCommand("gamemode survival @a");
             context.waitFor(c -> c.player != null && c.gui.screen() == null && ClientMedicalState.received() && !c.player.isCreative());
@@ -79,6 +92,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 inspect(context, patient);
                 context.waitForScreen(CoopPatientScreen.class);
                 context.waitFor(c -> CoopPatientScreen.allowed(CoopPermission.INVENTORY_VIEW));
+                careLayoutAtScales(context);
                 context.takeScreenshot("coop-care-view-only");
                 action(context, MedicalActionPayload.BEGIN, 0);
                 context.waitTicks(10);
@@ -87,6 +101,8 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 world.getServer().runOnServer(server -> assertSpray(server, patient, 1, false));
                 world.getServer().runOnServer(server -> grant(server, patient, VIEW | CoopPermission.ANTISEPTIC.bit()));
                 context.waitFor(c -> CoopPatientScreen.allowed(CoopPermission.ANTISEPTIC));
+                openTreatmentWithMouse(context, false);
+                openTreatmentWithMouse(context, true);
                 action(context, MedicalActionPayload.BEGIN, 0);
                 context.waitTicks(10);
                 action(context, MedicalActionPayload.APPLY, .05f);
@@ -109,6 +125,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                     assertSpray(server, patient, .95f, true);
                     var actor = server.getPlayerList().getPlayers().getFirst();
                     actor.inventoryMenu.getSlot(9).set(new ItemStack(Items.DIRT, 4));
+                    actor.inventoryMenu.getSlot(10).set(ItemStack.EMPTY);
                     actor.inventoryMenu.getSlot(11).set(ItemStack.EMPTY);
                     patient.getInventory().setItem(9, new ItemStack(Items.DIRT, 8));
                     actor.inventoryMenu.broadcastChanges(); patient.inventoryMenu.broadcastChanges();
@@ -116,6 +133,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 context.runOnClient(c -> CoopPatientScreen.control(CoopCareNetwork.INVENTORY));
                 context.waitForScreen(CoopPatientInventoryScreen.class);
                 context.waitFor(c -> c.player.containerMenu instanceof CoopInventoryMenu menu && menu.getSlot(0).getItem().getCount() == 8);
+                inventoryAtScales(context);
                 containerInput(context, 0, ContainerInput.PICKUP);
                 world.getServer().runOnServer(server -> assertInventory(server, patient, 8, 4, 0, true));
                 context.waitFor(c -> c.player.containerMenu.getCarried().isEmpty());
@@ -160,7 +178,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                     if (CoopCareNetwork.patient(server.getPlayerList().getPlayers().getFirst()) != null)
                         throw new AssertionError("Distance did not invalidate patient session");
                 });
-                System.out.println("REAL_COOP_CARE_PASS: synthetic_ServerPlayer_patient;real_actor_packets;friendship_denied_without_VIEW;patient_only_antiseptic;helper_supply_1_of_20;per_action_revoke;stale_session_denied;native_inventory_take_put;quickmerge_denied_without_PUT;VIEW_revoke_closes;distance_closes;not_two_clients");
+                System.out.println("REAL_COOP_CARE_PASS: synthetic_ServerPlayer_patient;real_actor_packets;RU_GUI_1_2_Auto;patient_torso_and_helper_supply_mouse_targets;native_patient_inventory_mouse_transfers;friendship_denied_without_VIEW;patient_only_antiseptic;helper_supply_1_of_20;per_action_revoke;stale_session_denied;native_inventory_take_put;quickmerge_denied_without_PUT;VIEW_revoke_closes;distance_closes;not_two_clients");
             } finally {
                 context.runOnClient(c -> c.gui.setScreen(null));
                 world.getServer().runOnServer(server -> {
@@ -169,6 +187,142 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 });
             }
         }
+        } finally {
+            var restore = context.computeOnClient(c -> {
+                c.options.guiScale().set(originalScale); c.resizeGui();
+                c.options.languageCode = originalOptionLanguage;
+                c.getLanguageManager().setSelected(originalSelectedLanguage);
+                return c.reloadResourcePacks();
+            });
+            context.waitFor(c -> restore.isDone());
+            restore.join();
+        }
+    }
+
+    private static void careLayoutAtScales(ClientGameTestContext context) {
+        for (int guiScale : new int[]{1, 2, 0}) {
+            context.runOnClient(c -> { c.options.guiScale().set(guiScale); c.resizeGui(); });
+            context.waitTicks(3);
+            context.runOnClient(c -> {
+                var screen = (CoopPatientScreen)c.gui.screen();
+                boolean slim = CoopPatientScreen.patientSkin() != null
+                        && CoopPatientScreen.patientSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
+                var torso = MinecraftBodyLayout.box(BodyPart.TORSO, slim);
+                clickCare(screen, torso.x() + torso.width() / 2.0, torso.y() + torso.height() / 2.0);
+                if (field(screen, "selected") != BodyPart.TORSO)
+                    throw new AssertionError("Scaled patient torso target differs from self inventory anatomy");
+                var supply = MedicalInventoryLayout.slot(SUPPLY_SLOT);
+                clickCare(screen, supply.x() + 8, supply.y() + 8);
+                if ((int)field(screen, "sourceSlot") != SUPPLY_SLOT)
+                    throw new AssertionError("Scaled helper supply target differs from self inventory grid");
+                clickCare(screen, 240, 140);
+            });
+            context.getInput().setCursorPos(3, 3);
+            context.waitTicks(2);
+            context.takeScreenshot("coop-care-native-style-ru-scale-" + guiScale);
+            System.out.println("REAL_COOP_CARE_LAYOUT_PASS: language=ru_ru;requested_gui_scale=" + guiScale
+                    + ";self_inventory_anatomy_and_hotbar_mouse_targets;patient_torso_selected;black_native_chrome");
+        }
+    }
+
+    private static void inventoryAtScales(ClientGameTestContext context) {
+        for (int guiScale : new int[]{1, 2, 0}) {
+            context.runOnClient(c -> { c.options.guiScale().set(guiScale); c.resizeGui(); });
+            context.waitTicks(3);
+            context.runOnClient(c -> {
+                var screen = (CoopPatientInventoryScreen)c.gui.screen();
+                double scale = ((Number)field(screen, "scale")).doubleValue();
+                int x = (int)field(screen, "originX"), y = (int)field(screen, "originY");
+                for (var slot : c.player.containerMenu.slots) {
+                    if (x + (slot.x - 1) * scale < -1 || y + (slot.y - 1) * scale < -1
+                            || x + (slot.x + 17) * scale > screen.width + 1
+                            || y + (slot.y + 17) * scale > screen.height + 1)
+                        throw new AssertionError("Patient/helper inventory slot clipped at GUI scale " + guiScale);
+                }
+            });
+            inventoryClick(context, 0);
+            context.waitFor(c -> c.player.containerMenu.getCarried().isEmpty()
+                    && c.player.containerMenu.getSlot(0).getItem().getCount() == 8);
+            inventoryClick(context, CoopInventoryMenu.PATIENT_SLOTS);
+            context.waitFor(c -> c.player.containerMenu.getCarried().getCount() == 4);
+            inventoryClick(context, CoopInventoryMenu.PATIENT_SLOTS + 1);
+            context.waitFor(c -> c.player.containerMenu.getCarried().isEmpty()
+                    && c.player.containerMenu.getSlot(CoopInventoryMenu.PATIENT_SLOTS + 1).getItem().getCount() == 4);
+            inventoryClick(context, CoopInventoryMenu.PATIENT_SLOTS + 1);
+            context.waitFor(c -> c.player.containerMenu.getCarried().getCount() == 4);
+            inventoryClick(context, CoopInventoryMenu.PATIENT_SLOTS);
+            context.waitFor(c -> c.player.containerMenu.getCarried().isEmpty()
+                    && c.player.containerMenu.getSlot(CoopInventoryMenu.PATIENT_SLOTS).getItem().getCount() == 4);
+            context.getInput().setCursorPos(3, 3);
+            context.waitTicks(2);
+            context.takeScreenshot("coop-inventory-native-style-ru-scale-" + guiScale);
+            System.out.println("REAL_COOP_PATIENT_INVENTORY_LAYOUT_PASS: language=ru_ru;requested_gui_scale=" + guiScale
+                    + ";all_native_slots_fit;patient_pickup_denied;helper_LMB_transfer_and_restore");
+        }
+    }
+
+    private static void openTreatmentWithMouse(ClientGameTestContext context, boolean drag) {
+        context.runOnClient(c -> {
+            var screen = (CoopPatientScreen)c.gui.screen();
+            var supply = MedicalInventoryLayout.slot(SUPPLY_SLOT);
+            boolean slim = CoopPatientScreen.patientSkin() != null
+                    && CoopPatientScreen.patientSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
+            var limb = MinecraftBodyLayout.box(PART, slim);
+            if (!drag) {
+                clickCare(screen, supply.x() + 8, supply.y() + 8);
+                clickCare(screen, limb.x() + limb.width() / 2.0, limb.y() + limb.height() / 2.0);
+            } else {
+                float scale = (float)field(screen, "scale");
+                int x = (int)field(screen, "ox"), y = (int)field(screen, "oy");
+                var press = new MouseButtonEvent(x + (supply.x() + 8) * scale,
+                        y + (supply.y() + 8) * scale, new MouseButtonInfo(1, 0));
+                var release = new MouseButtonEvent(x + (limb.x() + limb.width() / 2.0) * scale,
+                        y + (limb.y() + limb.height() / 2.0) * scale, new MouseButtonInfo(1, 0));
+                screen.mouseClicked(press, false);
+                screen.mouseDragged(release, release.x() - press.x(), release.y() - press.y());
+                screen.mouseReleased(release);
+            }
+        });
+        context.waitForScreen(MedicalProcedureScreen.class);
+        context.runOnClient(c -> {
+            var procedure = (MedicalProcedureScreen)c.gui.screen();
+            if (!procedure.isCareProcedure() || field(procedure, "part") != PART)
+                throw new AssertionError("Patient mouse treatment opened self or wrong body part");
+        });
+        context.waitTicks(2);
+        context.takeScreenshot(drag ? "coop-care-drag-to-treat" : "coop-care-click-to-treat");
+        context.runOnClient(c -> c.gui.screen().onClose());
+        context.waitForScreen(CoopPatientScreen.class);
+        context.waitTicks(3);
+    }
+
+    private static void inventoryClick(ClientGameTestContext context, int slotIndex) {
+        context.runOnClient(c -> {
+            var screen = (CoopPatientInventoryScreen)c.gui.screen();
+            var slot = c.player.containerMenu.getSlot(slotIndex);
+            float scale = (float)field(screen, "scale");
+            var event = new MouseButtonEvent((int)field(screen, "originX") + (slot.x + 8) * scale,
+                    (int)field(screen, "originY") + (slot.y + 8) * scale, new MouseButtonInfo(1, 0));
+            screen.mouseClicked(event, false);
+            screen.mouseReleased(event);
+        });
+        context.waitTicks(3);
+    }
+
+    private static void clickCare(CoopPatientScreen screen, double x, double y) {
+        float scale = (float)field(screen, "scale");
+        var event = new MouseButtonEvent((int)field(screen, "ox") + x * scale,
+                (int)field(screen, "oy") + y * scale, new MouseButtonInfo(1, 0));
+        screen.mouseClicked(event, false);
+        screen.mouseReleased(event);
+    }
+
+    private static Object field(Object object, String name) {
+        try {
+            var field = object.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(object);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
     private static void inspect(ClientGameTestContext context, ServerPlayer patient) {
         context.runOnClient(c -> ClientPlayNetworking.send(new CoopCareNetwork.Inspect(patient.getId())));
