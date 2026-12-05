@@ -16,5 +16,6 @@ public abstract class CoopFeedbackHudMixin {
     private void abjection$cinematicInteractionFeedback(DeltaTracker delta, boolean renderHud, boolean renderToasts,
             CallbackInfo ci, @Local GuiGraphicsExtractor graphics) {
         CoopInteractionClient.extractFeedback(graphics);
+        CoopInteractionClient.extractTargetHint(graphics);
     }
 }

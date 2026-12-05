@@ -447,5 +447,6 @@
   "abjection.coop.thought.cpr": "Начинаю сдавления грудной клетки пациента. Нужно поддержать его кровообращение.",
   "abjection.coop.thought.defib_restored": "У пациента восстановился ритм! Нужно следить за его состоянием.",
   "abjection.coop.thought.defib_harm": "После разряда ритм пациента ухудшился! Нужно проверить его состояние.",
-  "abjection.coop.thought.defib_no_effect": "Разряд не восстановил ритм пациента. Нужно снова оценить его состояние."
+  "abjection.coop.thought.defib_no_effect": "Разряд не восстановил ритм пациента. Нужно снова оценить его состояние.",
+  "abjection.coop.ragdoll_target": "Цель: %s"
 }

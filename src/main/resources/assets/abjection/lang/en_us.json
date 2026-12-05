@@ -447,5 +447,6 @@
   "abjection.coop.thought.cpr": "I'm starting chest compressions on the patient. I need to support their circulation.",
   "abjection.coop.thought.defib_restored": "The patient's rhythm is back! I need to keep watching their condition.",
   "abjection.coop.thought.defib_harm": "The shock made the patient's rhythm worse! I need to check their condition.",
-  "abjection.coop.thought.defib_no_effect": "The shock did not restore the patient's rhythm. I need to assess their condition again."
+  "abjection.coop.thought.defib_no_effect": "The shock did not restore the patient's rhythm. I need to assess their condition again.",
+  "abjection.coop.ragdoll_target": "Target: %s"
 }

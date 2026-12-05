@@ -12,6 +12,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.ClipContext;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,6 +28,8 @@ public final class CoopInteractionClient {
     private static boolean inventoryHeld;
     private static int nextRequestTick;
     private static long lastTickNanos;
+
+    private record Selection(Player player, boolean ragdoll, double distance) {}
 
     private CoopInteractionClient() {}
 
@@ -58,17 +63,62 @@ public final class CoopInteractionClient {
 
     /** Query fresh hit-test state, so an old gaze target can never retain its highlight. */
     public static Player target(Minecraft client) {
+        Selection selection = selection(client);
+        return selection == null ? null : selection.player();
+    }
+
+    private static Selection selection(Minecraft client) {
         if (!canInteract(client) || client.gui.screen() != null
                 || !ClientPlayNetworking.canSend(CoopCareNetwork.Inspect.TYPE)) return null;
-        if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof Player target)) return null;
-        if (target == client.player || !target.isAlive() || target.isSpectator() || target.isInvisibleTo(client.player)
-                || target.level() != client.level || client.player.distanceToSqr(target) > REACH_SQUARED
-                || !client.player.hasLineOfSight(target)) return null;
-        return target;
+
+        Vec3 eye = client.player.getEyePosition();
+        Selection best = null;
+        if (client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof Player player
+                && validPlayer(client, player) && client.player.distanceToSqr(player) <= REACH_SQUARED
+                && client.player.hasLineOfSight(player)) {
+            double distance = eye.distanceTo(hit.getLocation());
+            if (distance <= Math.sqrt(REACH_SQUARED)) best = new Selection(player, false, distance);
+        }
+
+        Vec3 direction = client.player.getViewVector(1.0F).normalize();
+        Vec3 rayEnd = eye.add(direction.scale(Math.sqrt(REACH_SQUARED) + .5));
+        for (Player player : client.level.players()) {
+            if (!validPlayer(client, player)) continue;
+            var hit = io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls
+                    .aimedPart(player, eye, rayEnd, Math.sqrt(REACH_SQUARED));
+            if (hit == null || best != null && hit.distance() >= best.distance()) continue;
+            Vec3 contact = eye.add(direction.scale(hit.distance()));
+            HitResult obstruction = client.level.clip(new ClipContext(eye, contact,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, client.player));
+            if (obstruction.getType() == HitResult.Type.BLOCK
+                    && CoopRagdollAim.blockedBefore(hit.distance(), eye.distanceTo(obstruction.getLocation()))) continue;
+            best = new Selection(player, true, hit.distance());
+        }
+        return best;
+    }
+
+    private static boolean validPlayer(Minecraft client, Player target) {
+        return target != null && target != client.player && target.isAlive() && !target.isSpectator()
+                && !target.isInvisibleTo(client.player) && target.level() == client.level;
     }
 
     public static boolean highlight(Entity entity) {
         return entity != null && entity == target(Minecraft.getInstance());
+    }
+
+    public static void extractTargetHint(GuiGraphicsExtractor graphics) {
+        Minecraft client = Minecraft.getInstance();
+        if (!canInteract(client) || client.gui.screen() != null || client.gui.hud.isHidden()) return;
+        Selection selection = selection(client);
+        if (selection == null || !selection.ragdoll()) return;
+        Component label = Component.translatable("abjection.coop.ragdoll_target", selection.player().getDisplayName());
+        int width = client.font.width(label);
+        int x = (graphics.guiWidth() - width) / 2;
+        int y = graphics.guiHeight() / 2 + 17;
+        graphics.fill(x - 5, y - 3, x + width + 5, y + client.font.lineHeight + 3, 0xB8101113);
+        graphics.outline(x - 5, y - 3, width + 10, client.font.lineHeight + 6, 0xCFFFFFFF);
+        graphics.text(client.font, label, x, y, 0xFFFFFFFF, true);
+        graphics.outline(graphics.guiWidth() / 2 - 9, graphics.guiHeight() / 2 - 9, 18, 18, 0xAFFFFFFF);
     }
 
     /** Only called while vanilla attempts to open inventory from the configurable inventory key. */

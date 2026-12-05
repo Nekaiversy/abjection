@@ -4,6 +4,9 @@ import com.mojang.authlib.GameProfile;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
+import io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls;
+import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
+import io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility;
 import java.util.List;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -20,6 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 
 /** Real transformed gaze rendering, inventory key, server denial, and thought voice channels. */
@@ -71,6 +75,22 @@ public final class CoopInteractionClientGameTest implements FabricClientGameTest
                     }
                 });
                 context.takeScreenshot("coop-gaze-white-outline");
+                if (OptionalMedicalCompatibility.ragdollifiedSupported()) {
+                    world.getServer().runOnServer(server -> {
+                        ServerMedicalSystem.get(patient).adminSetMode(
+                                io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode.UNCONSCIOUS);
+                        ServerMedicalSystem.syncNow(patient);
+                    });
+                }
+                verifyRagdollTarget(context, patient);
+                if (OptionalMedicalCompatibility.ragdollifiedSupported()) {
+                    world.getServer().runOnServer(server -> {
+                        ServerMedicalSystem.healFully(patient);
+                        ServerMedicalSystem.syncNow(patient);
+                    });
+                    context.waitFor(c -> nativeBody(c, patient.getId()) == null
+                            && CoopInteractionClient.target(c) == c.level.getEntity(patient.getId()));
+                }
                 context.getInput().holdKey(options -> options.keyInventory);
                 try {
                     context.waitFor(c -> thought().active());
@@ -119,6 +139,68 @@ public final class CoopInteractionClientGameTest implements FabricClientGameTest
                 world.getServer().runOnServer(s -> patient.level().removePlayerImmediately(patient, Entity.RemovalReason.DISCARDED));
             }
         }
+    }
+
+    private static void verifyRagdollTarget(ClientGameTestContext context, ServerPlayer patient) {
+        if (!OptionalMedicalCompatibility.ragdollifiedSupported()) {
+            System.out.println("REAL_COOP_RAGDOLL_TARGET_SKIPPED: supported Ragdollified client not installed");
+            return;
+        }
+        context.waitFor(c -> {
+            if (!(c.level.getEntity(patient.getId()) instanceof Player player)) return false;
+            Object body = nativeBody(c, patient.getId());
+            var visual = ClientMedicalVisuals.forLiving(player);
+            if (body == null || visual == null || visual.ragdollSerial() <= 0) return false;
+            try { return visual.collapsed()
+                    && visual.ragdollSerial() == (int) body.getClass().getMethod("getBodySerial").invoke(body); }
+            catch (ReflectiveOperationException error) { throw new AssertionError("Could not verify the medical ragdoll fixture", error); }
+        });
+        context.waitTicks(5);
+        context.runOnClient(c -> {
+            if (!(c.level.getEntity(patient.getId()) instanceof Player player))
+                throw new AssertionError("Remote ragdoll player disappeared from the client level");
+            try {
+                Object body = nativeBody(c, patient.getId());
+                int serial = (int) body.getClass().getMethod("getBodySerial").invoke(body);
+                var visual = ClientMedicalVisuals.forLiving(player);
+                if (serial <= 0 || visual == null || visual.ragdollSerial() != serial)
+                    throw new AssertionError("Live medical ragdoll serial did not match the remote patient's snapshot");
+                ClientMedicalRagdolls.tick();
+                c.hitResult = null;
+                var eye = c.player.getEyePosition();
+                var end = eye.add(c.player.getViewVector(1).normalize().scale(4.5));
+                if (ClientMedicalRagdolls.aimedPart(player, eye, end, 4) == null)
+                    throw new AssertionError("Looking at the native ragdoll did not hit one of its physical parts");
+                if (CoopInteractionClient.target(c) != player)
+                    throw new AssertionError("Native ragdoll was not resolved to its original player for co-op selection");
+                CoopInteractionClient.clearFeedback();
+            } catch (ReflectiveOperationException error) { throw new AssertionError("Native ragdoll targeting failed", error); }
+        });
+        context.takeScreenshot("coop-ragdoll-target-indicator");
+        context.getInput().holdKey(options -> options.keyInventory);
+        try {
+            context.waitFor(c -> thought().active());
+            context.runOnClient(c -> {
+                if (c.gui.screen() != null) throw new AssertionError("Aimed-at ragdoll opened the helper's own inventory");
+            });
+        } finally {
+            context.getInput().releaseKey(options -> options.keyInventory);
+        }
+        context.waitTicks(10);
+        context.runOnClient(c -> {
+            ClientMedicalVisuals.reset();
+            ClientMedicalRagdolls.tick();
+            CoopInteractionClient.clearFeedback();
+        });
+        System.out.println("REAL_COOP_RAGDOLL_TARGET_PASS: native_part_hit;original_player_resolution;hidden_player_entity_fallback;inventory_key_cancelled");
+    }
+
+    private static Object nativeBody(Minecraft client, int entityId) {
+        try {
+            Class<?> manager = Class.forName("com.raiiiden.ragdollified.client.ClientRagdollManager");
+            return manager.getMethod("get", int.class).invoke(null, entityId);
+        } catch (ClassNotFoundException missingOptionalMod) { return null; }
+        catch (ReflectiveOperationException error) { throw new AssertionError("Could not inspect the native ragdoll fixture", error); }
     }
 
     private static CinematicThought thought() {
