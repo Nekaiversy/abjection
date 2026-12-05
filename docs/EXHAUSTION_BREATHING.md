@@ -30,12 +30,16 @@ Light breathing starts below 75% energy, medium below the shared 45% energy or
 nonzero impairment target keeps the post effect enabled, so medium breathing
 cannot begin ahead of its visual effect.
 
-For a healthy, unloaded body, continuous ground sprinting spends 1.3 percentage
-points of energy per second; walking spends 0.3. A jump adds 0.45 percentage
+For a healthy, unloaded body, continuous ground sprinting spends 0.65 percentage
+points of energy per second; walking spends 0.1. A jump adds 0.25 percentage
 points once, rather than charging every airborne tick. Sprint jumping once per
-ten ticks leaves 56% energy after twenty seconds, versus the previous 52%.
+ten ticks leaves 77% energy after twenty seconds, versus the previous 56%.
 Energy does not regenerate during exertion. Resting recovery remains subject to
-oxygen delivery, hydration, nutrition and fatigue. Base oxygen recovery is now
+oxygen delivery, hydration, nutrition and fatigue; its healthy base rate is now
+3 percentage points per second, up from 0.9. An otherwise healthy player recovers
+from empty stamina in roughly 34 seconds, while oxygen depletion, malnutrition,
+dehydration, fatigue and cardiac arrest retain their existing restrictions.
+The existing sleep minimum is unchanged. Base oxygen recovery remains
 0.7 percentage points per second, down from 1.6, before medical modifiers.
 
 Validation for `0.4.83-neku.6`: `gradlew build` passed all 723 JUnit tests.

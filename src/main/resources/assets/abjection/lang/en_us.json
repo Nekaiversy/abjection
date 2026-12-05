@@ -59,6 +59,8 @@
   "abjection.procedure.rotate_hand": "Shift + wheel: twist the arm around its axis (5° per notch). Shift + middle-drag: fine rotation.",
   "abjection.hand_debug.title": "Hand debug",
   "abjection.hand_debug.axial": "Axial rotation: %s°",
+  "abjection.hand_debug.position": "Palm: %s, %s",
+  "abjection.hand_debug.pose": "R %s°  P %s°  Y %s°",
   "abjection.hand_debug.controls": "Shift + wheel: rotate (5°)",
   "abjection.procedure.guide.antiseptic": "Hold the bottle at the marker. Aim the nozzle inside the box and right-click to spray.",
   "abjection.procedure.guide.potion": "LMB: bring the bottle to the wound. Mouse wheel: tilt; keep the pouring angle steady.",

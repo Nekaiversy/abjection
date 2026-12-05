@@ -59,6 +59,8 @@
   "abjection.procedure.rotate_hand": "Shift + колесо: повернуть руку вокруг её оси (5° за шаг). Shift + СКМ и движение мыши: плавный поворот.",
   "abjection.hand_debug.title": "Отладка руки",
   "abjection.hand_debug.axial": "Поворот по оси: %s°",
+  "abjection.hand_debug.position": "Ладонь: %s, %s",
+  "abjection.hand_debug.pose": "Н %s°  Т %s°  Р %s°",
   "abjection.hand_debug.controls": "Shift + колесо: поворот (5°)",
   "abjection.procedure.guide.antiseptic": "Удерживайте флакон за метку. Наведите распылитель в рамку и нажмите ПКМ.",
   "abjection.procedure.guide.potion": "ЛКМ: поднесите бутылку к ране. Колесо: наклон; удерживайте подходящий угол для струи.",

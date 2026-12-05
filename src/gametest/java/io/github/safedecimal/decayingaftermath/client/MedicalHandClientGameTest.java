@@ -49,8 +49,12 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 state.forEachText(text -> texts.add(text(text)));
                 if (debugTitle.startsWith("abjection.") || !texts.contains(debugTitle) || !texts.contains(debugAngle))
                     throw new AssertionError("Inventory hand debug is missing or not bound to the live angle: " + texts);
+                assertInventoryPositionPose(client, inventory);
             });
+            context.runOnClient(client -> client.player.inventoryMenu.setCarried(
+                    client.player.inventoryMenu.getSlot(36).getItem().copy()));
             context.takeScreenshot("medical-hand-inventory-debug");
+            context.runOnClient(client -> client.player.inventoryMenu.setCarried(net.minecraft.world.item.ItemStack.EMPTY));
             var procedure = context.computeOnClient(client -> {
                 var screen = new MedicalProcedureScreen(inventory, 36, BodyPart.LEFT_ARM, TreatmentKind.ANTISEPTIC);
                 client.gui.setScreen(screen);
@@ -71,6 +75,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 if (Math.abs(HandAxisRotation.shared().angle() - calibrated) > .0001f)
                     throw new AssertionError("Ordinary wheel unexpectedly rotated the wrist");
                 assertFrameInterpolation(client, procedure);
+                assertProcedurePositionPose(client, procedure);
             });
             context.takeScreenshot("medical-hand-procedure-calibration");
             context.runOnClient(client -> procedure.onClose());
@@ -81,7 +86,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 closeDegrees(originalAngle, HandAxisRotation.shared().angle(), 10, "Reopening inventory reset calibration");
                 client.gui.setScreen(null);
             });
-            System.out.println("MEDICAL_HAND_GPU_PASS: native_shift_wheel_5deg;shared_inventory_procedure_calibration;live_debug_text;actual_frame_partial_interpolation;ordinary_wheel_preserved");
+            System.out.println("MEDICAL_HAND_GPU_PASS: native_shift_wheel_5deg;shared_inventory_procedure_calibration;live_debug_text;actual_frame_partial_interpolation;ordinary_wheel_preserved;stopped_inventory_and_procedure_position_drives_tilt;held_injection_and_amputation_have_no_tilt_preset;pickup_does_not_move_palm");
         } finally {
             context.getInput().releaseShift();
             context.runOnClient(client -> {
@@ -120,10 +125,73 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
     }
 
     private static GuiRenderState extract(Minecraft client, net.minecraft.client.gui.screens.Screen screen, float frameDuration) {
+        return extract(client,screen,40,40,frameDuration);
+    }
+
+    private static GuiRenderState extract(Minecraft client, net.minecraft.client.gui.screens.Screen screen,
+            int mouseX,int mouseY,float frameDuration) {
         var state = new GuiRenderState();
-        var graphics = new GuiGraphicsExtractor(client, state, 40, 40);
-        screen.extractRenderState(graphics, 40, 40, frameDuration);
+        var graphics = new GuiGraphicsExtractor(client, state, mouseX, mouseY);
+        screen.extractRenderState(graphics, mouseX, mouseY, frameDuration);
         return state;
+    }
+
+    private static void assertInventoryPositionPose(Minecraft client,MedicalInventoryScreen inventory) {
+        var first=lastHand(extract(client,inventory,40,40,.1f));
+        var second=lastHand(extract(client,inventory,inventory.width-40,inventory.height-40,.1f));
+        assertNativePose(first,HandPositionPose.at(40,40,inventory.width,inventory.height,false));
+        assertNativePose(second,HandPositionPose.at(inventory.width-40,inventory.height-40,inventory.width,inventory.height,false));
+        if(Math.abs(first.rotationX()-second.rotationX())<1 || Math.abs(first.rotationY()-second.rotationY())<1)
+            throw new AssertionError("Stopped inventory cursor retained a fixed pickup inclination");
+        var carried=client.player.inventoryMenu.getCarried();
+        try {
+            client.player.inventoryMenu.setCarried(client.player.inventoryMenu.getSlot(36).getItem().copy());
+            var holding=lastHand(extract(client,inventory,40,40,.1f));
+            if(first.rotationX()!=holding.rotationX() || first.rotationY()!=holding.rotationY()
+                    || first.x0()!=holding.x0() || first.y0()!=holding.y0() || first.scale()!=holding.scale())
+                throw new AssertionError("Pickup applied an independent hand tilt, offset or scale animation");
+        } finally {client.player.inventoryMenu.setCarried(carried);}
+    }
+
+    private static void assertProcedurePositionPose(Minecraft client,MedicalProcedureScreen procedure) {
+        var hand=(CuHandMotion)field(procedure,"hand");
+        String[] names={"previousX","x","previousY","y","vx","vy"};
+        double[] old=new double[names.length];
+        for(int index=0;index<names.length;index++)old[index]=(double)field(hand,names[index]);
+        var originalKind=field(procedure,"kind");
+        boolean held=(boolean)field(procedure,"holding");
+        double localX=(double)field(procedure,"gripLocalX"),localY=(double)field(procedure,"gripLocalY");
+        try {
+            set(hand,"previousX",-160d);set(hand,"x",-160d);set(hand,"previousY",-80d);set(hand,"y",-80d);
+            set(hand,"vx",0d);set(hand,"vy",0d);
+            var first=lastHand(extract(client,procedure,.1f));
+            assertNativePose(first,HandPositionPose.at(88,108,256,256,false));
+            set(hand,"previousX",160d);set(hand,"x",160d);set(hand,"previousY",80d);set(hand,"y",80d);
+            var second=lastHand(extract(client,procedure,.1f));
+            assertNativePose(second,HandPositionPose.at(168,148,256,256,false));
+            if(Math.abs(first.rotationY()-second.rotationY())<1)
+                throw new AssertionError("Stopped procedure hand inclination still depends on velocity");
+            // Keep the actual grip identical while the tool category changes; no +65/+100 presets may reappear.
+            set(procedure,"holding",true);
+            double objectX=(double)field(procedure,"objectX"),objectY=(double)field(procedure,"objectY");
+            for(var kind:new TreatmentKind[]{TreatmentKind.ANTISEPTIC,TreatmentKind.FENTANYL,TreatmentKind.AMPUTATION}) {
+                set(procedure,"kind",kind);
+                set(procedure,"gripLocalX",168-objectX-(kind.injection()?11.5:16));
+                set(procedure,"gripLocalY",148-objectY-(kind.injection()?123:16));
+                assertNativePose(lastHand(extract(client,procedure,.1f)),HandPositionPose.at(168,148,256,256,false));
+            }
+        } finally {
+            for(int index=0;index<names.length;index++)set(hand,names[index],old[index]);
+            set(procedure,"kind",originalKind);set(procedure,"holding",held);
+            set(procedure,"gripLocalX",localX);set(procedure,"gripLocalY",localY);
+        }
+    }
+
+    private static void assertNativePose(GuiSkinRenderState hand,HandPositionPose expected) {
+        float roll=hand.playerModel().root().getChild("hand_pose").zRot;
+        if(Math.abs(hand.rotationX()-expected.pitch())>.0001f || Math.abs(hand.rotationY()-expected.yaw())>.0001f
+                || Math.abs(Math.IEEEremainder(roll-Math.PI-expected.roll(),Math.PI*2))>.0001)
+            throw new AssertionError("Native hand pose does not follow the rendered palm: "+expected+", "+hand);
     }
 
     private static GuiSkinRenderState lastHand(GuiRenderState state) {

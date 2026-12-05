@@ -393,8 +393,8 @@ public final class MedicalProcedureScreen extends Screen {
             }
         }
         ProcedureVisuals.beginWorkArea(graphics);
-        float handAngle=hand.visualRotation(partialTick,isWrap())+(kind.injection()?(float)Math.toRadians(65):isAmputation()?(float)Math.toRadians(100):0);
-        CuMedicalHand.extract(graphics,handX,handY,handAngle,handRotation.angle(),holding||injecting||isAmputation());
+        var handPose=HandPositionPose.at(handX,handY,256,256,false);
+        CuMedicalHand.extract(graphics,handX,handY,handPose,handRotation.angle(),holding||injecting||isAmputation());
         if(New3dSystem.enabled()) graphics.nextStratum();
         // Held items stay readable in front of the translucent arm, at the same frame-time grip.
         if(draggingTool()) {

@@ -22,9 +22,10 @@ class UnconsciousVisionAssetTest {
             assertEquals(Set.of(PostChain.MAIN_TARGET_ID), PostChain.getReferencedExternalTargets(chain));
             assertEquals(2, chain.passes().size());
             var dynamic = chain.passes().getFirst();
-            assertEquals(Identifier.parse("abjection:post/survival_vision"), dynamic.fragmentShaderId());
+            assertEquals(Identifier.parse("abjection:post/survival_dynamic"), dynamic.fragmentShaderId());
             assertEquals(Identifier.parse("swap"), dynamic.outputTarget());
             assertTrue(dynamic.uniforms().containsKey("VisionConfig"));
+            assertEquals(2, dynamic.uniforms().get("VisionConfig").size());
             assertEquals(Identifier.parse("minecraft:post/blit"), chain.passes().getLast().fragmentShaderId());
         }
     }
@@ -40,6 +41,19 @@ class UnconsciousVisionAssetTest {
             assertTrue(source.contains("if (Lens.x > 0.0)"));
             assertTrue(source.contains("if (Lens.x < 0.0)"));
             assertTrue(source.contains("float cell = max(2.0, InSize.y * pixelScale / 720.0)"));
+        }
+    }
+
+    @Test void dynamicAirShaderHasIndependentVignetteAndLeavesTheCentreVisible() throws Exception {
+        var shader = getClass().getResourceAsStream("/assets/abjection/shaders/post/survival_dynamic.fsh");
+        assertNotNull(shader);
+        try (var reader = new InputStreamReader(shader, StandardCharsets.UTF_8)) {
+            var text = new StringWriter();
+            reader.transferTo(text);
+            String source = text.toString();
+            assertTrue(source.contains("vec4 Air;"));
+            assertTrue(source.contains("smoothstep(0.30, 1.0, length((uv - 0.5) * 2.0))"));
+            assertTrue(source.contains("color * (1.0 - clamp(Air.x, 0.0, 1.0) * airEdge)"));
         }
     }
 

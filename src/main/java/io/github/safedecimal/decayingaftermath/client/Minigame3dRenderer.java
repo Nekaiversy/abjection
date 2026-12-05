@@ -36,22 +36,23 @@ public final class Minigame3dRenderer {
 
     public static void draw3dHandAt(GuiGraphicsExtractor g, double x, double y, float rotationRad,
             float axialRotationRad, boolean grasp, float graspAnim) {
+        draw3dHandAt(g,x,y,new HandPositionPose(x,y,rotationRad,14,34),axialRotationRad,grasp);
+    }
+
+    public static void draw3dHandAt(GuiGraphicsExtractor g, double x, double y, HandPositionPose handPose,
+            float axialRotationRad, boolean grasp) {
         var player = Minecraft.getInstance().player;
         if (player == null) return;
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         Identifier skin = player.getSkin().body().texturePath();
 
         g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y + graspAnim * 6.0f);
-        g.pose().rotate(rotationRad);
+        g.pose().translate((float) x, (float) y);
+        g.pose().rotate(handPose.roll());
 
         float m00 = g.pose().m00(), m01 = g.pose().m01();
         float m10 = g.pose().m10(), m11 = g.pose().m11();
         boolean mirrored = (m00 * m11 - m01 * m10) < 0f;
-        // Apply Minecraft first-person diagonal tilt around (0, 0) so fingertips stay on the cursor/grip point.
-        float firstPersonRoll = mirrored ? 0.45f : -0.45f;
-        g.pose().rotate(firstPersonRoll);
-
         float matScale = Math.max(0.15f, (float) Math.hypot(g.pose().m00(), g.pose().m01()));
         float totalAngleRad = (float) Math.atan2(-g.pose().m10(), g.pose().m11());
 
@@ -65,12 +66,11 @@ public final class Minigame3dRenderer {
         int x1 = Math.round(center.x + halfExtent);
         int y1 = Math.round(center.y + halfExtent);
 
-        // Positive rx pitches downward when grabbing; idle stays relaxed upright-back.
-        float rx = 14f - graspAnim * 26f;
-        float ry = (mirrored ? -1f : 1f) * (34f - graspAnim * 6f);
-        float pressScale = 1.0f - 0.05f * graspAnim;
+        // Grabbing changes the interaction only; the same physical reach determines the pose.
+        float rx = handPose.pitch();
+        float ry = mirrored ? -handPose.yaw() : handPose.yaw();
         if (x1 > x0 && y1 > y0) {
-            g.skin(model, skin, 144f * matScale * pressScale, rx, ry, -0.507f, x0, y0, x1, y1);
+            g.skin(model, skin, 144f * matScale, rx, ry, -0.507f, x0, y0, x1, y1);
         }
         g.pose().popMatrix();
     }

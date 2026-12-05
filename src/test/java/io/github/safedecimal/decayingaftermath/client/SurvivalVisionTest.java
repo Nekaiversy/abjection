@@ -72,6 +72,43 @@ class SurvivalVisionTest {
         }
     }
 
+    @Test void blackAirVignetteBeginsBelowTenPercentAndReachesBlackAtEmptyAir() {
+        assertEquals(0f, target(37f, 1f, 1f, 300).vignette());
+        assertEquals(0f, target(37f, 1f, 1f, 30).vignette());
+        assertEquals(.5f, target(37f, 1f, 1f, 15).vignette(), .00001f);
+        assertEquals(1f, target(37f, 1f, 1f, 0).vignette());
+        assertEquals(1f, target(37f, 1f, 1f, -20).vignette());
+        assertEquals(.5f, target(37f, 1f, .05f, 300).vignette(), .00001f);
+        float previous = 0;
+        for (int air = 30; air >= 0; air--) {
+            float current = target(37f, 1f, 1f, air).vignette();
+            assertTrue(current >= previous);
+            assertTrue(current - previous < .051f, "The final air bubble must not switch darkness in one step");
+            previous = current;
+        }
+    }
+
+    @Test void vignetteAloneFadesWithFrameTimeAndKeepsThePostPassUntilRecovered() {
+        var regular = new SurvivalVisionState();
+        var slowFrames = new SurvivalVisionState();
+        regular.setTarget(2, 0, 0, 1);
+        slowFrames.setTarget(2, 0, 0, 1);
+        assertTrue(regular.active());
+        regular.advance(1f / 60f);
+        assertTrue(regular.current().vignette() > 0 && regular.current().vignette() < 1);
+        for (int frame = 1; frame < 30; frame++) regular.advance(1f / 60f);
+        for (int frame = 0; frame < 5; frame++) slowFrames.advance(.1f);
+        assertEquals(regular.current().vignette(), slowFrames.current().vignette(), .0001f);
+        float dark = regular.current().vignette();
+        regular.clearTarget();
+        regular.advance(.01f);
+        assertTrue(regular.current().vignette() < dark && regular.current().vignette() > 0);
+        assertTrue(regular.active());
+        for (int frame = 0; frame < 240; frame++) regular.advance(1f / 60f);
+        assertEquals(0, regular.current().vignette());
+        assertFalse(regular.active());
+    }
+
     @Test void depressionPresetsRemainIndependentAndStackable() {
         var seasonal = body(37f, 1f, 1f, DepressionType.SEASONAL, BodySnapshot.Mode.CONSCIOUS);
         var deep = body(37f, 1f, 1f, DepressionType.NONE, BodySnapshot.Mode.CONSCIOUS);

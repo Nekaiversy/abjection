@@ -49,7 +49,7 @@ public final class SurvivalVision {
         } else {
             var body = ClientMedicalState.snapshot();
             VisionTarget target = target(body, player.getAirSupply(), player.getMaxAirSupply());
-            STATE.setTarget(target.pixelSize(), target.pixelAmount(), target.blurRadius());
+            STATE.setTarget(target.pixelSize(), target.pixelAmount(), target.blurRadius(), target.vignette());
             if (body.mode() != BodySnapshot.Mode.CONSCIOUS || body.voluntarySleeping()
                     || body.cardiacArrest() || player.isUnderWater() || player.isSleeping()) clearBreath();
             else {
@@ -101,7 +101,9 @@ public final class SurvivalVision {
             pixelAmount = pixelAmount + (1f - pixelAmount) * critical;
             blurRadius = blurRadius + (7f - blurRadius) * critical;
         }
-        return new VisionTarget(pixelSize, pixelAmount, blurRadius);
+        // Either depleted underwater air or depleted medical oxygen can close the outer vision.
+        float airVignette = smoothstep((.10f - Math.min(remainingAir, oxygen)) / .10f);
+        return new VisionTarget(pixelSize, pixelAmount, blurRadius, airVignette);
     }
 
     static void appendMood(List<Identifier> effects, BodySnapshot body) {
@@ -133,7 +135,8 @@ public final class SurvivalVision {
 
     public static void updateDynamicUniform(SurvivalVisionPostPassAccess pass) {
         var values = STATE.current();
-        pass.abjection$updateVisionUniform(values.pixelSize(), values.pixelAmount(), values.blurRadius(), breathPhase);
+        pass.abjection$updateVisionUniform(values.pixelSize(), values.pixelAmount(), values.blurRadius(), breathPhase,
+                values.vignette());
     }
 
     private static float smoothstep(float value) {
@@ -147,7 +150,10 @@ public final class SurvivalVision {
 
     private static Identifier effectId(String name) { return Identifier.fromNamespaceAndPath("abjection", name); }
 
-    record VisionTarget(float pixelSize, float pixelAmount, float blurRadius) {
+    record VisionTarget(float pixelSize, float pixelAmount, float blurRadius, float vignette) {
+        VisionTarget(float pixelSize, float pixelAmount, float blurRadius) {
+            this(pixelSize, pixelAmount, blurRadius, 0f);
+        }
         private static final VisionTarget NEUTRAL = new VisionTarget(2f, 0f, 0f);
     }
 }

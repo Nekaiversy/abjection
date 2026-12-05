@@ -181,16 +181,21 @@ public final class DefibScreen extends Screen {
         text(g,Component.translatable(KEY+"cu_exit").getString(),0,-493,24,850,0xFFFFFFFF);
         if(!aborted) {
             boolean grasp=automatic?stage().ordinal()<=1:hx<=-60;
-            extractHand(g,128+hx*.25,128-hy*.25,hand.visualRotation(partialTick),state.leftHand(),grasp&&pressed);
+            extractHand(g,128+hx*.25,128-hy*.25,state.leftHand(),grasp&&pressed);
         }
         g.pose().popMatrix();
     }
-    static void extractHand(GuiGraphicsExtractor g,double x,double y,float rotation,boolean leftHand,boolean grasp) {
-        g.pose().pushMatrix();g.pose().translate((float)x,(float)y);g.pose().rotate(rotation);
+    static void extractHand(GuiGraphicsExtractor g,double x,double y,boolean leftHand,boolean grasp) {
+        var handPose=HandPositionPose.at(x,y,256,256,leftHand);
+        g.pose().pushMatrix();g.pose().translate((float)x,(float)y);g.pose().rotate(handPose.roll());
         if(leftHand)g.pose().scale(-1,1);
         // Same 4x12 Minecraft block arm as inventory and every other medical minigame.
-        CuMedicalHand.extract(g,0,0,0,grasp);
+        CuMedicalHand.extract(g,0,0,new HandPositionPose(x,y,0,handPose.pitch(),handPose.yaw()),HandAxisRotation.shared().angle(),grasp);
         g.pose().popMatrix();
+    }
+    /** Compatibility for native input probes; inclination is now determined by the grip position. */
+    static void extractHand(GuiGraphicsExtractor g,double x,double y,float ignoredVelocityRotation,boolean leftHand,boolean grasp) {
+        extractHand(g,x,y,leftHand,grasp);
     }
     private void drawAed(GuiGraphicsExtractor g) {
         sprite(g,"aed_container_line",0,0,774,768,129,128,0xFFFFFFFF);

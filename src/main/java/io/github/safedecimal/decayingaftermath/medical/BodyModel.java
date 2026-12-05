@@ -663,14 +663,14 @@ public final class BodyModel {
                 - (1-(1-lungCollapse)*survival.lungFunction())*.0005f - (effectiveEnv.breathable()?0:.0008f));
         if (moving && oxygen < .7f) oxygen = unit(oxygen - (sprinting ? .00018f : .00006f));
         boolean exertion = moving && mode != Mode.UNCONSCIOUS;
-        float recovery = exertion || cardiacTicks < 0 ? 0 : .00045f * oxygen * survival.oxygenDelivery(1-lungCollapse)
+        float recovery = exertion || cardiacTicks < 0 ? 0 : .0015f * oxygen * survival.oxygenDelivery(1-lungCollapse)
                 * Math.min(1,survival.hydration()*2)*Math.min(1,survival.nutrition()*2)*(1-survival.fatigue()*.7f);
         if (voluntarySleeping && cardiacTicks >= 0) recovery = Math.max(recovery, .00085f);
         float load=1+Math.max(0,effectiveEnv.encumbrance()-.5f)*.6f;
         // Continuous ground sprinting costs reserves too; a jump is one modest extra debit,
         // not a multiplier repeated throughout every airborne tick.
-        float jumpCost = effectiveEnv.jumping() && mode == Mode.CONSCIOUS ? .0045f : 0;
-        energy = unit(energy + recovery - ((exertion ? sprinting ? .00065f : .00015f : 0)+jumpCost)*load
+        float jumpCost = effectiveEnv.jumping() && mode == Mode.CONSCIOUS ? .0025f : 0;
+        energy = unit(energy + recovery - ((exertion ? sprinting ? .000325f : .00005f : 0)+jumpCost)*load
                 - Math.max(0,activeDrug-.3f)*.00012f - sepsis()*.00018f - survival.systemicStress()*.00018f);
         if(survival.nutrition()<.08f) energy=unit(energy-.0001f);
         if(mode!=Mode.LAST_STANDING&&mode!=Mode.DYING) {

@@ -58,10 +58,10 @@ public final class SurvivalBreathClientGameTest implements FabricClientGameTest 
                 if (!(firstPass instanceof SurvivalVisionPostPassAccess access))
                     throw new AssertionError("Native post pass was not transformed");
                 var buffer = uniforms(firstPass).get("VisionConfig");
-                if (buffer == null || buffer.isClosed() || buffer.size() < 16
+                if (buffer == null || buffer.isClosed() || buffer.size() < 32
                         || (buffer.usage() & GpuBuffer.USAGE_COPY_DST) == 0)
                     throw new AssertionError("Dynamic lens uniform is not writable");
-                access.abjection$updateVisionUniform(3.25f, .6f, 2f, .25f);
+                access.abjection$updateVisionUniform(3.25f, .6f, 2f, .25f, .4f);
                 controllingAir.set(true);
                 air.set(120);
                 client.player.setAirSupply(120);
@@ -72,6 +72,28 @@ public final class SurvivalBreathClientGameTest implements FabricClientGameTest 
                 var mild = SurvivalVision.currentValues();
                 if (mild.pixelSize() >= 4.1f || mild.pixelAmount() <= 0f || mild.blurRadius() <= 0f)
                     throw new AssertionError("Ordinary breath loss did not retain fine pixels: " + mild);
+                if (mild.vignette() != 0f) throw new AssertionError("Air vignette began above ten percent");
+                air.set(30);
+                client.player.setAirSupply(30);
+            });
+            context.waitTicks(8);
+            context.runOnClient(client -> {
+                if (SurvivalVision.currentValues().vignette() != 0f)
+                    throw new AssertionError("Air vignette began before the ten-percent boundary");
+            });
+            context.takeScreenshot("survival-breath-air-10pct");
+            context.runOnClient(client -> {
+                air.set(15);
+                client.player.setAirSupply(15);
+                SurvivalVision.request(client, new ArrayList<>(), .01f);
+                float enteringVignette = SurvivalVision.currentValues().vignette();
+                if (enteringVignette <= 0f || enteringVignette >= .5f)
+                    throw new AssertionError("Half-air vignette snapped instead of fading in: " + enteringVignette);
+            });
+            context.waitFor(client -> SurvivalVision.currentValues().vignette() > .48f, 100);
+            context.takeScreenshot("survival-breath-air-5pct");
+            context.runOnClient(client -> {
+                var mild = SurvivalVision.currentValues();
                 air.set(0);
                 client.player.setAirSupply(0);
                 SurvivalVision.request(client, new ArrayList<>(), .01f);
@@ -79,7 +101,8 @@ public final class SurvivalBreathClientGameTest implements FabricClientGameTest 
                 if (entering.pixelSize() <= mild.pixelSize() || entering.pixelSize() >= 9f)
                     throw new AssertionError("Critical air transition snapped: " + mild + " -> " + entering);
             });
-            context.waitFor(client -> SurvivalVision.currentValues().pixelSize() > 8.5f, 100);
+            context.waitFor(client -> SurvivalVision.currentValues().pixelSize() > 8.5f
+                    && SurvivalVision.currentValues().vignette() > .98f, 100);
             context.takeScreenshot("survival-breath-critical");
             context.runOnClient(client -> air.set(300));
             context.waitFor(client -> !client.gameRenderer.getRequestedPostEffects().contains(SurvivalVision.DYNAMIC), 200);
@@ -288,7 +311,7 @@ public final class SurvivalBreathClientGameTest implements FabricClientGameTest 
                     throw new AssertionError("A cancelled scream or delayed echo replayed after waking");
             });
             System.out.println("DEPRESSION_AUDIO_NATIVE_PASS: gui_and_monitor_and_score_pitch_1;no_protected_echo;heartbeat_and_procedure_detuned_and_echoed;timed_voice_pitch_1_with_echo;new_sounds_protected;healed_pitch_and_echo_restored");
-            System.out.println("SURVIVAL_BREATH_GPU_PASS: writable_native_postpass;fine_air_pixels;smooth_critical_transition;rendered_9px;recovered;inhale_exhale_native_camera_sync;no_duplicate_audio;supplied_loop_fades_without_overlap;female_burn_voice;repeated_damage_and_heal_no_overlap;unconscious_actor_stops_active_scream_and_echo;delayed_echo_removed_and_no_replay_on_wake");
+            System.out.println("SURVIVAL_BREATH_GPU_PASS: writable_native_postpass;fine_air_pixels;smooth_critical_transition;rendered_9px;air_vignette_zero_at10pct_half_at5pct_black_edges_at0;vignette_fades_in_and_out;recovered;inhale_exhale_native_camera_sync;no_duplicate_audio;supplied_loop_fades_without_overlap;female_burn_voice;repeated_damage_and_heal_no_overlap;unconscious_actor_stops_active_scream_and_echo;delayed_echo_removed_and_no_replay_on_wake");
         } finally {
             controllingAir.set(false);
             context.runOnClient(client -> {

@@ -23,18 +23,24 @@ class StaminaBreathingTest {
         var breathing = new StaminaBreathing();
         var runner = new BodyModel();
         var levels = new HashSet<StaminaBreathing.Intensity>();
-        for (int tick = 0; tick < 1500; tick++) {
+        // Slower ground-sprint depletion needs a sustained run to reach near-empty reserves.
+        for (int tick = 0; tick < 3200; tick++) {
             runner.tick(true,true);
             var breath = breathing.tick(runner.snapshot(), true, true, true);
             if (breath != null) levels.add(breath.intensity());
         }
         assertEquals(3, levels.size());
         assertEquals(StaminaBreathing.Intensity.HEAVY, breathing.intensity());
-        var healthy=body(1,1);
-        for (int tick = 0; tick < 800; tick++) breathing.tick(healthy, false, false, true);
+        assertTrue(runner.snapshot().energy()<=BreathingThresholds.HEAVY_ENERGY);
+        // Recover the same body instead of substituting a fully rested fixture.
+        for (int tick = 0; tick < 800; tick++) {
+            runner.tick(false,false);
+            breathing.tick(runner.snapshot(), false, false, true);
+        }
+        assertEquals(1f,runner.snapshot().energy(),.0001f);
         assertNull(breathing.intensity());
         assertEquals(0, breathing.exertion());
-        assertNull(breathing.tick(healthy, false, false, true));
+        assertNull(breathing.tick(runner.snapshot(), false, false, true));
     }
 
     @Test void depletedReservesKeepBreathingAfterThePlayerStops() {

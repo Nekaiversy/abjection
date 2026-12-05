@@ -425,10 +425,11 @@ class MedicalUiRenderingTest {
             int ox = (int) ((screen[0] - 256 * scale) / 2), oy = (int) ((screen[1] - 256 * scale) / 2);
             graphics.pose().translate(ox, oy).scale(scale, scale);
             ProcedureVisuals.beginWorkArea(graphics);
-            CuMedicalHand.extract(graphics, point[0], point[1], syringe ? (float) Math.toRadians(65) : 0, false);
+            CuMedicalHand.extract(graphics, point[0], point[1],
+                    HandPositionPose.at(point[0],point[1],256,256,false),0,syringe);
             String context = screen[0] + "x" + screen[1] + " at " + point[0] + "," + point[1] + ", syringe=" + syringe;
             assertTrue(graphics.visible(CuMedicalHand.HAND_FACE) > 0, context);
-            assertTrue(graphics.visible(CuMedicalHand.HAND_EDGE) > 0, context);
+            assertTrue(graphics.visible(syringe?0xC8A9F0C6:CuMedicalHand.HAND_EDGE) > 0, context);
         }
     }
 

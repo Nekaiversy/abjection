@@ -37,8 +37,8 @@ public abstract class SurvivalVisionPostPassMixin implements SurvivalVisionPostP
         GpuBuffer original = customUniforms.get("VisionConfig");
         if (original == null || original.isClosed()) return;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            ByteBuffer neutral = Std140Builder.onStack(stack, new Std140SizeCalculator().putVec4().get())
-                    .putVec4(2f, 0f, 0f, -1f).get();
+            ByteBuffer neutral = Std140Builder.onStack(stack, new Std140SizeCalculator().putVec4().putVec4().get())
+                    .putVec4(2f, 0f, 0f, -1f).putVec4(0f, 0f, 0f, 0f).get();
             GpuBuffer writable = RenderSystem.getDevice().createBuffer(
                     () -> "abjection survival vision config", ABJECTION_UNIFORM_USAGE, neutral);
             customUniforms.put("VisionConfig", writable);
@@ -58,13 +58,15 @@ public abstract class SurvivalVisionPostPassMixin implements SurvivalVisionPostP
     }
 
     @Override
-    public void abjection$updateVisionUniform(float pixelSize, float pixelAmount, float blurRadius, float breathPhase) {
+    public void abjection$updateVisionUniform(float pixelSize, float pixelAmount, float blurRadius, float breathPhase,
+            float vignette) {
         RenderSystem.assertOnRenderThread();
         GpuBuffer buffer = customUniforms.get("VisionConfig");
         if (buffer == null || buffer.isClosed()) return;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            ByteBuffer data = Std140Builder.onStack(stack, new Std140SizeCalculator().putVec4().get())
-                    .putVec4(pixelSize, pixelAmount, blurRadius, breathPhase >= 0f ? -1f - breathPhase : -1f).get();
+            ByteBuffer data = Std140Builder.onStack(stack, new Std140SizeCalculator().putVec4().putVec4().get())
+                    .putVec4(pixelSize, pixelAmount, blurRadius, breathPhase >= 0f ? -1f - breathPhase : -1f)
+                    .putVec4(vignette, 0f, 0f, 0f).get();
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
             encoder.writeToBuffer(buffer.slice(), data);
             encoder.submit();

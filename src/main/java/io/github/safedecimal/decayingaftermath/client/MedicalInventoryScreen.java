@@ -79,6 +79,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
         if(!minecraft.isWindowActive()) cursorRotation.cancel();
         if(cursorRotation.active()) {mouseX=(int)cursorRotation.anchorX();mouseY=(int)cursorRotation.anchorY();}
+        var handPose=HandPositionPose.at(mouseX,mouseY,width,height,false);
         validateMedicalCarry();
         var panel=MedicalPanelLayout.forScreen(width,height);
         MedicalPanelRenderer.extract(graphics,panel);
@@ -93,7 +94,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFB8F5C6,false);
         }
         graphics.pose().popMatrix();
-        extractHandDebug(graphics,panel);
+        extractHandDebug(graphics,panel,handPose);
         extractBodyTooltip(graphics,body,mouseX,mouseY);
         if(pendingSlot>=0) {
             graphics.item(dragged,mouseX-8,mouseY-8);
@@ -110,21 +111,30 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             graphics.pose().pushMatrix();
             graphics.pose().translate(mouseX,mouseY);
             graphics.pose().scale(CURSOR_SCALE,CURSOR_SCALE);
-            CuMedicalHand.extract(graphics,0,0,0,cursorRotation.angle(),pendingSlot>=0||!menu.getCarried().isEmpty());
+            CuMedicalHand.extract(graphics,0,0,handPose,cursorRotation.angle(),pendingSlot>=0||!menu.getCarried().isEmpty());
             graphics.pose().popMatrix();
             cursor.hide(minecraft.getWindow().handle());
         } else cursor.restore();
     }
 
-    private void extractHandDebug(GuiGraphicsExtractor graphics,MedicalPanelLayout.Box panel) {
+    private void extractHandDebug(GuiGraphicsExtractor graphics,MedicalPanelLayout.Box panel,HandPositionPose handPose) {
         graphics.pose().pushMatrix();
         graphics.pose().translate(panel.x(),panel.y()+panel.height()+3);
         graphics.pose().scale(panel.scale(),panel.scale());
-        graphics.fill(0,0,MedicalPanelLayout.SOURCE_WIDTH,39,0xD910181B);
-        graphics.text(font,Component.translatable("abjection.hand_debug.title"),4,3,0xFF9ED9BE,false);
+        graphics.fill(0,0,MedicalPanelLayout.SOURCE_WIDTH,53,0xD910181B);
+        graphics.text(font,Component.translatable("abjection.hand_debug.title"),4,2,0xFF9ED9BE,false);
         String degrees=String.format(java.util.Locale.ROOT,"%.1f",cursorRotation.degrees());
-        graphics.text(font,Component.translatable("abjection.hand_debug.axial",degrees),4,15,0xFFE4E9E4,false);
-        graphics.pose().pushMatrix();graphics.pose().translate(4,28);graphics.pose().scale(.75f,.75f);
+        graphics.text(font,Component.translatable("abjection.hand_debug.axial",degrees),4,13,0xFFE4E9E4,false);
+        graphics.text(font,Component.translatable("abjection.hand_debug.position",
+                String.format(java.util.Locale.ROOT,"%.0f",handPose.x()),
+                String.format(java.util.Locale.ROOT,"%.0f",handPose.y())),4,24,0xFFE4E9E4,false);
+        graphics.pose().pushMatrix();graphics.pose().translate(4,35);graphics.pose().scale(.65f,.65f);
+        graphics.text(font,Component.translatable("abjection.hand_debug.pose",
+                String.format(java.util.Locale.ROOT,"%.1f",Math.toDegrees(handPose.roll())),
+                String.format(java.util.Locale.ROOT,"%.1f",handPose.pitch()),
+                String.format(java.util.Locale.ROOT,"%.1f",handPose.yaw())),0,0,0xFFE4E9E4,false);
+        graphics.pose().popMatrix();
+        graphics.pose().pushMatrix();graphics.pose().translate(4,44);graphics.pose().scale(.75f,.75f);
         graphics.text(font,Component.translatable("abjection.hand_debug.controls"),0,0,0xFFADBDB5,false);
         graphics.pose().popMatrix();graphics.pose().popMatrix();
     }
