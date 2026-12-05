@@ -10,11 +10,12 @@ public final class SpeechImpairmentPolicy {
     private static final float MIN_CRITICAL_VITAL = .05f;
     private static final float CONSCIOUSNESS_THRESHOLD = .90f;
     private static final float MIN_CONSCIOUSNESS = .15f;
-    private static final float MAX_MASK_CHANCE = .82f;
+    private static final float MAX_DISTORTION_CHANCE = 1f;
+    private static final String DISTORTION_GLYPHS = "!?*#%&+/:~";
 
     private SpeechImpairmentPolicy() {}
 
-    /** Returns a stable 0..1 impairment level; sleep and unconsciousness use the separate full-mask rule. */
+    /** Returns a stable 0..1 impairment level; sleeping uses the separate full-mask rule. */
     public static float severity(BodySnapshot body) {
         Objects.requireNonNull(body, "body");
 
@@ -24,6 +25,7 @@ public final class SpeechImpairmentPolicy {
                         below(body.oxygen(), CRITICAL_OXYGEN, MIN_CRITICAL_VITAL)));
         if (body.mode() == BodySnapshot.Mode.LAST_STANDING) criticality = Math.max(criticality, .65f);
         if (body.mode() == BodySnapshot.Mode.DYING) criticality = Math.max(criticality, .85f);
+        if (body.mode() == BodySnapshot.Mode.UNCONSCIOUS) criticality = 1f;
         if (body.cardiacArrest()) criticality = 1f;
 
         float impairedConsciousness = below(body.consciousness(), CONSCIOUSNESS_THRESHOLD, MIN_CONSCIOUSNESS);
@@ -31,10 +33,14 @@ public final class SpeechImpairmentPolicy {
                 impairedConsciousness * .18f), 0f, 1f);
     }
 
-    /** Medical sleep and unconsciousness are treated as fully garbled speech. */
+    /** Medical sleep and unconsciousness remain severely impaired for the voice adapter. */
     public static boolean sleepingOrUnconscious(BodySnapshot body) {
         Objects.requireNonNull(body, "body");
         return body.voluntarySleeping() || body.mode() == BodySnapshot.Mode.UNCONSCIOUS;
+    }
+
+    private static boolean sleeping(BodySnapshot body) {
+        return body.voluntarySleeping();
     }
 
     /** Deterministic display-only distortion; the message's signed source text is never modified. */
@@ -47,11 +53,11 @@ public final class SpeechImpairmentPolicy {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(body, "body");
         if (isCommand(message)) return message;
-        if (externallySleeping || sleepingOrUnconscious(body)) return sleepingMask(message);
+        if (externallySleeping || sleeping(body)) return sleepingMask(message);
 
         float level = severity(body);
         if (level <= 0f) return message;
-        float maskChance = level * MAX_MASK_CHANCE;
+        float distortionChance = level * MAX_DISTORTION_CHANCE;
         StringBuilder result = new StringBuilder(message.length());
         long state = seed ^ ((long) message.hashCode() * 0x9E3779B97F4A7C15L);
         for (int offset = 0; offset < message.length();) {
@@ -64,16 +70,19 @@ public final class SpeechImpairmentPolicy {
             state += 0x9E3779B97F4A7C15L;
             long mixed = mix64(state);
             float sample = (mixed >>> 40) * 0x1.0p-24f;
-            boolean masked = sample < maskChance;
-            if (masked) result.append('_');
+            boolean distorted = sample < distortionChance;
+            if (distorted) {
+                int glyph = (int) (mixed & 0x7fffffffL) % DISTORTION_GLYPHS.length();
+                result.append(DISTORTION_GLYPHS.charAt(glyph));
+            }
             else result.appendCodePoint(codePoint);
-            if (masked) {
-                // Keep decomposed accents attached to the replacement rather than
-                // leaving combining marks visibly floating over an underscore.
+            if (distorted) {
+                // Do not leave decomposed accents visibly floating over a replacement glyph.
                 while (offset < message.length()) {
                     int mark = message.codePointAt(offset);
                     if (!isCombiningMark(mark)) break;
-                    result.append('_');
+                    int glyph = (int) (mix64(state ^ mark) & 0x7fffffffL) % DISTORTION_GLYPHS.length();
+                    result.append(DISTORTION_GLYPHS.charAt(glyph));
                     offset += Character.charCount(mark);
                 }
             }
