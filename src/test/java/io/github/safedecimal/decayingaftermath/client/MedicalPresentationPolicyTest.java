@@ -74,6 +74,18 @@ class MedicalPresentationPolicyTest {
         assertTrue(MedicalPresentationPolicy.inventoryPulse(true,healthy()));assertFalse(MedicalPresentationPolicy.inventoryPulse(false,healthy()));
         assertFalse(MedicalPresentationPolicy.inventoryPulse(true,body(BodySnapshot.Mode.DEAD,0,0,0,0,0,0)));
     }
+    @Test void careMonitorUsesPatientVitalsAndRaisesAFlatlineAlarm() {
+        var helper=healthy();
+        var patient=body(BodySnapshot.Mode.CONSCIOUS,.2f,.7f,.3f,.3f,140,0);
+        var selected=MedicalPresentationPolicy.monitorSource(helper,patient,true);
+        assertSame(patient,selected);
+        assertEquals("heartbeat_monitor",MedicalPresentationPolicy.beatSound(true,selected));
+        assertSame(helper,MedicalPresentationPolicy.monitorSource(helper,patient,false));
+        assertTrue(MedicalPresentationPolicy.monitorFlatline(
+                body(BodySnapshot.Mode.UNCONSCIOUS,.2f,.2f,0,.8f,0,0).withCardiacTicks(-1)));
+        assertTrue(MedicalPresentationPolicy.monitorFlatline(body(BodySnapshot.Mode.DEAD,0,0,0,0,0,0)));
+        assertFalse(MedicalPresentationPolicy.monitorFlatline(patient));
+    }
     @Test void brainDyingOwnsItsBoundSoundtrackInsteadOfTheWrongCriticalAmbience() {
         var dying=body(BodySnapshot.Mode.DYING,.1f,.2f,.3f,.8f,65,.1f);
         assertTrue(MedicalPresentationPolicy.criticalAlarm(dying));assertFalse(MedicalPresentationPolicy.criticalAmbience(dying));

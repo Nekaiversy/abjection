@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { reserveVersion } = require('./reserve-version.cjs');
 
 function fixture({ tags = [], releases = [], fail = null } = {}) {
-  const state = { tags: new Set(tags), releases: new Set(releases), buildsAllowed: 0, creates: 0 };
+  const state = { tags: new Set(tags), releases: new Set(releases), buildsAllowed: 0, creates: 0, releaseCreates: [] };
   const missing = () => Object.assign(new Error('Not found'), { status: 404 });
   const github = { rest: {
     git: {
@@ -29,10 +29,12 @@ function fixture({ tags = [], releases = [], fail = null } = {}) {
         if (!state.releases.has(tag)) throw missing();
         return { data: { id: 1 } };
       },
-      async createRelease({ tag_name, draft }) {
+      async createRelease(args) {
+        const { tag_name, draft } = args;
         assert.equal(draft, true);
         if (fail === 'createRelease') throw Object.assign(new Error('Release API unavailable'), { status: 503 });
         state.releases.add(tag_name);
+        state.releaseCreates.push(args);
         return { data: { id: 1 } };
       },
     },
@@ -61,6 +63,8 @@ test('new version reserves exactly one tag and draft, enabling build', async () 
   assert.equal(state.creates, 1);
   assert.equal(state.buildsAllowed, 1);
   assert.ok(state.releases.has('v0.1.0'));
+  assert.equal(state.releaseCreates[0].name, '[main] Abjection 0.1.0');
+  assert.ok(state.releaseCreates[0].body.startsWith('Source branch: `main`\n\n'));
 });
 
 test('unchanged version does not reserve, build, or publish', async () => {
@@ -149,6 +153,8 @@ test('workflow filters only main/VERSION and gates failed-job reruns', () => {
   assert.match(workflow, /paths: \[VERSION\]/);
   assert.match(workflow, /if: needs\.reserve\.outputs\.is_new == 'true' && github\.run_attempt == '1'/);
   assert.match(workflow, /runAttempt: process\.env\.GITHUB_RUN_ATTEMPT/);
+  assert.match(workflow, /name: `\[main\] Abjection \$\{version\}`/);
+  assert.ok(workflow.includes('Source branch: \\`main\\`'));
   assert.doesNotMatch(workflow, /workflow_dispatch|pull_request|schedule:/);
 });
 

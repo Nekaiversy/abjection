@@ -4,6 +4,8 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 
 [Русская версия](README_RU.md)
 
+**Downloads:** [All releases](https://github.com/safedecimal/abjection/releases) · [raiver builds](https://github.com/safedecimal/abjection/releases?q=raiver) · [neku builds](https://github.com/safedecimal/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/safedecimal/abjection/releases/latest).
+
 ## Features
 
 - **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).
@@ -18,6 +20,9 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - **Fictional lobotomy kit**: craft it from an echo shard, a copper ingot and redstone, then apply it to the head in the medical inventory. It clears current depression once, at the cost of reduced neural function for that life. It does not prevent future depression.
 
 ## Requirements
+
+Co-op friends, queued requests, and 33 separate inventory and treatment permissions:
+[controls and consent rules (Russian)](docs/COOP.md).
 
 - Minecraft 26.3
 - Fabric Loader 0.20.1 or newer
@@ -80,6 +85,8 @@ git push origin main
 CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
 
 Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<branch>/v<VERSION>-<full commit SHA>`. Their JAR names include the branch and short commit SHA. These prereleases do not replace the latest stable release.
+
+GitHub Releases is shared by all branches. New release titles begin with `[main]`, `[neku]`, or `[raiver]`; development build titles also include the short commit SHA. Open **All releases** or a branch link above to find development prereleases: **Latest** points to the stable `main` release.
 
 The stable release workflow runs only when `VERSION` changes on `main`. It builds the mod and publishes the JAR to GitHub Releases. Use a new unused semantic version in `VERSION` for each stable release.
 

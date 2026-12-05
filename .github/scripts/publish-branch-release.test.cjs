@@ -86,11 +86,12 @@ test('publishes original bytes as a draft prerelease, then publishes without cha
   const draft = state.creates[1];
   assert.equal(draft.tag_name, tagFor());
   assert.equal(draft.target_commitish, SHA);
-  assert.match(draft.name, /raiver/);
+  assert.equal(draft.name, `[raiver] Abjection ${VERSION} (${SHA.slice(0, 12)})`);
   assert.equal(draft.draft, true);
   for (const release of [draft, state.updates[0]]) {
     assert.equal(release.prerelease, true);
     assert.equal(release.make_latest, 'false');
+    assert.ok(release.body.startsWith('Source branch: `raiver`\n\n'));
     assert.ok(release.body.includes(`Commit: ${SHA}`));
     assert.ok(release.body.includes(`SHA-256: ${sha256}`));
   }
@@ -109,6 +110,9 @@ test('neku and raiver reserve separate namespaces even with identical version an
   assert.ok(state.tags.has(tagFor('neku')));
   assert.equal(state.uploads.length, 2);
   assert.notEqual(state.uploads[0].name, state.uploads[1].name);
+  const nekuRelease = state.creates.find(item => item.tag_name === tagFor('neku'));
+  assert.equal(nekuRelease.name, `[neku] Abjection ${VERSION} (${SHA.slice(0, 12)})`);
+  assert.ok(nekuRelease.body.startsWith('Source branch: `neku`\n\n'));
 });
 
 test('new commit in the same branch gets an immutable separate tag', async () => {
@@ -117,6 +121,8 @@ test('new commit in the same branch gets an immutable separate tag', async () =>
   await run({ context: { sha: 'b'.repeat(40) } });
   assert.equal(state.tags.size, 2);
   assert.ok(state.tags.has(tagFor('raiver', 'b'.repeat(40))));
+  const names = state.creates.filter(item => item.tag_name).map(item => item.name);
+  assert.equal(new Set(names).size, 2);
 });
 
 test('main, unknown branches, tag refs and PR refs are rejected before API calls', async () => {

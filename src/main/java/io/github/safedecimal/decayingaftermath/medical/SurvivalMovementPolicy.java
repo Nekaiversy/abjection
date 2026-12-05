@@ -44,7 +44,8 @@ public final class SurvivalMovementPolicy {
         if (immobilized||isOverloaded(body)) return 1.0;
         PartSnapshot left = body.part(BodyPart.LEFT_LEG);
         PartSnapshot right = body.part(BodyPart.RIGHT_LEG);
-        double injury=(limbPenalty(left,left.fractured())+limbPenalty(right,right.fractured()))*.6;
+        double injury=(limbPenalty(left,left.fractured()||left.dislocated())
+                +limbPenalty(right,right.fractured()||right.dislocated()))*.6;
         double load=Math.clamp((body.survival().encumbrance()-.75f)*.7f,0,.9f);
         return Math.min(.95,injury+load+(1-legMuscleFunction(body))*.5f);
     }
@@ -56,7 +57,7 @@ public final class SurvivalMovementPolicy {
     private static double limbPenalty(PartSnapshot limb, boolean includeTissueDamage) {
         if (limb.amputated()) return .90;
         return (includeTissueDamage ? (1 - limb.integrity()) * .5 : 0)
-                + (limb.fractured() ? limb.splinted() ? .12 : .45 : 0)
+                + ((limb.fractured()||limb.dislocated()) ? limb.splinted() ? .12 : .45 : 0)
                 + (limb.anesthetized() ? .8 : 0);
     }
 }

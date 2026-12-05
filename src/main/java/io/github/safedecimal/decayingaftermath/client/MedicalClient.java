@@ -21,7 +21,10 @@ import java.util.function.LongSupplier;
 public final class MedicalClient {
     private static boolean registered;
     private static double beatPhase;
+    private static double patientBeatPhase;
     private static String activeBeat;
+    private static int patientMonitorSession=-1;
+    private static long nextPatientAlarmNanos;
     private static BodySnapshot.Mode previousMode = BodySnapshot.Mode.CONSCIOUS;
     private static LongSupplier clockNanos = System::nanoTime;
     private static long lastTickNanos;
@@ -79,6 +82,16 @@ public final class MedicalClient {
         if (!ClientMedicalState.received()) return;
         BodySnapshot body = ClientMedicalState.snapshot();
         if(waitingForLiveBody) {if(body.mode()==BodySnapshot.Mode.DEAD)return;waitingForLiveBody=false;}
+        boolean patientMonitorOpen=CoopPatientScreen.active()&&CoopPatientScreen.isCareScreen(client.gui.screen());
+        BodySnapshot patientBody=patientMonitorOpen?CoopPatientScreen.snapshot():null;
+        if(patientMonitorOpen) {
+            int session=CoopPatientScreen.session();
+            if(patientMonitorSession!=session) {
+                patientMonitorSession=session;patientBeatPhase=0;nextPatientAlarmNanos=0;
+            }
+        } else {
+            patientMonitorSession=-1;nextPatientAlarmNanos=0;
+        }
         if(pauseHintTicks>0)pauseHintTicks--;
         if(!blocksPause(client))pauseHintTicks=0;
         VoluntarySleepScreen.sync(client);
@@ -122,8 +135,11 @@ public final class MedicalClient {
         updateScore(body,seconds,!audioAlive);
         // The monitor track is also the heartbeat for the blackout HUD.
         boolean woundView = client.gui.screen() instanceof MedicalInventoryScreen;
-        String beat = intro && !MedicalPresentationPolicy.criticalAlarm(body)
-                ? null : MedicalPresentationPolicy.beatSound(woundView, body);
+        BodySnapshot monitorBody=MedicalPresentationPolicy.monitorSource(body,patientBody,patientMonitorOpen);
+        String beat = patientMonitorOpen
+                ? MedicalPresentationPolicy.beatSound(true,monitorBody)
+                : intro && !MedicalPresentationPolicy.criticalAlarm(body)
+                        ? null : MedicalPresentationPolicy.beatSound(woundView,body);
         if (!Objects.equals(activeBeat, beat)) {
             if (activeBeat != null) stop(activeBeat);
             activeBeat = beat;
@@ -149,8 +165,19 @@ public final class MedicalClient {
         double advance = Math.min(seconds, .1) * body.bpm() / 60;
         beatPhase = body.bpm() <= 0 ? 0 : (beatPhase + advance) % 1;
         CONSCIOUSNESS_ECG.follow(seconds, body.bpm(), beatPhase);
+        double previousPatientPhase=patientBeatPhase;
+        double patientAdvance=patientMonitorOpen?Math.min(seconds,.1)*monitorBody.bpm()/60:0;
+        if(patientMonitorOpen)patientBeatPhase=monitorBody.bpm()<=0?0:(patientBeatPhase+patientAdvance)%1;
         // Body.Update emits its one selected heartbeat at heartProg > .3, not a second alarm layer.
-        if (MedicalPresentationPolicy.crossedBeat(previousPhase, advance)) {
+        boolean patientFlatline=patientMonitorOpen&&MedicalPresentationPolicy.monitorFlatline(monitorBody);
+        if(patientMonitorOpen&&!patientFlatline)nextPatientAlarmNanos=0;
+        if(patientFlatline) {
+            if(nextPatientAlarmNanos==0||now>=nextPatientAlarmNanos) {
+                sound("heartbeat_monitor",.4f,1f);nextPatientAlarmNanos=now+1_000_000_000L;
+            }
+        } else if(patientMonitorOpen&&MedicalPresentationPolicy.crossedBeat(previousPatientPhase,patientAdvance)) {
+            if(beat!=null)sound(beat,beat.equals("heartbeat_monitor")?.4f:.55f,1f);
+        } else if(!patientMonitorOpen&&MedicalPresentationPolicy.crossedBeat(previousPhase, advance)) {
             if (beat != null) sound(beat, beat.equals("heartbeat_monitor") ? .4f : .55f, 1f);
         }
     }
@@ -297,7 +324,7 @@ public final class MedicalClient {
         closeCriticalLoops(); closeScore();
         if(dyingMusic!=null)dyingMusic.close();if(deadMusic!=null)deadMusic.close();
         dyingMusic=deadMusic=null;DEATH_MUSIC.reset();
-        ThoughtTyper.reset();beatPhase=0;lastTickNanos=0;playedDrone=false;
+        ThoughtTyper.reset();beatPhase=0;patientBeatPhase=0;patientMonitorSession=-1;nextPatientAlarmNanos=0;lastTickNanos=0;playedDrone=false;
         blackoutRelief = 0;
         standKeyHeld = false;
         pauseHintTicks=0;
@@ -345,6 +372,7 @@ public final class MedicalClient {
     }
 
     public static double beatPhase() { return beatPhase; }
+    public static double patientBeatPhase() { return patientBeatPhase; }
 
     // Called during frame update so the world blur and the HUD use the same opening.
     public static void requestConsciousnessVision(Minecraft client, java.util.List<Identifier> effects) {
@@ -381,9 +409,10 @@ public final class MedicalClient {
             blit(graphics, "heat_overlay", 0, 0, graphics.guiWidth(), graphics.guiHeight(),
                     256, 256, color(heatAlpha, 0xFFFFFF));
         }
-        if (MedicalPhysiology.isEuphoric(body)) {
+        // This ambience belongs to the world; drawing it over menus turns neutral black UI green.
+        if (client.gui.screen()==null && MedicalPhysiology.isEuphoric(body)) {
             double breath = 0.5 + 0.5 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * 1.8);
-            double euphoriaAlpha = (0.065 + 0.035 * breath) * (isMedicalPanelOpen(client) ? 0.45 : 1.0);
+            double euphoriaAlpha = 0.065 + 0.035 * breath;
             graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), color(euphoriaAlpha, 0x2CE66B));
         }
         var dep = s.depression();
@@ -524,7 +553,7 @@ public final class MedicalClient {
     }
     public static boolean isMedicalPanelOpen(Minecraft client) {
         return isInventoryOpen(client)||client.player!=null&&(client.gui.screen() instanceof MedicalProcedureScreen
-                ||client.gui.screen() instanceof DefibScreen);
+                ||client.gui.screen() instanceof DefibScreen)||CoopPatientScreen.active()&&CoopPatientScreen.isCareScreen(client.gui.screen());
     }
     private static void stop(String name) { Minecraft.getInstance().getSoundManager().stop(id(name), null); }
     static Identifier id(String path) { return Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID,path); }

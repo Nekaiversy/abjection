@@ -75,6 +75,14 @@ public final class DefibScreen extends Screen {
     private static void sendNetwork(DefibNetwork.Input input) {
         if(ClientPlayNetworking.canSend(DefibNetwork.Input.TYPE))ClientPlayNetworking.send(input);
     }
+    public boolean isCareProcedure(){return previous instanceof CoopPatientScreen;}
+    private net.minecraft.world.entity.player.PlayerSkin patientSkin() {
+        if(state.patientEntityId()>=0) {
+            return minecraft.level!=null&&minecraft.level.getEntity(state.patientEntityId())
+                    instanceof net.minecraft.client.player.AbstractClientPlayer patient?patient.getSkin():null;
+        }
+        return minecraft.player==null?null:minecraft.player.getSkin();
+    }
     @Override public boolean isPauseScreen() {return false;}
     @Override public void onClose() {minecraft.gui.setScreen(minecraft.player!=null&&minecraft.player.isAlive()?previous:null);}
     @Override public void removed() {send(DefibGame.CANCEL);cursor.restore();super.removed();}
@@ -162,7 +170,7 @@ public final class DefibScreen extends Screen {
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
         sprite(g,"base_minigamescreen",0,0,1048,1048,256,256,0xFFFFFFFF);
         if(New3dSystem.enabled()) {
-            Minigame3dRenderer.draw3dDefibChest(g, (float)(128+hand.x()*.25), (float)(128-hand.y()*.25));
+            Minigame3dRenderer.draw3dDefibChest(g, (float)(128+hand.x()*.25), (float)(128-hand.y()*.25),patientSkin());
             g.nextStratum();
         }
         guide(g);

@@ -47,6 +47,16 @@ class MedicalStatusIconsTest {
         assertEquals(0xFFFF0000,MedicalStatusIcons.fractureColor(before));
         assertEquals(MedicalStatusIcons.fractureColor(before),MedicalStatusIcons.fractureColor(splinted));
     }
+    @Test void dislocationGetsASeparateJointIconAndLocalizedTooltipState() {
+        var body=new io.github.safedecimal.decayingaftermath.medical.BodyModel();
+        body.adminSetDislocation(io.github.safedecimal.decayingaftermath.medical.BodyPart.LEFT_ARM,true);
+        var part=body.snapshot().part(io.github.safedecimal.decayingaftermath.medical.BodyPart.LEFT_ARM);
+        assertTrue(part.dislocated());
+        var placement=MedicalStatusIcons.placements(part,MinecraftBodyLayout.box(
+                io.github.safedecimal.decayingaftermath.medical.BodyPart.LEFT_ARM,false));
+        assertTrue(placement.stream().anyMatch(icon->icon.icon().name().equals("dislocated")));
+        assertEquals(0xFFFFB45A,MedicalStatusIcons.dislocationColor(part));
+    }
     @Test void exactSpriteDimensionsRemainAvailable() {
         var icon=MedicalStatusIcons.bleeding(state(.21f,false));assertEquals(25,icon.width());assertEquals(40,icon.height());
     }
