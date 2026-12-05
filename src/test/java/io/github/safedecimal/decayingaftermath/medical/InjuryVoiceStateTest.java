@@ -1,0 +1,125 @@
+package io.github.safedecimal.decayingaftermath.medical;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class InjuryVoiceStateTest {
+    private static BodySnapshot body(BodySnapshot.Mode mode) {
+        return new BodySnapshot(1, 1, 1, 0, 0, 72, mode, 1, 1, 1, new BodyModel().snapshot().parts());
+    }
+    private static final BodySnapshot HEALTHY = body(BodySnapshot.Mode.CONSCIOUS);
+
+    @Test void actualAcuteCollapseUsesIncapacitatedVoiceRegardlessOfDamageMagnitude() {
+        var state = new InjuryVoiceState();
+        for (var mode : new BodySnapshot.Mode[]{BodySnapshot.Mode.UNCONSCIOUS,
+                BodySnapshot.Mode.LAST_STANDING, BodySnapshot.Mode.DYING}) {
+            assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN,
+                    state.damage(0, HEALTHY, body(mode), 1, false, false, false, true, 1));
+        }
+        assertNull(state.damage(0, HEALTHY, body(BodySnapshot.Mode.UNCONSCIOUS),
+                0, false, false, false, true, 0));
+        assertEquals(InjuryVoiceState.Cue.TRAUMA,
+                state.damage(0, HEALTHY, HEALTHY, 8, false, false, false, true, 1));
+    }
+
+    @Test void preexistingCriticalStateDoesNotReplayLongIncapacitationFromSmallHits() {
+        var state = new InjuryVoiceState();
+        var critical = body(BodySnapshot.Mode.UNCONSCIOUS);
+        assertNull(state.damage(0, critical, critical, 1, false, false, false, true, 0));
+        assertNull(state.damage(0, body(BodySnapshot.Mode.DEAD), critical,
+                8, false, false, false, true, 0));
+    }
+
+    @Test void weakFireRollIsExactlyFifteenPercentAndNeverEscalatesFromTrailingBurnTicks() {
+        var state = new InjuryVoiceState();
+        assertEquals(InjuryVoiceState.Cue.BURN_PAIN,
+                state.damage(0, HEALTHY, HEALTHY, 1, true, false, false, false, .149999f));
+        assertNull(state.damage(20, HEALTHY, HEALTHY, 1, true, false, false, false, .15f));
+        for (int tick = 40; tick < 2000; tick += 20)
+            assertNull(state.damage(tick, HEALTHY, HEALTHY, 1, true, false, false, false, 1));
+    }
+
+    @Test void lavaStrongFireAndBurnCollapseTakePriorityWithoutAChanceRoll() {
+        var state = new InjuryVoiceState();
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(0, HEALTHY, HEALTHY, .1f, true, true, false, false, 1));
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(0, HEALTHY, HEALTHY, 4, true, false, false, false, 1));
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(0, HEALTHY, body(BodySnapshot.Mode.DYING), 1, true, false, false, false, 1));
+    }
+
+    @Test void directFireEscalationUsesABoundedExposureWindow() {
+        var state = new InjuryVoiceState();
+        assertNull(state.damage(0, HEALTHY, HEALTHY, 2, true, false, true, false, 1));
+        assertNull(state.damage(40, HEALTHY, HEALTHY, 2, true, false, true, false, 1));
+        // Damage from a previous window must not turn a new mild exposure into a scream.
+        assertNull(state.damage(81, HEALTHY, HEALTHY, 2, true, false, true, false, 1));
+        assertNull(state.damage(82, HEALTHY, HEALTHY, 2, true, false, true, false, 1));
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(83, HEALTHY, HEALTHY, 2, true, false, true, false, 1));
+    }
+
+    @Test void trailingTicksBetweenDirectFlamesDoNotEraseTheDirectExposureWindow() {
+        var state = new InjuryVoiceState();
+        for (int tick = 0; tick < 5; tick++) {
+            assertNull(state.damage(tick * 10, HEALTHY, HEALTHY, 1, true, false, true, false, 1));
+            assertNull(state.damage(tick * 10 + 1, HEALTHY, HEALTHY, 1, true, false, false, false, 1));
+        }
+        assertEquals(InjuryVoiceState.Cue.BURN_DEATH,
+                state.damage(50, HEALTHY, HEALTHY, 1, true, false, true, false, 1));
+    }
+
+    @Test void healingResetCannotOverlapAnAlreadyBroadcastLongClip() {
+        var state = new InjuryVoiceState();
+        state.played(0, 666, InjuryVoiceState.Cue.INCAPACITATED_PAIN);
+        state.request(InjuryVoiceState.Cue.BURN_DEATH, 1);
+        state.reset();
+        assertFalse(state.canBreathe(667));
+        assertNull(state.ready(668));
+        assertTrue(state.canBreathe(668));
+    }
+
+    @Test void injuryWaitsForBreathTailAndHighestPendingPriorityWins() {
+        var state = new InjuryVoiceState();
+        state.played(100, 12, null);
+        state.request(InjuryVoiceState.Cue.BURN_PAIN, 101);
+        state.request(InjuryVoiceState.Cue.INCAPACITATED_PAIN, 102);
+        state.request(InjuryVoiceState.Cue.BURN_PAIN, 103);
+        assertFalse(state.canBreathe(113));
+        assertNull(state.ready(113));
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN, state.ready(114));
+    }
+
+    @Test void longInjuryClipsKeepTheirFullDurationAndRepeatedDamageDoesNotQueueCopies() {
+        var state = new InjuryVoiceState();
+        state.played(0, 666, InjuryVoiceState.Cue.INCAPACITATED_PAIN);
+        for (int tick = 1; tick < 668; tick++) {
+            state.request(InjuryVoiceState.Cue.INCAPACITATED_PAIN, tick);
+            assertNull(state.ready(tick));
+            assertFalse(state.canBreathe(tick));
+        }
+        assertNull(state.ready(668));
+        assertTrue(state.canBreathe(668));
+    }
+
+    @Test void staleReactionsExpireAndAmputationUsesTheSameVoiceLane() {
+        var state = new InjuryVoiceState();
+        state.played(0, 200, InjuryVoiceState.Cue.TRAUMA);
+        state.request(InjuryVoiceState.Cue.BURN_PAIN, 1);
+        assertNull(state.ready(202));
+        assertTrue(state.canBreathe(202));
+        state.request(InjuryVoiceState.Cue.INCAPACITATED_PAIN, 203);
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN, state.ready(203));
+        state.reset();
+        assertTrue(state.canBreathe(204));
+    }
+
+    @Test void catastrophicReactionWaitsForTheFullLowerPriorityTailInsteadOfExpiring() {
+        var state = new InjuryVoiceState();
+        state.played(0, 60, InjuryVoiceState.Cue.TRAUMA);
+        state.request(InjuryVoiceState.Cue.INCAPACITATED_PAIN, 10);
+        assertNull(state.ready(61));
+        assertEquals(InjuryVoiceState.Cue.INCAPACITATED_PAIN, state.ready(62));
+    }
+}

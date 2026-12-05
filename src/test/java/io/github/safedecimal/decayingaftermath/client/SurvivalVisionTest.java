@@ -56,6 +56,11 @@ class SurvivalVisionTest {
         assertEquals(new SurvivalVision.VisionTarget(2f, 0f, 0f), SurvivalVision.target(hidden, 0, 300));
     }
 
+    @Test void airLossDoesNotCancelAnExistingStrongHeatOrExhaustionEffect() {
+        assertEquals(9f, target(42f, 1f, 1f, 120).pixelSize());
+        assertEquals(9f, target(37f, .1f, .3f, 300).pixelSize());
+    }
+
     @Test void pixelAndBlurValuesEaseInAndRestoreWithoutSnapping() {
         var state = new SurvivalVisionState();
         state.setTarget(9f, 1f, 7f);

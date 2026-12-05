@@ -21,7 +21,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ASSETS = Path("src/main/resources/assets/abjection")
 MAX_CLIP_BYTES = 1024 * 1024
-EXPECTED_COUNT = 127
+EXPECTED_COUNT = 132
 CATEGORIES = {
     "burn_death": ("01_Death", "BurnDeath", "FlameDeath"),
     "burn_pain": ("02_Pain_and_Injury", "BurnPain", "BurnPain"),
@@ -44,17 +44,16 @@ SOURCE_COUNTS = {
     "SecArabFemale1": (7, 5, 12),
     "SecArabMale1": (5, 5, 13),
 }
-# Apply the confirmed exclusions only to BurnPain. An ALL exclusion is represented
-# by None, so every present/future source number for that voice is excluded.
+# Apply the requested numbered exclusions only to BurnPain.
 BURN_PAIN_EXCLUSIONS = {
-    "InsArabMale1": None,
+    "InsArabMale1": frozenset(),
     "InsArabMale2": frozenset({"02"}),
     "InsMercMale1": frozenset({"04"}),
     "SecAmericanMale1": frozenset({"06"}),
     "SecArabFemale1": frozenset({"02"}),
     "SecArabMale1": frozenset({"01"}),
 }
-EXPECTED_CATEGORIES = {"burn_death": 34, "burn_pain": 20, "incapacitated_pain": 73}
+EXPECTED_CATEGORIES = {"burn_death": 34, "burn_pain": 25, "incapacitated_pain": 73}
 
 
 @dataclass(frozen=True)
@@ -75,7 +74,7 @@ class Clip:
     @property
     def excluded(self):
         numbers = BURN_PAIN_EXCLUSIONS[self.voice]
-        return self.category == "burn_pain" and (numbers is None or self.number in numbers)
+        return self.category == "burn_pain" and self.number in numbers
 
 
 def load_trusted_helpers(project):
@@ -151,18 +150,14 @@ def select_clips(bundle):
     expected_selected = Counter(expected_source)
     for voice, numbers in BURN_PAIN_EXCLUSIONS.items():
         key = (voice, "burn_pain")
-        if numbers is None:
-            del expected_selected[key]
-        else:
-            expected_selected[key] -= len(numbers)
+        expected_selected[key] -= len(numbers)
     selected_counts = Counter((clip.voice, clip.category) for clip, _ in selected)
     category_counts = Counter(clip.category for clip, _ in selected)
     expected_numbered_exclusions = {(voice, "burn_pain", number)
                                     for voice, numbers in BURN_PAIN_EXCLUSIONS.items()
-                                    if numbers is not None for number in numbers}
+                                    for number in numbers}
     actual_numbered_exclusions = {(clip.voice, clip.category, clip.number)
-                                  for clip in excluded
-                                  if BURN_PAIN_EXCLUSIONS[clip.voice] is not None}
+                                  for clip in excluded}
     if (source_counts != expected_source or selected_counts != expected_selected
             or actual_numbered_exclusions != expected_numbered_exclusions):
         raise ValueError(f"Source or exclusions differ from the confirmed selection: "
@@ -200,7 +195,7 @@ Original path: `{archive.as_posix()}`.
 Archive SHA-256: `{archive_sha}`.
 
 Imported **{len(records)} OGG resources** without transcoding or changing source audio bytes:
-**34 BurnDeath**, **20 BurnPain**, and **73 IncapacitatedPain**; {total_bytes} bytes.
+**34 BurnDeath**, **25 BurnPain**, and **73 IncapacitatedPain**; {total_bytes} bytes.
 All are complete mono Ogg Vorbis streams, with sample rates {rates} Hz.
 There are {unique_count} distinct audio SHA-256 values across the {len(records)} resources.
 Identical source bytes, if present, remain separate resources with their source identities.
@@ -214,12 +209,11 @@ Identical source bytes, if present, remain separate resources with their source 
 - Import every OGG from `01_Death/BurnDeath/VO_<voice>/` (34 clips).
   Its filenames use `<sourceVoice>_Chatter2_FlameDeath_<NN>.ogg`.
 - Import every OGG from `02_Pain_and_Injury/IncapacitatedPain/VO_<voice>/` (73 clips).
-- For `02_Pain_and_Injury/BurnPain/VO_<voice>/`, omit exactly the confirmed
-  exclusions below. **InsArabMale1: ALL excluded**, including 01–05. These
-  exclusions are never a whitelist and apply only to BurnPain. The ZIP contains
-  30 BurnPain clips: excluding five InsArabMale1 clips and five numbered clips
-  leaves 20 BurnPain and 127 resources total. The user reconfirmed these exclusions
-  as the selection rule after the earlier 25/132 count conflict was identified.
+- For `02_Pain_and_Injury/BurnPain/VO_<voice>/`, use every InsArabMale1 clip
+  (01–05) and omit only the five numbered exclusions below for the other voices.
+  These exclusions apply only to BurnPain, as confirmed by the user. The ZIP
+  contains 30 BurnPain clips: excluding five numbered clips leaves 25 BurnPain
+  and 132 resources total.
 {chr(10).join(exclusions)}
 
 Voice identity follows the `VO_<voice>` directory. In all three categories,
@@ -254,8 +248,8 @@ Duration uses the full final EOS granule and the Vorbis identification sample ra
 assumption**. The range is {min(seconds):.6f}–{max(seconds):.6f} seconds,
 {min(ticks)}–{max(ticks)} ticks. The longest clip is `{records[maximum]['event']}`.
 A consumer must allow the full `durationTicks` before replacing a clip if overlap
-is unwanted. This import adds resources and metadata only; it adds no Java or
-language files, runtime playback integration, or subtitle translations.
+is unwanted. The importer adds resources and metadata only. Runtime playback and
+subtitle translations are described in [BREATH_AND_INJURY_0.4.83-neku.4.md](BREATH_AND_INJURY_0.4.83-neku.4.md).
 
 ## Available source indices
 

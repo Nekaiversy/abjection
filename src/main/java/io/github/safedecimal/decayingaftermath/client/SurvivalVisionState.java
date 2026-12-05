@@ -18,6 +18,8 @@ final class SurvivalVisionState {
         this.target = NEUTRAL;
     }
 
+    void reset() { target = current = NEUTRAL; }
+
     void advance(float elapsedSeconds) {
         if (!Float.isFinite(elapsedSeconds) || elapsedSeconds <= 0f) return;
         float dt = Math.min(elapsedSeconds, 0.25f);

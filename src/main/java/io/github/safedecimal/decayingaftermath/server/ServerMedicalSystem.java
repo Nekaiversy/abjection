@@ -214,6 +214,7 @@ public final class ServerMedicalSystem {
         player.setAirSupply(player.getMaxAirSupply());player.resetFallDistance();
         player.getFoodData().setFoodLevel(20);player.getFoodData().setSaturation(5);
         player.setDeltaMovement(Vec3.ZERO);
+        ServerStaminaBreathing.reset(player);
         LAST_SOURCE.remove(player);SLEEP_TICKS.remove(player);CARRIED_MASS.remove(player);FALL_TRACKERS.remove(player);
         if(announce) {
             owner(player).decayingAftermath$setBody(new BodyModel());
@@ -287,8 +288,6 @@ public final class ServerMedicalSystem {
             player.awardStat(Stats.DAMAGE_TAKEN, Math.round(mitigated * 10.0f));
         }
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
-        if (source.getEntity() != null || source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_EXPLOSION))
-            io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds.onTrauma(player, mitigated);
         applyDamageToPart(player, hitPart, source, mitigated);
         return mitigated;
     }
@@ -312,7 +311,8 @@ public final class ServerMedicalSystem {
 
     private static void applyDamageToPart(ServerPlayer player, BodyPart hitPart, DamageSource source, float amount) {
         BodyModel model = get(player);
-        ServerAftermathSystem.rememberMood(player, model.snapshot());
+        BodySnapshot beforeHit = model.snapshot();
+        ServerAftermathSystem.rememberMood(player, beforeHit);
         LAST_SOURCE.put(player, source);
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
             model.kill();
@@ -349,6 +349,8 @@ public final class ServerMedicalSystem {
         ServerCombatMorale.observeSuffering(model);
         if (model.snapshot().mode() == Mode.DEAD) tryBodyTotem(player, source);
         BodySnapshot afterHit = get(player).snapshot();
+        if (!source.is(DamageTypes.GENERIC_KILL) && !source.is(DamageTypes.FELL_OUT_OF_WORLD))
+            ServerPlayerVoice.damage(player, beforeHit, afterHit, source, amount);
         if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
                 afterHit, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator())) {
             disengageHostilesFromCollapsed(player);
@@ -528,7 +530,9 @@ public final class ServerMedicalSystem {
                 FluidImpactTrauma.WaterImpact impact = FluidImpactTrauma.assessWaterImpact(drop, vy, depth);
                 if (impact.hasTrauma()) {
                     LAST_SOURCE.put(player, player.damageSources().fall());
+                    BodySnapshot beforeImpact = model.snapshot();
                     model.applyWaterImpact(impact);
+                    ServerPlayerVoice.damage(player, beforeImpact, model.snapshot(), player.damageSources().fall(), 1f);
                 }
             }
             tracker.airborne = false;
@@ -542,7 +546,9 @@ public final class ServerMedicalSystem {
                 float lavaFall = FluidImpactTrauma.lavaFallEquivalent(drop);
                 if (lavaFall > 0f && vy > 0.30) {
                     LAST_SOURCE.put(player, player.damageSources().lava());
+                    BodySnapshot beforeImpact = model.snapshot();
                     model.fall(lavaFall);
+                    ServerPlayerVoice.damage(player, beforeImpact, model.snapshot(), player.damageSources().fall(), lavaFall);
                 }
             }
             tracker.airborne = false;
@@ -572,7 +578,9 @@ public final class ServerMedicalSystem {
             DamageSource lavaSrc = player.damageSources().lava();
             float mitigatedPerTick = owner(player).decayingAftermath$afterMagic(lavaSrc, 0.34f);
             if (mitigatedPerTick > 0f) {
+                BodySnapshot beforeBurn = model.snapshot();
                 model.applyLavaImmersion(mitigatedPerTick, player.isEyeInFluid(FluidTags.LAVA));
+                ServerPlayerVoice.damage(player, beforeBurn, model.snapshot(), lavaSrc, mitigatedPerTick);
             }
         }
     }

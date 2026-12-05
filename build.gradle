@@ -32,6 +32,20 @@ if (providers.gradleProperty('medicalClientTest').isPresent()) {
         eula = true
         clearRunDirectory = false
     }
+    def focusedBreathTest = providers.gradleProperty('survivalBreathClientTest').isPresent()
+    tasks.named('processGametestResources') {
+        inputs.property 'survivalBreathClientTest', focusedBreathTest
+        doLast {
+            if (focusedBreathTest) {
+                def descriptor = new File(destinationDir, 'fabric.mod.json')
+                def metadata = new groovy.json.JsonSlurper().parse(descriptor)
+                metadata.entrypoints['fabric-client-gametest'] = [
+                    'io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest'
+                ]
+                descriptor.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
+            }
+        }
+    }
 }
 
 // Reproducible CU presentation and packaged-resource checks, without launching either game.

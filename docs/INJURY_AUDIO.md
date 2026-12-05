@@ -4,15 +4,15 @@ Source: **provided user** — `Insurgency_Sandstorm_Death_Sounds.zip`.
 Original path: `C:/Users/Dima/Documents/Codex/2026-11-29/new-chat/outputs/Insurgency_Sandstorm_Death_Sounds.zip`.
 Archive SHA-256: `70cb89c7768e24c66ef532d51b29bdaf1303343d1fcc10f45180e432590848e9`.
 
-Imported **127 OGG resources** without transcoding or changing source audio bytes:
-**34 BurnDeath**, **20 BurnPain**, and **73 IncapacitatedPain**; 6841627 bytes.
+Imported **132 OGG resources** without transcoding or changing source audio bytes:
+**34 BurnDeath**, **25 BurnPain**, and **73 IncapacitatedPain**; 6877229 bytes.
 All are complete mono Ogg Vorbis streams, with sample rates 48000 Hz.
-There are 127 distinct audio SHA-256 values across the 127 resources.
+There are 132 distinct audio SHA-256 values across the 132 resources.
 Identical source bytes, if present, remain separate resources with their source identities.
 
 | Source voice / manifest voice | burn_death | burn_pain | incapacitated_pain |
 | --- | ---: | ---: | ---: |
-| `InsArabMale1` / `insarabmale1` | 6 | 0 | 11 |
+| `InsArabMale1` / `insarabmale1` | 6 | 5 | 11 |
 | `InsArabMale2` / `insarabmale2` | 6 | 3 | 16 |
 | `InsMercMale1` / `insmercmale1` | 5 | 4 | 10 |
 | `SecAmericanMale1` / `secamericanmale1` | 5 | 5 | 11 |
@@ -24,17 +24,11 @@ Identical source bytes, if present, remain separate resources with their source 
 - Import every OGG from `01_Death/BurnDeath/VO_<voice>/` (34 clips).
   Its filenames use `<sourceVoice>_Chatter2_FlameDeath_<NN>.ogg`.
 - Import every OGG from `02_Pain_and_Injury/IncapacitatedPain/VO_<voice>/` (73 clips).
-- For `02_Pain_and_Injury/BurnPain/VO_<voice>/`, omit exactly the confirmed
-  exclusions below. **InsArabMale1: ALL excluded**, including 01–05. These
-  exclusions are never a whitelist and apply only to BurnPain. The ZIP contains
-  30 BurnPain clips: excluding five InsArabMale1 clips and five numbered clips
-  leaves 20 BurnPain and 127 resources total. The user reconfirmed these exclusions
-  as the selection rule after the earlier 25/132 count conflict was identified.
-- `02_Pain_and_Injury/BurnPain/VO_InsArabMale1/InsArabMale1_Chatter2_BurnPain_01.ogg`
-- `02_Pain_and_Injury/BurnPain/VO_InsArabMale1/InsArabMale1_Chatter2_BurnPain_02.ogg`
-- `02_Pain_and_Injury/BurnPain/VO_InsArabMale1/InsArabMale1_Chatter2_BurnPain_03.ogg`
-- `02_Pain_and_Injury/BurnPain/VO_InsArabMale1/InsArabMale1_Chatter2_BurnPain_04.ogg`
-- `02_Pain_and_Injury/BurnPain/VO_InsArabMale1/InsArabMale1_Chatter2_BurnPain_05.ogg`
+- For `02_Pain_and_Injury/BurnPain/VO_<voice>/`, use every InsArabMale1 clip
+  (01–05) and omit only the five numbered exclusions below for the other voices.
+  These exclusions apply only to BurnPain, as confirmed by the user. The ZIP
+  contains 30 BurnPain clips: excluding five numbered clips leaves 25 BurnPain
+  and 132 resources total.
 - `02_Pain_and_Injury/BurnPain/VO_InsArabMale2/InsArabMale2_Chatter2_BurnPain_02.ogg`
 - `02_Pain_and_Injury/BurnPain/VO_InsMercMale1/InsRussianMale1_Chatter2_BurnPain_04.ogg`
 - `02_Pain_and_Injury/BurnPain/VO_SecAmericanMale1/SecAmericanMale1_Chatter2_BurnPain_06.ogg`
@@ -56,7 +50,7 @@ all selected audio; clips are not shortened, padded, renumbered, or synthesized.
 - Each event has exactly one sound with `name: abjection:injury/<voice>/<category>_<NN>`,
   no `.ogg` extension, `stream: false`, and `subtitle: abjection.subtitle.<category>`.
 - Categories: `burn_death`, `burn_pain`, `incapacitated_pain`; voices are lowercase.
-- The 127 events are appended to `sounds.json`, preserving all existing 39 base
+- The 132 events are appended to `sounds.json`, preserving all existing 39 base
   events and 279 stamina events, their values, ordering, and existing formatting.
 - `docs/injury_audio_manifest.json` is a compact **JSON array** with a byte-identical
   classpath copy at `src/main/resources/assets/abjection/injury_audio_manifest.json`
@@ -73,14 +67,15 @@ Duration uses the full final EOS granule and the Vorbis identification sample ra
 assumption**. The range is 0.401333–33.289333 seconds,
 9–666 ticks. The longest clip is `injury.secarabmale1.incapacitated_pain_07`.
 A consumer must allow the full `durationTicks` before replacing a clip if overlap
-is unwanted. This import adds resources and metadata only; it adds no Java or
-language files, runtime playback integration, or subtitle translations.
+is unwanted. The importer adds resources and metadata only. Runtime playback and
+subtitle translations are described in [BREATH_AND_INJURY_0.4.83-neku.4.md](BREATH_AND_INJURY_0.4.83-neku.4.md).
 
 ## Available source indices
 
 | voice | category | indices |
 | --- | --- | --- |
 | `insarabmale1` | `burn_death` | 01, 02, 03, 04, 05, 06 |
+| `insarabmale1` | `burn_pain` | 01, 02, 03, 04, 05 |
 | `insarabmale1` | `incapacitated_pain` | 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11 |
 | `insarabmale2` | `burn_death` | 01, 02, 03, 04, 05, 06 |
 | `insarabmale2` | `burn_pain` | 01, 03, 04 |
@@ -118,7 +113,7 @@ the project and separate from the trusted scripts, and reports its path as JSON.
 Only selected OGG bytes that already passed validation enter that staging folder.
 Archive names are validated but never used directly as destination paths. Absolute
 paths, traversal, backslashes, Windows alternate streams, symlinks, unsupported ZIP
-entries, conflicting numbers, and output collisions cause refusal. All 127 streams
+entries, conflicting numbers, and output collisions cause refusal. All 132 streams
 must pass the existing validator: Ogg page/sequence/CRC, complete unchained mono
 Vorbis, valid EOS without trailing bytes, and exact final-granule duration.
 

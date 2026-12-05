@@ -293,6 +293,7 @@ public final class MedicalClient {
                 && MedicalPhysiology.isEuphoric(ClientMedicalState.snapshot());
     }
     private static void clearPresentation() {
+        SurvivalVision.reset();
         stop("heartbeat");stop("heartbeat_heavy");stop("heartbeat_monitor");activeBeat=null;
         stop("unconscious");stop("last_standing");stop("last_standing_drone");
         closeCriticalLoops(); closeScore();

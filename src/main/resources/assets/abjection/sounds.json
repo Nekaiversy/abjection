@@ -701,5 +701,10 @@
   "injury.secarabmale1.incapacitated_pain_10": {"subtitle":"abjection.subtitle.incapacitated_pain","sounds":[{"name":"abjection:injury/secarabmale1/incapacitated_pain_10","stream":false}]},
   "injury.secarabmale1.incapacitated_pain_11": {"subtitle":"abjection.subtitle.incapacitated_pain","sounds":[{"name":"abjection:injury/secarabmale1/incapacitated_pain_11","stream":false}]},
   "injury.secarabmale1.incapacitated_pain_12": {"subtitle":"abjection.subtitle.incapacitated_pain","sounds":[{"name":"abjection:injury/secarabmale1/incapacitated_pain_12","stream":false}]},
-  "injury.secarabmale1.incapacitated_pain_13": {"subtitle":"abjection.subtitle.incapacitated_pain","sounds":[{"name":"abjection:injury/secarabmale1/incapacitated_pain_13","stream":false}]}
+  "injury.secarabmale1.incapacitated_pain_13": {"subtitle":"abjection.subtitle.incapacitated_pain","sounds":[{"name":"abjection:injury/secarabmale1/incapacitated_pain_13","stream":false}]},
+  "injury.insarabmale1.burn_pain_01": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_01","stream":false}]},
+  "injury.insarabmale1.burn_pain_02": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_02","stream":false}]},
+  "injury.insarabmale1.burn_pain_03": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_03","stream":false}]},
+  "injury.insarabmale1.burn_pain_04": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_04","stream":false}]},
+  "injury.insarabmale1.burn_pain_05": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_05","stream":false}]}
 }

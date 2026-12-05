@@ -6,6 +6,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import io.github.safedecimal.decayingaftermath.client.SurvivalVision;
+import io.github.safedecimal.decayingaftermath.client.SurvivalVisionPostPassAccess;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +53,8 @@ public abstract class SurvivalVisionPostPassMixin implements SurvivalVisionPostP
 
     @Unique
     private boolean isDynamicVisionPass() {
-        return pipeline.getLocation().getPath().startsWith("survival_dynamic/");
+        return pipeline.getLocation().getNamespace().equals("abjection")
+                && pipeline.getLocation().getPath().startsWith("survival_dynamic/");
     }
 
     @Override

@@ -12,8 +12,8 @@ public final class SurvivalVision {
     static final Identifier DEEP_DEPRESSION = effectId("survival_depression_deep");
 
     private static final SurvivalVisionState STATE = new SurvivalVisionState();
+    private static final BreathVisualState BREATH = new BreathVisualState();
     private static volatile float breathPhase = -1f;
-    private static long lastUpdateNanos;
 
     private SurvivalVision() {}
 
@@ -24,7 +24,18 @@ public final class SurvivalVision {
 
     /** Disables breath-synchronous modulation and returns its contribution to neutral. */
     public static void clearBreath() {
+        BREATH.reset();
         breathPhase = -1f;
+    }
+
+    public static void voiceClip(int phase, int durationTicks) {
+        BREATH.start(phase, durationTicks);
+        breathPhase = BREATH.phase();
+    }
+
+    public static void reset() {
+        STATE.reset();
+        clearBreath();
     }
 
     public static void request(Minecraft client, List<Identifier> effects, float elapsedSeconds) {
@@ -32,11 +43,18 @@ public final class SurvivalVision {
         var player = client.player;
         if (client.level == null || player == null || !player.isAlive() || player.isCreative() || player.isSpectator()
                 || AftermathClient.active() || !ClientMedicalState.received()) {
-            STATE.clearTarget();
+            reset();
+            return;
         } else {
             var body = ClientMedicalState.snapshot();
             VisionTarget target = target(body, player.getAirSupply(), player.getMaxAirSupply());
             STATE.setTarget(target.pixelSize(), target.pixelAmount(), target.blurRadius());
+            if (body.mode() != BodySnapshot.Mode.CONSCIOUS || body.voluntarySleeping()
+                    || body.cardiacArrest() || player.isUnderWater() || player.isSleeping()) clearBreath();
+            else {
+                BREATH.advance(client.isPaused() ? 0f : safeElapsed);
+                breathPhase = BREATH.phase();
+            }
             if (body.mode() != BodySnapshot.Mode.DEAD && !UnconsciousPresentationPolicy.hintsHidden(body)) {
                 appendMood(effects, body);
             }
@@ -70,7 +88,7 @@ public final class SurvivalVision {
         float breathSeverity = Math.max(oxygenSeverity, airSeverity);
         if (breathSeverity > 0f) {
             float easedSeverity = smoothstep(breathSeverity);
-            pixelSize = pixelSize + (4f - pixelSize) * easedSeverity;
+            float airPixelSize = 2f + 2f * easedSeverity;
             pixelAmount = Math.max(pixelAmount, .82f * easedSeverity);
             blurRadius = 3.5f * easedSeverity;
 
@@ -78,7 +96,7 @@ public final class SurvivalVision {
             float airCritical = 1f - smoothstep(remainingAir / .02f);
             float oxygenCritical = 1f - smoothstep(oxygen / .05f);
             float critical = Math.max(airCritical, oxygenCritical);
-            pixelSize = pixelSize + (9f - pixelSize) * critical;
+            pixelSize = Math.max(pixelSize, airPixelSize + (9f - airPixelSize) * critical);
             pixelAmount = pixelAmount + (1f - pixelAmount) * critical;
             blurRadius = blurRadius + (7f - blurRadius) * critical;
         }
@@ -94,7 +112,7 @@ public final class SurvivalVision {
     static SurvivalVisionState.Values currentValues() { return STATE.current(); }
     static float breathPhase() { return breathPhase; }
 
-    public static void updateDynamicUniform(io.github.safedecimal.decayingaftermath.client.mixin.SurvivalVisionPostPassAccess pass) {
+    public static void updateDynamicUniform(SurvivalVisionPostPassAccess pass) {
         var values = STATE.current();
         pass.abjection$updateVisionUniform(values.pixelSize(), values.pixelAmount(), values.blurRadius(), breathPhase);
     }

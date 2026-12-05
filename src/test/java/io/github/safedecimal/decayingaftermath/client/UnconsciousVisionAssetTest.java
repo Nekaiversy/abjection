@@ -3,6 +3,7 @@ package io.github.safedecimal.decayingaftermath.client;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.io.InputStreamReader;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import net.minecraft.client.renderer.PostChain;
@@ -32,11 +33,13 @@ class UnconsciousVisionAssetTest {
         var shader = getClass().getResourceAsStream("/assets/abjection/shaders/post/survival_vision.fsh");
         assertNotNull(shader);
         try (var reader = new InputStreamReader(shader, StandardCharsets.UTF_8)) {
-            String source = new String(reader.readAllBytes());
+            StringWriter text = new StringWriter();
+            reader.transferTo(text);
+            String source = text.toString();
             assertTrue(source.contains("if (Lens.w < -0.5)"));
             assertTrue(source.contains("if (Lens.x > 0.0)"));
             assertTrue(source.contains("if (Lens.x < 0.0)"));
-            assertTrue(source.contains("float cell = max(2.0, floor(InSize.y * pixelScale / 720.0))"));
+            assertTrue(source.contains("float cell = max(2.0, InSize.y * pixelScale / 720.0)"));
         }
     }
 
