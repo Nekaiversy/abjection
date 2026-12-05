@@ -30,6 +30,7 @@ public final class MedicalClient {
     private static int pauseHintTicks;
     private static boolean playedDrone;
     private static MedicalLoopSound criticalLoop, unconsciousLoop;
+    private static MedicalLoopSound exhaustionAmbience;
     private static MedicalMusicSound scoreMusic;
     private static final MedicalScoreState SCORE=new MedicalScoreState();
     private static MedicalMusicSound dyingMusic,deadMusic;
@@ -120,6 +121,7 @@ public final class MedicalClient {
         updateCriticalLoops(body, seconds, audioAlive && body.mode() != BodySnapshot.Mode.DYING
                 && MedicalPresentationPolicy.criticalAmbience(body));
         updateScore(body,seconds,!audioAlive);
+        updateExhaustion(client,body,seconds,!audioAlive);
         // The monitor track is also the heartbeat for the blackout HUD.
         boolean woundView = client.gui.screen() instanceof MedicalInventoryScreen;
         String beat = intro && !MedicalPresentationPolicy.criticalAlarm(body)
@@ -184,6 +186,22 @@ public final class MedicalClient {
     }
     private static void closeScore() {
         if(scoreMusic!=null)scoreMusic.close();scoreMusic=null;SCORE.reset();
+    }
+    private static void updateExhaustion(Minecraft client,BodySnapshot body,double seconds,boolean suppressed) {
+        if(body.mode()!=BodySnapshot.Mode.CONSCIOUS||body.voluntarySleeping()||body.cardiacArrest()) {
+            if(exhaustionAmbience!=null)exhaustionAmbience.close();exhaustionAmbience=null;
+            return;
+        }
+        boolean disabled=suppressed||client.player==null||client.player.isCreative()||client.player.isSpectator()
+                ||client.player.isUnderWater()||client.player.isSleeping()||SuicideClient.active();
+        float volume=ExhaustionLoopState.volume(body,disabled);
+        if(exhaustionAmbience==null&&volume>0f)
+            exhaustionAmbience=MedicalLoopSound.start("exhaustion_loop",0f,1f);
+        if(exhaustionAmbience==null)return;
+        exhaustionAmbience.fadeTo(volume,client.isPaused()?0:seconds);
+        if(volume==0f&&exhaustionAmbience.volume()==0f) {
+            exhaustionAmbience.close();exhaustionAmbience=null;
+        }
     }
     private static void updateDeathMusic(BodySnapshot body,double seconds) {
         var action=DEATH_MUSIC.advance(body);
@@ -297,6 +315,7 @@ public final class MedicalClient {
         stop("heartbeat");stop("heartbeat_heavy");stop("heartbeat_monitor");activeBeat=null;
         stop("unconscious");stop("last_standing");stop("last_standing_drone");
         closeCriticalLoops(); closeScore();
+        if(exhaustionAmbience!=null)exhaustionAmbience.close();exhaustionAmbience=null;
         if(dyingMusic!=null)dyingMusic.close();if(deadMusic!=null)deadMusic.close();
         dyingMusic=deadMusic=null;DEATH_MUSIC.reset();
         ThoughtTyper.reset();beatPhase=0;lastTickNanos=0;playedDrone=false;

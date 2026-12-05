@@ -230,6 +230,23 @@ class MedicalMonitorRevisionTest {
         assertEquals(respawned.snapshot().survival().ptsdLoad(),s.ptsdLoad());
         assertEquals(200,loaded.saveState().survivalState().ptsdFlashbackTicks());
     }
+    @Test void nativeSaveKeepsTheSpecificPostLastStandRecoveryUntilActualStanding() {
+        var body=new BodyModel();body.damage(HEAD,32,DamageKind.BLUNT);
+        for(int tick=0;tick<BodyModel.LAST_STANDING_TICKS;tick++)body.tick(false,false);
+        var data=new HashMap<String,Object>();data.put("version",7);
+        SurvivalPersistence.save(output(data),body.saveState());
+        assertEquals(true,data.get("last_standing_recovery"));
+        var restored=BodyModel.restoreState(SurvivalPersistence.load(input(data),body.saveState()));
+        assertTrue(restored.recoveringAfterLastStand());
+        assertTrue(restored.tryStandUp());
+        data.clear();data.put("version",7);
+        SurvivalPersistence.save(output(data),restored.saveState());
+        assertEquals(false,data.get("last_standing_recovery"));
+        assertFalse(BodyModel.restoreState(SurvivalPersistence.load(input(data),restored.saveState()))
+                .recoveringAfterLastStand());
+        assertFalse(SurvivalPersistence.load(input(Map.of("version",7)),body.saveState()).lastStandingRecovery(),
+                "Older saves without the new field are not assigned an unrelated critical recovery");
+    }
     @Test void unnecessaryProceduresAreAcceptedAndWrongPlacementWastesWithoutBenefit() {
         for(var part:BodyPart.values())for(var kind:TreatmentKind.values()) {
             if (kind == LOBOTOMY) continue;

@@ -79,7 +79,8 @@ class WakeRecoveryTest {
         for (int i = 0; i < 10; i++) body.tick(sealed);
         assertEquals(WakeRecovery.Blocker.OXYGEN, WakeRecovery.blocker(body.snapshot()));
         assertEquals(.5f, body.snapshot().consciousnessProgress());
-        ticks(body, 120); assertEquals(CONSCIOUS, body.snapshot().mode());
+        ticks(body, 120); assertEquals(UNCONSCIOUS, body.snapshot().mode());
+        ticks(body, 80); assertEquals(CONSCIOUS, body.snapshot().mode());
     }
     @Test void repeatedReadoutsAndNonTickEvaluationCannotAdvanceOrResetTimer() {
         var body = unconscious(1, 1, 1, .95f); ticks(body, 60);
@@ -108,7 +109,7 @@ class WakeRecoveryTest {
         assertEquals(WakeRecovery.Blocker.OXYGEN, WakeRecovery.blocker(body.snapshot()));
     }
     @Test void clearingTheTriggerRearmsFainting() {
-        var body = unconscious(1, 1, .4f, 0); ticks(body, 121);
+        var body = unconscious(1, 1, .4f, 0); ticks(body, 180);
         assertFalse(body.saveState().faintRecovered());
         body.reduceOxygen(.1f); assertEquals(UNCONSCIOUS, body.snapshot().mode());
     }

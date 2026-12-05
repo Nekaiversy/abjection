@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import io.github.safedecimal.decayingaftermath.medical.BreathingThresholds;
 import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -69,21 +70,21 @@ public final class SurvivalVision {
         }
 
         float temperature = body.survival().temperature();
-        float energy = body.energy();
+        float energy = clamp(body.energy(), 0f, 1f);
         float oxygen = clamp(body.oxygen(), 0f, 1f);
         float remainingAir = maxAir > 0 ? clamp((float) air / maxAir, 0f, 1f) : 1f;
 
         float heatImpairment = temperature >= 40f ? 1f : temperature >= 38.2f ? 1f : 0f;
-        float energyImpairment = energy <= .45f ? 1f : 0f;
+        float energyImpairment = smoothstep((BreathingThresholds.PIXEL_ENERGY - energy) / BreathingThresholds.PIXEL_ENERGY);
         float heatStrong = temperature >= 40f ? 1f : 0f;
-        float energyStrong = energy <= .16f ? 1f : 0f;
+        float energyStrong = smoothstep((BreathingThresholds.HEAVY_ENERGY - energy) / BreathingThresholds.HEAVY_ENERGY);
         float impairment = Math.max(heatImpairment, energyImpairment);
         float strong = Math.max(heatStrong, energyStrong);
         float pixelSize = 2f + 2f * impairment + 5f * strong;
         float pixelAmount = Math.max(impairment, strong);
         float blurRadius = 0f;
 
-        float oxygenSeverity = clamp((.64f - oxygen) / .64f, 0f, 1f);
+        float oxygenSeverity = clamp((BreathingThresholds.OXYGEN_PIXELS - oxygen) / BreathingThresholds.OXYGEN_PIXELS, 0f, 1f);
         float airSeverity = 1f - remainingAir;
         float breathSeverity = Math.max(oxygenSeverity, airSeverity);
         if (breathSeverity > 0f) {
@@ -111,6 +112,24 @@ public final class SurvivalVision {
 
     static SurvivalVisionState.Values currentValues() { return STATE.current(); }
     static float breathPhase() { return breathPhase; }
+
+    /** The selected inhale opens the lens, and its paired exhale returns it to neutral. */
+    public static float breathFovScale(float phase) {
+        if (!Float.isFinite(phase) || phase < 0f) return 1f;
+        float cycle = Math.clamp(phase, 0f, 1f);
+        return 1f + .012f * (.5f - .5f * (float) Math.cos(cycle * Math.PI * 2));
+    }
+
+    public static float fieldOfViewModifier(net.minecraft.client.player.AbstractClientPlayer actor,
+            float original, boolean scoping) {
+        var client = Minecraft.getInstance();
+        if (client == null || actor != client.player || scoping || actor.isCreative() || actor.isSpectator()
+                || !actor.isAlive() || actor.isUnderWater() || actor.isSleeping() || AftermathClient.active()
+                || !ClientMedicalState.received()) return original;
+        var body = ClientMedicalState.snapshot();
+        if (body.mode() != BodySnapshot.Mode.CONSCIOUS || body.voluntarySleeping() || body.cardiacArrest()) return original;
+        return original * breathFovScale(breathPhase);
+    }
 
     public static void updateDynamicUniform(SurvivalVisionPostPassAccess pass) {
         var values = STATE.current();

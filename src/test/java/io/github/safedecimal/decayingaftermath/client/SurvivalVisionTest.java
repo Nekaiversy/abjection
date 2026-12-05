@@ -12,11 +12,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SurvivalVisionTest {
-    @Test void heatAndEnergyKeepTheirExistingPixelPresets() {
+    @Test void heatKeepsItsExistingPresetsAndExhaustionBeginsGently() {
         assertTarget(2f, 0f, 0f, target(37f, 1f, 1f, 300));
         assertTarget(4f, 1f, 0f, target(38.5f, 1f, 1f, 300));
-        assertTarget(4f, 1f, 0f, target(37f, .40f, 1f, 300));
+        var gentlyTired = target(37f, .40f, 1f, 300);
+        assertTrue(gentlyTired.pixelSize() > 2f && gentlyTired.pixelSize() < 2.2f);
+        assertTrue(gentlyTired.pixelAmount() > 0f && gentlyTired.pixelAmount() < .05f);
         assertTarget(9f, 1f, 0f, target(42f, .10f, 1f, 300));
+    }
+
+    @Test void energyCrossesPixelAndHeavyThresholdsWithoutDiscreteStrengthJumps() {
+        assertEquals(0f, target(37f, .45f, 1f, 300).pixelAmount());
+        float previousSize = 2f, previousAmount = 0f;
+        for (int index = 449; index >= 0; index--) {
+            var current = target(37f, index / 1000f, 1f, 300);
+            assertTrue(current.pixelSize() >= previousSize);
+            assertTrue(current.pixelAmount() >= previousAmount);
+            assertTrue(current.pixelSize() - previousSize < .1f);
+            assertTrue(current.pixelAmount() - previousAmount < .02f);
+            previousSize = current.pixelSize(); previousAmount = current.pixelAmount();
+        }
+        assertEquals(9f, previousSize);
+        assertEquals(1f, previousAmount);
+        assertTrue(target(37f, .12f, 1f, 300).pixelSize() < 4f);
     }
 
     @Test void ordinaryOxygenAndAirLossScaleContinuouslyAndReserveNinePixelsForCriticalLoss() {
@@ -41,6 +59,19 @@ class SurvivalVisionTest {
         assertEquals(9f, noOxygen.pixelSize());
     }
 
+    @Test void firstMediumBreathImpairmentKeepsTheNativePostEffectActive() {
+        for (var target : List.of(target(37f, .449f, 1f, 300), target(37f, 1f, .639f, 300))) {
+            var state = new SurvivalVisionState();
+            state.setTarget(target.pixelSize(), target.pixelAmount(), target.blurRadius());
+            state.advance(.05f);
+            assertTrue(state.current().pixelAmount() > 0f);
+            assertTrue(state.active(), "The first medium breath must have its corresponding visual effect");
+            state.clearTarget();
+            for (int frame = 0; frame < 120; frame++) state.advance(1f / 60f);
+            assertFalse(state.active());
+        }
+    }
+
     @Test void depressionPresetsRemainIndependentAndStackable() {
         var seasonal = body(37f, 1f, 1f, DepressionType.SEASONAL, BodySnapshot.Mode.CONSCIOUS);
         var deep = body(37f, 1f, 1f, DepressionType.NONE, BodySnapshot.Mode.CONSCIOUS);
@@ -58,7 +89,7 @@ class SurvivalVisionTest {
 
     @Test void airLossDoesNotCancelAnExistingStrongHeatOrExhaustionEffect() {
         assertEquals(9f, target(42f, 1f, 1f, 120).pixelSize());
-        assertEquals(9f, target(37f, .1f, .3f, 300).pixelSize());
+        assertEquals(9f, target(37f, 0f, .3f, 300).pixelSize());
     }
 
     @Test void pixelAndBlurValuesEaseInAndRestoreWithoutSnapping() {

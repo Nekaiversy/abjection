@@ -15,4 +15,5 @@ public abstract class MovementFovMixin {
         // calculation only; sprint, potion and injury attributes still govern actual movement.
         return ((AbstractClientPlayer)(Object)this).getAbilities().getWalkingSpeed();
     }
+
 }

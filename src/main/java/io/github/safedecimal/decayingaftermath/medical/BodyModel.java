@@ -57,7 +57,7 @@ public final class BodyModel {
     private Mode mode = Mode.CONSCIOUS;
     private int lastStandingTicks, wakeTicks, stableTicks, cardiacTicks;
     private int lastStandingBoostTicks, dyingTicks = -1;
-    private boolean lastStandingSpent, faintRecovered;
+    private boolean lastStandingSpent, faintRecovered, lastStandingRecovery;
     private boolean voluntarySleeping;
     private int voluntarySleepTicks;
     private boolean headBlownOff;
@@ -67,6 +67,8 @@ public final class BodyModel {
     private BodyEnvironment lastEnvironment = BodyEnvironment.temperate(false, false);
     private final List<String> pendingThoughts = new ArrayList<>();
     private int heatThoughtCooldown;
+    private int acuteTraumaDepth;
+    private boolean acuteTraumaStartedCritical, acuteTraumaApplied;
 
     public BodyModel() { reset(); }
 
@@ -87,12 +89,13 @@ public final class BodyModel {
         lungCollapse=0; chestDrain=false; survival=new SurvivalModel();
         blood = oxygen = energy = 1; drug = 0; bpm = 72; mode = Mode.CONSCIOUS;
         brainHealth=1;
-        lastStandingTicks = wakeTicks = stableTicks = cardiacTicks = 0; lastStandingSpent = false;
+        lastStandingTicks = wakeTicks = stableTicks = cardiacTicks = 0; lastStandingSpent = lastStandingRecovery = false;
         lastStandingBoostTicks = 0; dyingTicks = -1; faintRecovered = false;
         voluntarySleeping = false; voluntarySleepTicks = 0; headBlownOff = false;
         inLavaNow = false; lastEnvironment = BodyEnvironment.temperate(false, false);
         pendingThoughts.clear();
         heatThoughtCooldown = 0;
+        acuteTraumaDepth = 0; acuteTraumaStartedCritical = acuteTraumaApplied = false;
     }
 
     public List<String> drainPendingThoughts() {
@@ -120,6 +123,9 @@ public final class BodyModel {
     }
     public void unlockAllChemRecipes() { discoveredChemRecipes = ChemicalRecipeBook.ALL_MASK; }
     public void setLavaImmersion(boolean inLava) { this.inLavaNow = inLava; }
+    public boolean recoveringAfterLastStand() {
+        return mode == Mode.UNCONSCIOUS && lastStandingRecovery;
+    }
 
     /** Input is already mitigated vanilla damage units, not normalized tissue damage. */
     public void damage(BodyPart part, float amount) {
@@ -130,6 +136,29 @@ public final class BodyModel {
         Objects.requireNonNull(part, "part");
         Objects.requireNonNull(kind, "kind");
         if (mode == Mode.DEAD || !Float.isFinite(amount) || amount <= 0) return;
+        acuteTrauma(() -> damagePart(part, amount, kind));
+    }
+
+    /** All body-part consequences of one external hit count as one event, including explosions and falls. */
+    public void acuteTrauma(Runnable action) {
+        boolean outer = acuteTraumaDepth++ == 0;
+        if (outer) {
+            acuteTraumaStartedCritical = recoveringAfterLastStand()
+                    || AcuteTraumaPolicy.alreadyCritical(mode, vitalIntegrity(), blood, oxygen, cardiacTicks);
+            acuteTraumaApplied = false;
+        }
+        acuteTraumaApplied = true;
+        try { action.run(); }
+        finally {
+            acuteTraumaDepth--;
+            if (outer && acuteTraumaApplied && acuteTraumaStartedCritical && mode != Mode.DEAD) kill();
+        }
+    }
+
+    private void damagePart(BodyPart part, float amount, DamageKind kind) {
+        if (mode == Mode.DEAD) return;
+        acuteTraumaApplied = true;
+        if (AcuteTraumaPolicy.catastrophicHit(part, amount, kind)) { kill(); return; }
         amount = Math.min(amount, 1000);
         int i = part.ordinal();
         if (amputated[i]) {
@@ -265,6 +294,7 @@ public final class BodyModel {
         if (targetMode == null) return;
         if (targetMode == Mode.DEAD) { kill(); return; }
         this.mode = targetMode;
+        lastStandingRecovery = false;
         if (targetMode == Mode.CONSCIOUS) {
             cardiacTicks = 0;
             dyingTicks = -1;
@@ -296,12 +326,20 @@ public final class BodyModel {
 
     public void fall(float amount) {
         if (!Float.isFinite(amount) || amount <= 0 || mode == Mode.DEAD) return;
-        for(var hit:FallTrauma.hits(amount))if(hit.amount()>0)damage(hit.part(),hit.amount(),hit.kind());
+        boolean catastrophic = AcuteTraumaPolicy.catastrophicFall(amount);
+        acuteTrauma(() -> {
+            for(var hit:FallTrauma.hits(amount))if(hit.amount()>0)damage(hit.part(),hit.amount(),hit.kind());
+        });
+        if (catastrophic) kill();
     }
 
     /** Realistic hydrodynamic water-entry slamming trauma (shallow puddles and high dives). */
     public void applyWaterImpact(FluidImpactTrauma.WaterImpact impact) {
         if (impact == null || !impact.hasTrauma() || mode == Mode.DEAD) return;
+        acuteTrauma(() -> waterImpactTrauma(impact));
+    }
+
+    private void waterImpactTrauma(FluidImpactTrauma.WaterImpact impact) {
         if (impact.fallDamageEquivalent() > 0) {
             fall(impact.fallDamageEquivalent());
         }
@@ -323,6 +361,10 @@ public final class BodyModel {
     /** Realistic lava immersion: intense 4th-degree burns, steam/toxic-gas airway collapse, and hyperthermia. */
     public void applyLavaImmersion(float totalThermalLoad, boolean headSubmerged) {
         if (mode == Mode.DEAD || !Float.isFinite(totalThermalLoad) || totalThermalLoad <= 0) return;
+        acuteTrauma(() -> lavaImmersionTrauma(totalThermalLoad, headSubmerged));
+    }
+
+    private void lavaImmersionTrauma(float totalThermalLoad, boolean headSubmerged) {
         inLavaNow = true;
         float clamped = Math.min(totalThermalLoad, 200f);
         float legShare = headSubmerged ? 0.18f : 0.24f;
@@ -615,17 +657,20 @@ public final class BodyModel {
         drug = Math.max(0, drug - .0002f*survival.drugClearance());
         float activeDrug=survival.effectiveOpiate(drug);
         float depression = Math.clamp((activeDrug - .7f) / .6f, 0, 1.8f);
-        float breathRecovery = effectiveEnv.breathable() ? .0008f * (1 - Math.min(1, depression))*(1-lungCollapse)*survival.lungFunction() : 0;
+        float breathRecovery = effectiveEnv.breathable() ? .00035f * (1 - Math.min(1, depression))*(1-lungCollapse)*survival.lungFunction() : 0;
         oxygen = unit(oxygen + (cardiacTicks < 0 ? 0 : breathRecovery) - depression * .0012f
                 - Math.max(0, .35f - blood) * .0015f - sepsis() * .00015f
                 - (1-(1-lungCollapse)*survival.lungFunction())*.0005f - (effectiveEnv.breathable()?0:.0008f));
         if (moving && oxygen < .7f) oxygen = unit(oxygen - (sprinting ? .00018f : .00006f));
         boolean exertion = moving && mode != Mode.UNCONSCIOUS;
-        float recovery = exertion || cardiacTicks < 0 ? 0 : .0007f * oxygen * survival.oxygenDelivery(1-lungCollapse)
+        float recovery = exertion || cardiacTicks < 0 ? 0 : .00045f * oxygen * survival.oxygenDelivery(1-lungCollapse)
                 * Math.min(1,survival.hydration()*2)*Math.min(1,survival.nutrition()*2)*(1-survival.fatigue()*.7f);
         if (voluntarySleeping && cardiacTicks >= 0) recovery = Math.max(recovery, .00085f);
         float load=1+Math.max(0,effectiveEnv.encumbrance()-.5f)*.6f;
-        energy = unit(energy + recovery - (exertion ? sprinting ? .0012f : .00035f : 0)*load
+        // Continuous ground sprinting costs reserves too; a jump is one modest extra debit,
+        // not a multiplier repeated throughout every airborne tick.
+        float jumpCost = effectiveEnv.jumping() && mode == Mode.CONSCIOUS ? .0045f : 0;
+        energy = unit(energy + recovery - ((exertion ? sprinting ? .00065f : .00015f : 0)+jumpCost)*load
                 - Math.max(0,activeDrug-.3f)*.00012f - sepsis()*.00018f - survival.systemicStress()*.00018f);
         if(survival.nutrition()<.08f) energy=unit(energy-.0001f);
         if(mode!=Mode.LAST_STANDING&&mode!=Mode.DYING) {
@@ -766,7 +811,7 @@ public final class BodyModel {
     }
 
     /** Explicit lethal sources such as void/kill; ordinary attacks use damage(). */
-    public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = 0; dyingTicks = 0; }
+    public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = 0; dyingTicks = 0; lastStandingRecovery = false; }
 
     public boolean headBlownOff() { return headBlownOff; }
     public void setHeadBlownOff(boolean value) { this.headBlownOff = value; }
@@ -942,7 +987,8 @@ public final class BodyModel {
                 disinfectionTicks, anestheticTicks, infectionAgeTicks, skinHealAmount, bandageSlowAmount, localPain,
                 new WoundState(burns,internalBleeding,openWounds,foreignBodies,boneHealing,coolingTicks,lungCollapse,chestDrain,suppressedBleeding,coldInjuries,amputated,bandageSoak),
                 survival.save(totalInternalBleeding(),1-lungCollapse), faintRecovered,
-                voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks, discoveredChemRecipes(), lobotomized);
+                voluntarySleeping && mode == Mode.CONSCIOUS, voluntarySleepTicks, discoveredChemRecipes(), lobotomized,
+                recoveringAfterLastStand());
     }
 
     public static BodyModel restoreState(SavedState state) {
@@ -954,6 +1000,7 @@ public final class BodyModel {
         copyTimers(state.regenerationTicks(), model.regenerationTicks);
         copyTimers(state.tourniquetTicks(), model.tourniquetTicks);
         model.lastStandingSpent = state.lastStandingSpent();
+        model.lastStandingRecovery = state.lastStandingRecovery() && model.mode == Mode.UNCONSCIOUS;
         model.faintRecovered = state.faintRecovered();
         model.voluntarySleeping = state.voluntarySleeping() && model.mode == Mode.CONSCIOUS;
         model.voluntarySleepTicks = model.voluntarySleeping ? Math.clamp(state.voluntarySleepTicks(), 0, FULL_SLEEP_TICKS) : 0;
@@ -987,7 +1034,19 @@ public final class BodyModel {
             int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
             int[] infectionAgeTicks, float[] skinHealAmount, float[] bandageSlowAmount, float[] rawLocalPain,
             WoundState wounds,SurvivalModel.SavedState survivalState, boolean faintRecovered,
-            boolean voluntarySleeping, int voluntarySleepTicks, int discoveredChemRecipes, boolean lobotomized) {
+            boolean voluntarySleeping, int voluntarySleepTicks, int discoveredChemRecipes, boolean lobotomized,
+            boolean lastStandingRecovery) {
+        public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
+                int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
+                int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
+                int[] infectionAgeTicks, float[] skinHealAmount, float[] bandageSlowAmount, float[] rawLocalPain,
+                WoundState wounds, SurvivalModel.SavedState survivalState, boolean faintRecovered,
+                boolean voluntarySleeping, int voluntarySleepTicks, int discoveredChemRecipes, boolean lobotomized) {
+            this(snapshot, careTicks, regenerationTicks, tourniquetTicks, lastStandingSpent, stableTicks,
+                    lastStandingTicks, lastStandingBoostTicks, dyingTicks, disinfectionTicks, anestheticTicks,
+                    infectionAgeTicks, skinHealAmount, bandageSlowAmount, rawLocalPain, wounds, survivalState,
+                    faintRecovered, voluntarySleeping, voluntarySleepTicks, discoveredChemRecipes, lobotomized, false);
+        }
         public SavedState(BodySnapshot snapshot, int[] careTicks, int[] regenerationTicks,
                 int[] tourniquetTicks, boolean lastStandingSpent, int stableTicks, int lastStandingTicks,
                 int lastStandingBoostTicks, int dyingTicks, int[] disinfectionTicks, int[] anestheticTicks,
@@ -1098,6 +1157,7 @@ public final class BodyModel {
         mode = Mode.CONSCIOUS;
         wakeTicks = 0;
         faintRecovered = true;
+        lastStandingRecovery = false;
     }
 
     private void evaluate(boolean elapsedTick) {
@@ -1112,7 +1172,11 @@ public final class BodyModel {
                 if (elapsedTick && lastStandingTicks > 0) lastStandingTicks--;
                 if (lastStandingTicks > 0) return;
             }
-            mode = Mode.CONSCIOUS; // Intro expiry is not death or loss of the restored reserves.
+            // The intro/heartbeat transition happens while still lying down. Recovery or an
+            // explicit stand attempt, rather than the intro ending, puts the player back on their feet.
+            mode = Mode.UNCONSCIOUS;
+            wakeTicks = WakeRecovery.EARLY_STAND_TICKS;
+            lastStandingRecovery = true;
         }
         if (mode == Mode.DYING) {
             if (!extreme && !inLavaNow) {
@@ -1141,11 +1205,13 @@ public final class BodyModel {
                 return;
             }
             if (lastStandingSpent) {
+                if (acuteTraumaDepth > 0 && acuteTraumaApplied) { kill(); return; }
                 if (dyingTicks < 0) dyingTicks = DYING_TICKS;
                 mode = Mode.DYING; wakeTicks = stableTicks = 0;
                 return;
             }
             lastStandingSpent = true; lastStandingTicks = LAST_STANDING_TICKS;
+            lastStandingRecovery = false;
             lastStandingBoostTicks = LAST_STANDING_BOOST_TICKS;
             restoreLastStandingReserves();
             survival.mental().onNearDeath(0.16f);

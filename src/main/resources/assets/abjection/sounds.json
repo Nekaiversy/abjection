@@ -706,5 +706,6 @@
   "injury.insarabmale1.burn_pain_02": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_02","stream":false}]},
   "injury.insarabmale1.burn_pain_03": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_03","stream":false}]},
   "injury.insarabmale1.burn_pain_04": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_04","stream":false}]},
-  "injury.insarabmale1.burn_pain_05": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_05","stream":false}]}
+  "injury.insarabmale1.burn_pain_05": {"subtitle":"abjection.subtitle.burn_pain","sounds":[{"name":"abjection:injury/insarabmale1/burn_pain_05","stream":false}]},
+  "exhaustion_loop": {"sounds": [{"name": "abjection:exhaustion_loop", "stream": true}]}
 }

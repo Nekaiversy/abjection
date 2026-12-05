@@ -6,6 +6,7 @@ import io.github.safedecimal.decayingaftermath.medical.InjuryVoiceState;
 import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
 import io.github.safedecimal.decayingaftermath.medical.PlayerVoice;
 import io.github.safedecimal.decayingaftermath.network.PlayerVoicePayload;
+import io.github.safedecimal.decayingaftermath.network.ActorVoiceStatePayload;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +28,7 @@ public final class ServerPlayerVoice {
         boolean female;
         String lastInjury;
         boolean breathingVisual;
+        Boolean silent;
         Session(ServerPlayer owner) { this.owner = owner; }
     }
     private ServerPlayerVoice() {}
@@ -50,11 +52,12 @@ public final class ServerPlayerVoice {
         return PlayerVoice.forPlayer(player.getUUID(), session(player).female);
     }
     public static boolean canBreathe(ServerPlayer player) {
-        return session(player).state.canBreathe(player.level().getGameTime());
+        return allowed(player, ServerMedicalSystem.get(player).snapshot())
+                && session(player).state.canBreathe(player.level().getGameTime());
     }
     public static void damage(ServerPlayer player, BodySnapshot before, BodySnapshot after,
             DamageSource source, float amount) {
-        if (!allowed(player)) return;
+        if (!synchronize(player, after)) return;
         var session = session(player);
         session.state.burning(activeBurn(player, after));
         long tick = player.level().getGameTime();
@@ -65,18 +68,20 @@ public final class ServerPlayerVoice {
         session.state.request(cue, tick);
         tick(player, after);
     }
-    public static void amputation(ServerPlayer player, BodySnapshot body) {
-        if (!allowed(player)) return;
-        session(player).state.request(InjuryVoiceState.Cue.INCAPACITATED_PAIN, player.level().getGameTime());
-        tick(player, body);
+    public static void amputation(ServerPlayer player, BodySnapshot before, BodySnapshot after) {
+        if (!synchronize(player, after)) return;
+        if (InjuryVoiceState.suddenPain(before, after))
+            session(player).state.request(InjuryVoiceState.Cue.INCAPACITATED_PAIN, player.level().getGameTime());
+        tick(player, after);
     }
     public static void trauma(ServerPlayer player, float damage) {
-        if (!allowed(player) || damage < 5) return;
+        var body = ServerMedicalSystem.get(player).snapshot();
+        if (!synchronize(player, body) || damage < 5) return;
         session(player).state.request(InjuryVoiceState.Cue.TRAUMA, player.level().getGameTime());
-        tick(player, ServerMedicalSystem.get(player).snapshot());
+        tick(player, body);
     }
     public static void tick(ServerPlayer player, BodySnapshot body) {
-        if (!allowed(player)) return;
+        if (!synchronize(player, body)) return;
         var session = session(player);
         session.state.burning(activeBurn(player, body));
         long tick = player.level().getGameTime();
@@ -98,7 +103,7 @@ public final class ServerPlayerVoice {
                 cue == InjuryVoiceState.Cue.BURN_PAIN ? .7f : 1f, cue);
     }
     public static boolean breath(ServerPlayer player, String id, SoundEvent event, int duration, int phase, float volume) {
-        if (!canBreathe(player)) return false;
+        if (!synchronize(player, ServerMedicalSystem.get(player).snapshot()) || !canBreathe(player)) return false;
         play(player, id, event, duration, phase, volume, null);
         return true;
     }
@@ -113,12 +118,32 @@ public final class ServerPlayerVoice {
         if (ServerPlayNetworking.canSend(player, PlayerVoicePayload.TYPE))
             ServerPlayNetworking.send(player, new PlayerVoicePayload(id, duration, phase));
     }
-    private static boolean allowed(ServerPlayer player) {
-        return !player.isRemoved() && !player.isCreative() && !player.isSpectator()
+    private static boolean allowed(ServerPlayer player, BodySnapshot body) {
+        return InjuryVoiceState.canVocalize(body) && player.isAlive() && !player.isSleeping()
+                && !player.isRemoved() && !player.isCreative() && !player.isSpectator()
                 && !ServerAftermathSystem.active(player);
     }
+    private static boolean synchronize(ServerPlayer player, BodySnapshot body) {
+        var session = session(player);
+        boolean silent = !allowed(player, body);
+        if (session.silent == null || session.silent != silent) {
+            session.silent = silent;
+            if (silent) {
+                session.state.silence();
+                session.lastInjury = null;
+                if (session.breathingVisual) timing(player, "", 0, 0);
+            }
+            var payload = new ActorVoiceStatePayload(player.getUUID(), silent);
+            // Include previous listeners even if the actor moved out of hearing range since playback.
+            for (var listener : player.level().getServer().getPlayerList().getPlayers()) {
+                if (ServerPlayNetworking.canSend(listener, ActorVoiceStatePayload.TYPE))
+                    ServerPlayNetworking.send(listener, payload);
+            }
+        }
+        return !silent;
+    }
     private static boolean activeBurn(ServerPlayer player, BodySnapshot body) {
-        return player.isAlive() && body.mode() != BodySnapshot.Mode.DEAD && !player.fireImmune()
+        return allowed(player, body) && !player.fireImmune()
                 && (player.isOnFire() || player.isInLava());
     }
     public static void reset(ServerPlayer player) {

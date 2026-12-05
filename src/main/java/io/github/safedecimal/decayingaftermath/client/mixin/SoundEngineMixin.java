@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import io.github.safedecimal.decayingaftermath.client.ClientMedicalState;
+import io.github.safedecimal.decayingaftermath.client.ActorVoicePlayback;
 import io.github.safedecimal.decayingaftermath.client.DepressionSoundPolicy;
 import io.github.safedecimal.decayingaftermath.client.DistortedEcho;
 import io.github.safedecimal.decayingaftermath.client.SurvivalPerception;
@@ -39,7 +40,7 @@ public abstract class SoundEngineMixin {
     @Inject(method = "play", at = @At("HEAD"), cancellable = true)
     private void decayingAftermath$refuseWorldWhileFainted(SoundInstance instance,
             CallbackInfoReturnable<SoundEngine.PlayResult> cir) {
-        if (!UnconsciousPresentationPolicy.keepsPlaybackNow(instance)) {
+        if (!ActorVoicePlayback.allowed(instance) || !UnconsciousPresentationPolicy.keepsPlaybackNow(instance)) {
             cir.setReturnValue(SoundEngine.PlayResult.NOT_STARTED);
             return;
         }

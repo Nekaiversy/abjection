@@ -139,10 +139,19 @@ allowed to finish, and healing keeps its remaining reservation. A later weak fir
 does not inherit the previous strong-fire loop. Weak fire keeps the independent
 15% `burn_pain` roll per actual damage event and does not start this loop.
 
-`incapacitated_pain` plays for acute entry into a critical medical state, amputation,
-or a single actual injury that raises effective pain by at least 20 percentage
-points to 60% or more. Effective pain is `0.5 * mean(limb pain) + 0.5 * max(limb pain)`,
+`incapacitated_pain` plays only when a single actual injury raises effective pain
+by at least 20 percentage points to 60% or more while the actor remains conscious.
+Losing consciousness, entering a critical medical state, and amputation without
+that effective-pain spike do not trigger it. Effective pain is
+`0.5 * mean(limb pain) + 0.5 * max(limb pain)`,
 after local anesthesia and systemic analgesia; one maximally painful limb in a
 previously healthy six-part body produces only 58.33%. The 20-point rise distinguishes
 an abrupt injury from chronic high pain or a gradual crossing of the 60% boundary.
 Strong burning retains priority when both reactions qualify.
+
+Unconscious, sleeping, dying, dead and Last Standing actors cannot emit injury
+voices. Entering one of those states sends an actor-UUID cancellation to listeners:
+only that actor's active and delayed injury/stamina/scream sounds and echoes are
+stopped. Identical recordings from another actor keep playing. Waking enables new
+voices without reviving cancelled recordings. An unconscious listener also hears
+no nearby injury voices; internal heartbeat and ECG monitor cues remain available.

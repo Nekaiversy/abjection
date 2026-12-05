@@ -25,6 +25,7 @@ public final class MedicalNetwork {
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(BodyPayload.TYPE,BodyPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PlayerVoicePayload.TYPE,PlayerVoicePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ActorVoiceStatePayload.TYPE,ActorVoiceStatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ThoughtPayload.TYPE,ThoughtPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Try3dPayload.TYPE,Try3dPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(MedicalActionPayload.TYPE,MedicalActionPayload.CODEC);
@@ -122,10 +123,11 @@ public final class MedicalNetwork {
                         ||now-session.start<MedicalSupplyPolicy.ticksPerFill(kind)) {
                     SESSIONS.remove(player.getUUID());return;
                 }
+                BodySnapshot beforeAmputation = body.snapshot();
                 if(body.amputate(part)) {
                     io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(player,part);
                     MedicalInjurySounds.play(player, MedicalInjurySounds.AMPUTATION, .9f, .95f);
-                    io.github.safedecimal.decayingaftermath.server.ServerPlayerVoice.amputation(player, body.snapshot());
+                    io.github.safedecimal.decayingaftermath.server.ServerPlayerVoice.amputation(player, beforeAmputation, body.snapshot());
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
                         stack.hurtAndBreak(4,(ServerLevel)player.level(),player,ignored->{});
                         slot.setChanged();player.inventoryMenu.broadcastChanges();

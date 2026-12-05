@@ -10,7 +10,7 @@ import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import org.junit.jupiter.api.Test;
 class MedicalCollapsePolicyTest {
     @Test void onlyMedicalUnconsciousnessStartsLiveRagdoll() {
-        for (Mode mode:Mode.values()) assertEquals(mode==Mode.UNCONSCIOUS,MedicalCollapsePolicy.collapsed(mode,true,false,false));
+        for (Mode mode:Mode.values()) assertEquals(mode==Mode.UNCONSCIOUS||mode==Mode.LAST_STANDING,MedicalCollapsePolicy.collapsed(mode,true,false,false));
     }
     @Test void sleepingIsNeverACollapseEvenWhenMedicalModeIsUnconscious() {
         for (Mode mode:Mode.values()) assertFalse(MedicalCollapsePolicy.collapsed(mode,true,true,false));

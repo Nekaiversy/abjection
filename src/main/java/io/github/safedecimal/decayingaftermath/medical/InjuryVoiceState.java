@@ -24,13 +24,11 @@ public final class InjuryVoiceState {
 
     public Cue damage(long tick, BodySnapshot before, BodySnapshot after, float amount,
             boolean fire, boolean lava, boolean directFire, boolean ordinaryTrauma, float roll) {
-        if (before == null || after == null || before.mode() == BodySnapshot.Mode.DEAD
+        if (before == null || !canVocalize(after) || before.mode() == BodySnapshot.Mode.DEAD
                 || !Float.isFinite(amount) || amount <= 0) return null;
-        boolean newlyCritical = !critical(before) && critical(after);
         // BodyModel exposes analgesic-adjusted pain: half the mean limb pain plus half its maximum.
         // Require a substantial jump in one actual hit, rather than crossing 60% by chronic drift.
-        boolean suddenPain = after.pain() >= ACUTE_PAIN_THRESHOLD
-                && after.pain() - before.pain() + .000001f >= ACUTE_PAIN_RISE;
+        boolean suddenPain = suddenPain(before, after);
         if (fire) {
             if (directFire) {
                 if (fireWindowStart == Long.MIN_VALUE || tick - fireWindowStart > 80 || tick < fireWindowStart) {
@@ -39,20 +37,22 @@ public final class InjuryVoiceState {
                 }
                 recentFireDamage += amount;
             }
-            if (lava || amount >= 4 || directFire && recentFireDamage >= 6 || newlyCritical
-                    || after.mode() == BodySnapshot.Mode.DEAD) return Cue.BURN_DEATH;
+            if (lava || amount >= 4 || directFire && recentFireDamage >= 6) return Cue.BURN_DEATH;
             if (suddenPain) return Cue.INCAPACITATED_PAIN;
             return roll < .15f ? Cue.BURN_PAIN : null;
         }
-        if (newlyCritical || suddenPain) return Cue.INCAPACITATED_PAIN;
+        if (suddenPain) return Cue.INCAPACITATED_PAIN;
         return ordinaryTrauma && amount >= 5 ? Cue.TRAUMA : null;
     }
 
-    public static boolean critical(BodySnapshot body) {
-        return body.cardiacArrest() || body.condition() <= .20f || body.brainHealth() <= .15f || switch (body.mode()) {
-            case UNCONSCIOUS, LAST_STANDING, DYING -> true;
-            default -> false;
-        };
+    public static boolean canVocalize(BodySnapshot body) {
+        return body != null && body.mode() == BodySnapshot.Mode.CONSCIOUS
+                && !body.voluntarySleeping() && !body.cardiacArrest();
+    }
+
+    public static boolean suddenPain(BodySnapshot before, BodySnapshot after) {
+        return before != null && canVocalize(after) && after.pain() >= ACUTE_PAIN_THRESHOLD
+                && after.pain() - before.pain() + .000001f >= ACUTE_PAIN_RISE;
     }
 
     public void request(Cue cue, long tick) {
@@ -112,5 +112,12 @@ public final class InjuryVoiceState {
         pending = null;
         fireWindowStart = Long.MIN_VALUE; recentFireDamage = 0;
         burning = repeatBurnDeath = false;
+    }
+
+    /** The client explicitly cancels this actor's sound, so its former reservation can end too. */
+    public void silence() {
+        reset();
+        busyUntil = 0;
+        playingPriority = 0;
     }
 }

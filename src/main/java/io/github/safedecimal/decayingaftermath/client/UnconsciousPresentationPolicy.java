@@ -37,7 +37,7 @@ public final class UnconsciousPresentationPolicy {
     public static boolean keepsPlayback(BodySnapshot body, SoundInstance instance) {
         if (!worldSoundsMuted(body)) return true;
         if (!isModSound(instance)) return false;
-        return !instance.getIdentifier().getPath().startsWith("stamina.");
+        return !ActorVoicePlayback.isVoice(instance.getIdentifier());
     }
 
     public static boolean isModSound(SoundInstance instance) {

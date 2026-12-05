@@ -16,6 +16,7 @@ import io.github.safedecimal.decayingaftermath.medical.FluidImpactTrauma;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.ItemMassPolicy;
+import io.github.safedecimal.decayingaftermath.medical.MobRecoveryGrace;
 import io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy;
 import io.github.safedecimal.decayingaftermath.network.Try3dPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -74,6 +75,7 @@ public final class ServerMedicalSystem {
     private static final Map<ServerPlayer,Float> CARRIED_MASS = new WeakHashMap<>();
     private static final Map<ServerPlayer,Integer> SLEEP_TICKS = new WeakHashMap<>();
     private static final Map<ServerPlayer,FallTracker> FALL_TRACKERS = new WeakHashMap<>();
+    private static final Map<ServerPlayer,MobRecoveryGrace> MOB_RECOVERY = new WeakHashMap<>();
     private static final class FallTracker {
         boolean airborne;
         double peakY;
@@ -111,6 +113,7 @@ public final class ServerMedicalSystem {
         ServerPlayerEvents.LEAVE.register(player -> {
             ServerStaminaBreathing.disconnect(player);
             LAST_SOURCE.remove(player);
+            MOB_RECOVERY.remove(player);
             CARRIED_MASS.remove(player);SLEEP_TICKS.remove(player);FALL_TRACKERS.remove(player);
             io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
         });
@@ -140,16 +143,35 @@ public final class ServerMedicalSystem {
         BodyModel body = get(player);
         if (body.voluntarySleeping()) return false;
         Mode mode = body.mode();
-        return player.isAlive() && (mode == Mode.CONSCIOUS || mode == Mode.LAST_STANDING || mode == Mode.DYING);
+        return player.isAlive() && (mode == Mode.CONSCIOUS || mode == Mode.DYING);
     }
 
-    /** True when player is collapsed into a medical ragdoll (not sleeping and not standing). */
+    /** Targeting hook: collapse/intro and the two-second window after physically standing up. */
     public static boolean isCollapsedRagdoll(ServerPlayer player) {
         if (player == null || !isReady(player)) return false;
-        BodySnapshot snapshot = get(player).snapshot();
-        return io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
-                snapshot, player.isAlive(), player.isSleeping(),
-                player.isCreative() || player.isSpectator());
+        BodyModel model = get(player);
+        BodySnapshot snapshot = model.snapshot();
+        var grace = mobRecovery(player, snapshot);
+        boolean collapsed = io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+                snapshot, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator());
+        // Once the intro has finished, mobs may attack the still-lying recovering player.
+        return grace.ignoreTarget(player.level().getGameTime(), collapsed && !model.recoveringAfterLastStand(),
+                player.isAlive(), player.isCreative() || player.isSpectator());
+    }
+
+    private static MobRecoveryGrace mobRecovery(ServerPlayer player, BodySnapshot snapshot) {
+        var grace = MOB_RECOVERY.computeIfAbsent(player, ignored -> new MobRecoveryGrace());
+        boolean collapsed = io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+                snapshot, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator());
+        grace.observe(player.level().getGameTime(), collapsed, player.isAlive(), player.isCreative() || player.isSpectator());
+        return grace;
+    }
+
+    private static boolean protectedFromMobHit(ServerPlayer player, DamageSource source) {
+        if (!(source.getEntity() instanceof Mob)) return false;
+        BodySnapshot body = get(player).snapshot();
+        return mobRecovery(player, body).blockMobHit(player.level().getGameTime(), body.mode() == Mode.LAST_STANDING,
+                player.isAlive(), player.isCreative() || player.isSpectator());
     }
 
     public static boolean startSleep(ServerPlayer player) {
@@ -215,6 +237,7 @@ public final class ServerMedicalSystem {
         player.getFoodData().setFoodLevel(20);player.getFoodData().setSaturation(5);
         player.setDeltaMovement(Vec3.ZERO);
         ServerStaminaBreathing.reset(player);
+        MOB_RECOVERY.remove(player);
         LAST_SOURCE.remove(player);SLEEP_TICKS.remove(player);CARRIED_MASS.remove(player);FALL_TRACKERS.remove(player);
         if(announce) {
             owner(player).decayingAftermath$setBody(new BodyModel());
@@ -261,6 +284,7 @@ public final class ServerMedicalSystem {
     /** Replaces vanilla HP subtraction: resolves hit body part, mitigates via that slot's armor, applies anatomical trauma. */
     public static float applyIncomingHit(ServerPlayer player, ServerLevel level, DamageSource source, float rawAmount) {
         if (!Float.isFinite(rawAmount) || rawAmount <= 0) return 0f;
+        if (protectedFromMobHit(player, source)) return 0f;
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
             applyDamage(player, source, rawAmount);
             return rawAmount;
@@ -310,10 +334,12 @@ public final class ServerMedicalSystem {
     }
 
     private static void applyDamageToPart(ServerPlayer player, BodyPart hitPart, DamageSource source, float amount) {
+        if (protectedFromMobHit(player, source)) return;
         BodyModel model = get(player);
         BodySnapshot beforeHit = model.snapshot();
         ServerAftermathSystem.rememberMood(player, beforeHit);
         LAST_SOURCE.put(player, source);
+        model.acuteTrauma(() -> {
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
             model.kill();
         } else if (source.is(DamageTypeTags.IS_FALL)) {
@@ -346,13 +372,13 @@ public final class ServerMedicalSystem {
         } else {
             applyMobOrPhysicalHit(model, hitPart, source, amount);
         }
+        });
         ServerCombatMorale.observeSuffering(model);
         if (model.snapshot().mode() == Mode.DEAD) tryBodyTotem(player, source);
         BodySnapshot afterHit = get(player).snapshot();
         if (!source.is(DamageTypes.GENERIC_KILL) && !source.is(DamageTypes.FELL_OUT_OF_WORLD))
             ServerPlayerVoice.damage(player, beforeHit, afterHit, source, amount);
-        if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
-                afterHit, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator())) {
+        if (isCollapsedRagdoll(player)) {
             disengageHostilesFromCollapsed(player);
         }
         syncBody(player, afterHit);
@@ -431,6 +457,8 @@ public final class ServerMedicalSystem {
 
     private static void tick(ServerPlayer player) {
         BodyModel model = get(player);
+        ServerPlayerVoice.tick(player, model.snapshot());
+        mobRecovery(player, model.snapshot());
         if (player.isCreative() || player.isSpectator()) {
             ServerStaminaBreathing.reset(player);
             FALL_TRACKERS.remove(player);
@@ -482,10 +510,8 @@ public final class ServerMedicalSystem {
             if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.voluntarySleeping()) player.stopUsingItem();
         }
         ServerStaminaBreathing.tick(player, snapshot);
-        if (player.tickCount % 5 == 0
-                && io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
-                        snapshot, player.isAlive(), player.isSleeping(),
-                        player.isCreative() || player.isSpectator())) {
+        mobRecovery(player, snapshot);
+        if (player.tickCount % 5 == 0 && isCollapsedRagdoll(player)) {
             disengageHostilesFromCollapsed(player);
         }
         if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.mode() == Mode.DEAD) {

@@ -67,6 +67,11 @@ class UnconsciousPresentationPolicyTest {
         assertFalse(UnconsciousPresentationPolicy.keepsPlayback(fainted, breathing));
         assertTrue(UnconsciousPresentationPolicy.keepsPlayback(conscious, breathing));
         assertTrue(UnconsciousPresentationPolicy.keepsPlayback(fainted, sound("abjection:heartbeat")));
+        for (String event : new String[]{"abjection:player_scream", "abjection:injury.insarabmale1.burn_death_01",
+                "abjection:injury.secarabfemale1.incapacitated_pain_01"}) {
+            assertFalse(UnconsciousPresentationPolicy.keepsPlayback(fainted, sound(event)), event);
+            assertTrue(UnconsciousPresentationPolicy.keepsPlayback(conscious, sound(event)), event);
+        }
     }
 
     @Test void otherModsAreThirdPartySoundsToo() {

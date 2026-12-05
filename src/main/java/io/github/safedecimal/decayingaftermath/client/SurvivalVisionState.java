@@ -38,7 +38,9 @@ final class SurvivalVisionState {
 
     boolean active() {
         return current.pixelAmount() > 0.001f || current.blurRadius() > 0.001f
-                || target.pixelAmount() > 0.001f || target.blurRadius() > 0.001f;
+                // Breath intensity shares the exact onset boundary: even the first gentle
+                // impairment must render instead of leaving medium breaths over a clear lens.
+                || target.pixelAmount() > 0f || target.blurRadius() > 0f;
     }
 
     Values current() { return current; }

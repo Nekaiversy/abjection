@@ -21,14 +21,16 @@ class StaminaBreathingTest {
 
     @Test void sprintProgressesThroughThreeLevelsAndRestReturnsToSilence() {
         var breathing = new StaminaBreathing();
-        var healthy = body(1, 1);
+        var runner = new BodyModel();
         var levels = new HashSet<StaminaBreathing.Intensity>();
-        for (int tick = 0; tick < 400; tick++) {
-            var breath = breathing.tick(healthy, true, true, true);
+        for (int tick = 0; tick < 1500; tick++) {
+            runner.tick(true,true);
+            var breath = breathing.tick(runner.snapshot(), true, true, true);
             if (breath != null) levels.add(breath.intensity());
         }
         assertEquals(3, levels.size());
         assertEquals(StaminaBreathing.Intensity.HEAVY, breathing.intensity());
+        var healthy=body(1,1);
         for (int tick = 0; tick < 800; tick++) breathing.tick(healthy, false, false, true);
         assertNull(breathing.intensity());
         assertEquals(0, breathing.exertion());

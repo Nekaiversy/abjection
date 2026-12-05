@@ -1,6 +1,6 @@
 package io.github.safedecimal.decayingaftermath.medical;
 
-/** Short-term exertion follows movement; medical reserves still decide whether sprinting is possible. */
+/** Actual reserves choose breath intensity; elapsed sprint time never invents exhaustion. */
 public final class StaminaBreathing {
     public enum Intensity { LIGHT, MEDIUM, HEAVY }
     public enum Phase { INHALE, EXHALE }
@@ -19,11 +19,8 @@ public final class StaminaBreathing {
         }
         float load = 1 + Math.clamp(body.survival().encumbrance(), 0, 2) * .35f;
         exertion = Math.clamp(exertion + (moving && sprinting ? .0025f * load : moving ? -.0008f : -.0018f), 0, 1);
-        float reserveStrain = Math.clamp((.65f - body.energy()) / .65f, 0, 1);
-        float oxygenStrain = Math.clamp((.85f - body.oxygen()) / .65f, 0, 1);
-        float strain = Math.max(exertion, Math.max(reserveStrain, oxygenStrain));
         Intensity previous = intensity;
-        intensity = select(strain, intensity);
+        intensity = select(body.energy(), body.oxygen());
         if (waitTicks > 0) waitTicks--;
         if (intensity == null) {
             phase = Phase.INHALE;
@@ -42,10 +39,13 @@ public final class StaminaBreathing {
         waitTicks = Math.max(waitTicks, Math.clamp(durationTicks, 1, 200) + 2);
     }
 
-    private static Intensity select(float strain, Intensity previous) {
-        if (strain >= .70f || previous == Intensity.HEAVY && strain >= .58f) return Intensity.HEAVY;
-        if (strain >= .38f || previous != null && previous != Intensity.LIGHT && strain >= .28f) return Intensity.MEDIUM;
-        if (strain >= .10f || previous != null && strain >= .045f) return Intensity.LIGHT;
+    private static Intensity select(float energy, float oxygen) {
+        if (energy <= BreathingThresholds.HEAVY_ENERGY || oxygen <= BreathingThresholds.HEAVY_OXYGEN)
+            return Intensity.HEAVY;
+        // Medium is permitted only where the same reserve produces some pixel impairment.
+        if (energy < BreathingThresholds.PIXEL_ENERGY || oxygen < BreathingThresholds.OXYGEN_PIXELS)
+            return Intensity.MEDIUM;
+        if (energy <= BreathingThresholds.LIGHT_ENERGY) return Intensity.LIGHT;
         return null;
     }
 

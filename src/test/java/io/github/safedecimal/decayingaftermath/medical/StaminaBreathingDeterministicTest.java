@@ -20,13 +20,13 @@ class StaminaBreathingDeterministicTest {
     }
 
     @Test
-    void sprintBuildsExertionAcrossIntensityLevelsAndEncumbranceIncreasesIt() {
+    void sprintTracksEffortWithoutInventingHeavyBreathingAtFullReserves() {
         var breathing = new StaminaBreathing();
         var healthy = body(1, 1);
         assertEquals(0.0025f, exertionAfterTicks(breathing, healthy, 1), 0.000001f);
         for (int tick = 1; tick < 400; tick++) breathing.tick(healthy, true, true, true);
         assertEquals(1f, breathing.exertion(), 0.000001f);
-        assertEquals(StaminaBreathing.Intensity.HEAVY, breathing.intensity());
+        assertNull(breathing.intensity(),"A timer cannot upgrade a full reserve to heavy breathing");
 
         var unencumbered = new StaminaBreathing();
         var encumbered = new StaminaBreathing();
@@ -67,7 +67,8 @@ class StaminaBreathingDeterministicTest {
         int previousTick = -1;
 
         for (int tick = 0; tick < 800; tick++) {
-            var breath = breathing.tick(body(1, 1), true, true, true);
+            float energy=tick<250?.7f:tick<500?.4f:.1f;
+            var breath = breathing.tick(body(energy, 1), true, true, true);
             if (breath == null) continue;
             if (previousTick >= 0) {
                 int interval = tick - previousTick;
@@ -126,7 +127,7 @@ class StaminaBreathingDeterministicTest {
     void restingReducesExertionAndEventuallyReturnsHealthyPlayerToSilence() {
         var breathing = new StaminaBreathing();
         var healthy = body(1, 1);
-        for (int tick = 0; tick < 500; tick++) breathing.tick(healthy, true, true, true);
+        for (int tick = 0; tick < 500; tick++) breathing.tick(body(.1f,1), true, true, true);
         float beforeRest = breathing.exertion();
         float beforeRestReserveWait = breathing.waitTicks();
 
@@ -159,4 +160,22 @@ class StaminaBreathingDeterministicTest {
     }
 
     private record Gate(String name, BodySnapshot body, boolean allowed) {}
+
+    @Test void intensityBoundariesMatchTheVisualReserveBoundariesInBothDirections() {
+        for(float energy:new float[]{1,.76f,.75f,.60f,.45f,.449f,.30f,.121f,.12f,.05f}) {
+            var b=new StaminaBreathing();
+            b.tick(body(energy,1),false,false,true);
+            var expected=energy<=.12f?StaminaBreathing.Intensity.HEAVY
+                    :energy<.45f?StaminaBreathing.Intensity.MEDIUM
+                    :energy<=.75f?StaminaBreathing.Intensity.LIGHT:null;
+            assertEquals(expected,b.intensity(),"energy="+energy);
+            b.tick(body(1,1),false,false,true);
+            assertNull(b.intensity(),"Recovery cannot retain medium over clear vision");
+        }
+        var b=new StaminaBreathing();
+        b.tick(body(1,.639f),false,false,true);
+        assertEquals(StaminaBreathing.Intensity.MEDIUM,b.intensity());
+        b.tick(body(1,.64f),false,false,true);
+        assertNull(b.intensity());
+    }
 }

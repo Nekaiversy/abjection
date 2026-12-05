@@ -10,6 +10,7 @@ public final class SurvivalPersistence {
     private SurvivalPersistence(){ }
     public static void save(ValueOutput node,BodyModel.SavedState state) {
         node.putBoolean("faint_recovered",state.faintRecovered());
+        node.putBoolean("last_standing_recovery",state.lastStandingRecovery());
         node.putBoolean("voluntary_sleeping",state.voluntarySleeping());
         node.putInt("voluntary_sleep_ticks",state.voluntarySleepTicks());
         node.putInt("chem_recipes_mask",state.discoveredChemRecipes());
@@ -121,7 +122,8 @@ public final class SurvivalPersistence {
                 legacy.lastStandingSpent(),legacy.stableTicks(),legacy.lastStandingTicks(),legacy.lastStandingBoostTicks(),
                 legacy.dyingTicks(),legacy.disinfectionTicks(),legacy.anestheticTicks(),legacy.infectionAgeTicks(),
                 legacy.skinHealAmount(),legacy.bandageSlowAmount(),legacy.rawLocalPain(),wounds,survival,node.getBooleanOr("faint_recovered",false),
-                volSleep,volSleepTicks,chemMask,node.getBooleanOr("lobotomized",false));
+                volSleep,volSleepTicks,chemMask,node.getBooleanOr("lobotomized",false),
+                node.getBooleanOr("last_standing_recovery",false));
     }
     private static void saveOrgans(ValueOutput out,OrganSnapshot state) {
         for(OrganType type:OrganType.values())out.putFloat("health_"+type.name(),state.health(type));
