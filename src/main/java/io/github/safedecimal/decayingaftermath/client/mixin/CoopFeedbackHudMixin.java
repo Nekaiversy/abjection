@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import io.github.safedecimal.decayingaftermath.client.CoopInteractionClient;
+import io.github.safedecimal.decayingaftermath.client.CoopActivityHud;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,5 +18,6 @@ public abstract class CoopFeedbackHudMixin {
             CallbackInfo ci, @Local GuiGraphicsExtractor graphics) {
         CoopInteractionClient.extractFeedback(graphics);
         CoopInteractionClient.extractTargetHint(graphics);
+        CoopActivityHud.extract(graphics);
     }
 }

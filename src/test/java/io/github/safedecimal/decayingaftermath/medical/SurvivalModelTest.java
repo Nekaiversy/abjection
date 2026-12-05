@@ -27,6 +27,48 @@ class SurvivalModelTest {
         assertFalse(model.snapshot().part(LEFT_LEG).fractured());
         assertEquals(1f, model.snapshot().part(LEFT_LEG).boneRecovery());
     }
+    @Test void moderateBluntImpactDislocatesAndCanBeReducedWhileSevereImpactBreaksInstead() {
+        var model=new BodyModel();
+        model.damage(LEFT_ARM,6,DamageKind.BLUNT);
+        var injury=model.snapshot().part(LEFT_ARM);
+        assertTrue(injury.dislocated());assertFalse(injury.fractured());
+        assertEquals(1f,injury.dislocationRecovery());
+        assertTrue(SurvivalMovementPolicy.limbPenalty(injury)>0);
+        assertTrue(model.reduceDislocation(LEFT_ARM));
+        assertFalse(model.snapshot().part(LEFT_ARM).dislocated());
+        assertFalse(model.reduceDislocation(LEFT_ARM));
+
+        model.adminSetDislocation(LEFT_LEG,true);
+        model.damage(LEFT_LEG,8,DamageKind.FALL_IMPACT);
+        assertTrue(model.snapshot().part(LEFT_LEG).fractured());
+        assertFalse(model.snapshot().part(LEFT_LEG).dislocated());
+    }
+    @Test void snapshotsRejectJointInjuriesOnFracturedOrNonLimbParts() {
+        var source=new BodyModel().snapshot();var parts=source.parts();
+        var fractured=parts[LEFT_ARM.ordinal()];
+        parts[LEFT_ARM.ordinal()]=new BodySnapshot.PartSnapshot(fractured.integrity(),fractured.externalBleeding(),
+                fractured.pain(),true,fractured.bandaged(),fractured.splinted(),fractured.tourniquet(),
+                fractured.infection(),fractured.disinfected(),fractured.anesthetized(),fractured.bandageCare(),
+                fractured.burn(),fractured.internalBleeding(),fractured.openWound(),fractured.foreignBody(),
+                0,fractured.coldInjury(),fractured.disinfectionTicks(),fractured.infectionDelta(),false,0,true,.5f);
+        parts[BodyPart.TORSO.ordinal()]=parts[BodyPart.TORSO.ordinal()].withDislocation(true,.5f);
+        var normalized=source.withParts(parts);
+        assertFalse(normalized.part(LEFT_ARM).dislocated());
+        assertFalse(normalized.part(BodyPart.TORSO).dislocated());
+    }
+    @Test void dislocationRecoveryProgressAndRemainingTimerSurviveModelSaveAndHealOverTime() {
+        var model=new BodyModel();model.adminSetDislocation(RIGHT_LEG,true);
+        ticks(model,100);
+        float remaining=model.snapshot().part(RIGHT_LEG).dislocationRecovery();
+        assertTrue(remaining<1f&&remaining>0f);
+        var restored=BodyModel.restoreState(model.saveState());
+        assertEquals(remaining,restored.snapshot().part(RIGHT_LEG).dislocationRecovery(),.00001f);
+        ticks(restored,BodyModel.DISLOCATION_HEAL_TARGET/3-101);
+        assertTrue(restored.snapshot().part(RIGHT_LEG).dislocated());
+        restored.tick(false,false);
+        assertFalse(restored.snapshot().part(RIGHT_LEG).dislocated());
+        assertEquals(0,restored.snapshot().part(RIGHT_LEG).dislocationRecovery());
+    }
     @Test void unsplintedFractureHealsWhileWalkingAndKeepsProgressOnReload() {
         var model = new BodyModel();
         model.damage(LEFT_LEG, 8, DamageKind.BLUNT);

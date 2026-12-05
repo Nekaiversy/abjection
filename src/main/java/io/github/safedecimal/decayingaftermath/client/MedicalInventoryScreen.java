@@ -254,6 +254,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         var lines=new ArrayList<Component>();
         lines.add(Component.translatable("abjection.body_status",pretty(hover),
                 (part.fractured()?Component.translatable("abjection.status.fractured").getString():"")
+                +(part.dislocated()?Component.translatable("abjection.status.dislocated").getString():"")
                 +(MedicalStatusIcons.hasExternalBleeding(part)?Component.translatable("abjection.status.bleeding").getString():"")
                 +(part.infection()>=.25f?Component.translatable("abjection.status.infection").getString():"")
                 +(part.disinfected()?Component.translatable("abjection.status.disinfected").getString():"")
@@ -268,6 +269,11 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if (part.fractured()) {
             int progress = Math.min(99, (int) (part.boneRecovery() * 100));
             lines.add(Component.translatable("abjection.status.bone_recovery", progress));
+        }
+        if (part.dislocated()) {
+            int progress = Math.min(99, Math.round(part.dislocationRecovery() * 100));
+            lines.add(Component.translatable("abjection.status.dislocation_recovery", progress));
+            lines.add(Component.translatable("abjection.dislocation.reduce_hint"));
         }
         return List.copyOf(lines);
     }
@@ -358,7 +364,12 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             return true;
         }
         if(clickCarry) clearMedicalCarry();
-        if(part!=null&&menu.getCarried().isEmpty()) {selected=selected==part?null:part;return true;}
+        if(part!=null&&menu.getCarried().isEmpty()) {
+            selected=selected==part?null:part;
+            if(ClientMedicalState.snapshot().part(part).dislocated())
+                minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
+            return true;
+        }
         Slot slot=slotAt(e.x(),e.y());
         if(slot==null&&menu.getCarried().isEmpty()) selected=null;
         // MouseButtonEvent uses SDL button IDs in 26.3: primary=1, NOT GLFW's 0.

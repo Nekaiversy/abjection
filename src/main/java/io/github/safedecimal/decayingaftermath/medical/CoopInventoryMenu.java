@@ -57,6 +57,11 @@ public final class CoopInventoryMenu extends AbstractContainerMenu {
         return patient==null||player==actor&&player instanceof ServerPlayer server
                 &&CoopCareNetwork.patient(server)==patient&&CoopCareNetwork.validCare(server,patient);
     }
+    @Override public void removed(Player player) {
+        super.removed(player);
+        if(patient!=null&&actor instanceof ServerPlayer helper)
+            io.github.safedecimal.decayingaftermath.network.CoopActivityNetwork.resume(patient,helper);
+    }
     @Override public void clicked(int slot,int button,ContainerInput input,Player player) {
         if(!stillValid(player))return;
         // Creative cloning would duplicate the patient's items; swaps can bypass the intended directional transfer.

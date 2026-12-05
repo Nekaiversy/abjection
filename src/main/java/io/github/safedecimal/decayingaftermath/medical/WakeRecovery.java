@@ -24,6 +24,7 @@ public final class WakeRecovery {
                 && (loadBearing(body.part(BodyPart.LEFT_LEG)) || loadBearing(body.part(BodyPart.RIGHT_LEG)));
     }
     private static boolean loadBearing(BodySnapshot.PartSnapshot leg) {
-        return leg.integrity() >= .30f && !leg.anesthetized() && (!leg.fractured() || leg.splinted());
+        return leg.integrity() >= .30f && !leg.anesthetized()
+                && (!(leg.fractured()||leg.dislocated()) || leg.splinted());
     }
 }

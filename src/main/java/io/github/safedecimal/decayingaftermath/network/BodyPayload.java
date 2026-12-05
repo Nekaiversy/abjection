@@ -7,7 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload {
-    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v13"));
+    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v14"));
     public static final StreamCodec<RegistryFriendlyByteBuf, BodyPayload> CODEC = CustomPacketPayload.codec(BodyPayload::write, BodyPayload::read);
     @Override public Type<BodyPayload> type() { return TYPE; }
     private void write(RegistryFriendlyByteBuf b) {
@@ -27,6 +27,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
             b.writeBoolean(p.foreignBody());b.writeFloat(p.boneRecovery());
             b.writeBoolean(p.coldInjury()); b.writeVarInt(p.disinfectionTicks()); b.writeFloat(p.infectionDelta());
             b.writeBoolean(p.amputated()); b.writeFloat(p.bandageSoak());
+            b.writeBoolean(p.dislocated()); b.writeFloat(p.dislocationRecovery());
         }
         var s=snapshot.survival();
         b.writeFloat(s.hydration());b.writeFloat(s.nutrition());b.writeFloat(s.temperature());b.writeFloat(s.fatigue());
@@ -54,7 +55,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
             parts[i]=new BodySnapshot.PartSnapshot(integrity,flow,b.readFloat(),b.readBoolean(),b.readBoolean(),
                     b.readBoolean(),b.readBoolean(),b.readFloat(),b.readBoolean(),b.readBoolean(),b.readFloat(),
                     b.readFloat(),b.readFloat(),b.readBoolean(),b.readBoolean(),b.readFloat(),b.readBoolean(),
-                    b.readVarInt(),b.readFloat(),b.readBoolean(),b.readFloat());
+                    b.readVarInt(),b.readFloat(),b.readBoolean(),b.readFloat(),b.readBoolean(),b.readFloat());
         }
         var s=new SurvivalSnapshot(b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),
                 b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),

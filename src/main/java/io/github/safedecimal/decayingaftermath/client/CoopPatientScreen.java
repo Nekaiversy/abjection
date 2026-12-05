@@ -56,7 +56,8 @@ public final class CoopPatientScreen extends Screen {
     public static boolean isCareScreen(Screen screen) {
         return screen instanceof CoopPatientScreen||screen instanceof CoopPatientInventoryScreen
                 ||screen instanceof MedicalProcedureScreen procedure&&procedure.isCareProcedure()
-                ||screen instanceof DefibScreen defib&&defib.isCareProcedure();
+                ||screen instanceof DefibScreen defib&&defib.isCareProcedure()
+                ||screen instanceof DislocationProcedureScreen reduction&&reduction.isCareProcedure();
     }
     public static void action(int action,int slot,BodyPart part,TreatmentKind treatment,float amount) {
         if(state!=null&&ClientPlayNetworking.canSend(CoopCareNetwork.Action.TYPE))ClientPlayNetworking.send(
@@ -188,7 +189,13 @@ public final class CoopPatientScreen extends Screen {
         int supply=supplyAt(x,y);
         if(supply>=0){sourceSlot=supply;carrying=!minecraft.player.inventoryMenu.getSlot(supply).getItem().isEmpty();draggedSupply=false;pressX=x;pressY=y;return true;}
         BodyPart part=MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->snapshot().part(p).amputated());
-        if(part!=null){selected=part;if(carrying)applySelected();return true;}
+        if(part!=null){
+            selected=part;
+            if(carrying)applySelected();
+            else if(snapshot().part(part).dislocated()&&allowed(CoopPermission.REDUCE_DISLOCATION))
+                minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
+            return true;
+        }
         int bx=CoopPatientLayout.SIDE_X,bw=CoopPatientLayout.SIDE_WIDTH;
         if(inside(x,y,bx,40,bw,22)){carrying=false;control(CoopCareNetwork.INVENTORY);return true;}
         if(inside(x,y,bx,68,bw,22)&&allowed(CoopPermission.CPR)){control(CoopCareNetwork.CPR);return true;}

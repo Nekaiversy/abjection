@@ -17,6 +17,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         CoopFriendsClient.register();
         CoopPatientScreen.register();
         CoopInteractionClient.register();
+        CoopActivityHud.register();
         DefibScreen.register();
         SelfHarmScreen.register();
         SuicideClient.register();

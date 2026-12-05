@@ -28,6 +28,7 @@ public final class CoopCareNetwork {
     private CoopCareNetwork() {}
 
     public static void register() {
+        CoopActivityNetwork.register();
         CoopInventoryMenu.register();
         PayloadTypeRegistry.serverboundPlay().register(Inspect.TYPE,Inspect.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Action.TYPE,Action.CODEC);
@@ -86,8 +87,11 @@ public final class CoopCareNetwork {
             feedback(actor,"abjection.coop.inventory_denied");return;
         }
         MedicalNetwork.cancelProcedures(actor);DefibNetwork.cancelActor(actor);
+        CareSession previousSession=SESSIONS.get(actor.getUUID());
+        if(previousSession!=null)CoopActivityNetwork.stop(previousSession.patient,actor);
         var session=new CareSession(actor,patient,++nextSession);
         SESSIONS.put(actor.getUUID(),session);sendState(session,true);
+        CoopActivityNetwork.startChecking(patient,actor);
     }
     private static CareSession session(ServerPlayer actor,int id) {
         var s=SESSIONS.get(actor.getUUID());
@@ -104,6 +108,7 @@ public final class CoopCareNetwork {
                 MedicalNetwork.cancelProcedures(actor);DefibNetwork.cancelActor(actor);
                 actor.openMenu(new SimpleMenuProvider((id,inventory,viewer)->new CoopInventoryMenu(id,inventory,s.patient),
                         Component.translatable("abjection.coop.patient_inventory",s.patient.getGameProfile().name())));
+                CoopActivityNetwork.startInventory(s.patient,actor);
             }
             case CPR -> {
                 if(actor.containerMenu!=actor.inventoryMenu||!actor.inventoryMenu.getCarried().isEmpty()
@@ -112,6 +117,7 @@ public final class CoopCareNetwork {
                 if(now<s.lastCompression||now-s.lastCompression<10)return;
                 s.lastCompression=now;
                 if(ServerMedicalSystem.get(s.patient).cprCompression()) {
+                    CoopActivityNetwork.pulseCpr(s.patient,actor);
                     if(!s.cprAnnounced) {
                         MedicalNetwork.thought(actor,"abjection.coop.thought.cpr");s.cprAnnounced=true;
                     }
@@ -125,6 +131,7 @@ public final class CoopCareNetwork {
     }
     public static void close(ServerPlayer actor) {
         var s=SESSIONS.remove(actor.getUUID());if(s==null)return;
+        CoopActivityNetwork.stop(s.patient,actor);
         MedicalNetwork.cancelProcedures(actor);DefibNetwork.cancelActor(actor);
         if(actor.containerMenu instanceof CoopInventoryMenu)actor.closeContainer();
         if(!actor.isRemoved()&&ServerPlayNetworking.canSend(actor,Closed.TYPE))ServerPlayNetworking.send(actor,new Closed(s.id));
@@ -179,7 +186,7 @@ public final class CoopCareNetwork {
         public Type<Closed> type(){return TYPE;}
     }
     public record State(int session,int entityId,String name,long permissions,BodySnapshot body,boolean open) implements CustomPacketPayload {
-        public static final Type<State> TYPE=CoopCareNetwork.type("coop_patient_v1");
+        public static final Type<State> TYPE=CoopCareNetwork.type("coop_patient_v2");
         public static final StreamCodec<RegistryFriendlyByteBuf,State> CODEC=CustomPacketPayload.codec((p,b)->{
             b.writeInt(p.session);b.writeVarInt(p.entityId);b.writeUtf(p.name,16);b.writeLong(p.permissions);
             BodyPayload.CODEC.encode(b,new BodyPayload(p.body));b.writeBoolean(p.open);

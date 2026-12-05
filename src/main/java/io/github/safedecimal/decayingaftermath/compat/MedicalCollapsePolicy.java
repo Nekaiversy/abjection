@@ -62,7 +62,7 @@ public final class MedicalCollapsePolicy {
             return true;
         }
         for (PartSnapshot part : snapshot.parts()) {
-            if (part.amputated() || part.integrity() < 0.65f || part.fractured() || part.bleeding() >= 0.02f
+            if (part.amputated() || part.integrity() < 0.65f || part.fractured() || part.dislocated() || part.bleeding() >= 0.02f
                     || part.burn() >= 0.35f || part.infection() >= 0.45f) {
                 return true;
             }
@@ -71,6 +71,7 @@ public final class MedicalCollapsePolicy {
     }
 
     private static boolean legIncapacitated(PartSnapshot leg) {
-        return leg.amputated() || leg.integrity() <= 0.25f || (leg.fractured() && !leg.splinted()) || leg.anesthetized();
+        return leg.amputated() || leg.integrity() <= 0.25f
+                || ((leg.fractured()||leg.dislocated())&&!leg.splinted()) || leg.anesthetized();
     }
 }

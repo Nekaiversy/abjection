@@ -21,6 +21,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 public final class MedicalNetwork {
     public static final String FILL_KEY="abjection_fill";
     private static final Map<UUID,Session> SESSIONS=new HashMap<>();
+    private static final Map<UUID,ReductionSession> REDUCTIONS=new HashMap<>();
     private static final Map<UUID,Long> LAST_CAVE_SOUND=new HashMap<>();
     private MedicalNetwork() {}
     public static void register() {
@@ -41,8 +42,8 @@ public final class MedicalNetwork {
                     else ServerMedicalSystem.startSleep(c.player());
                 }));
         ServerPlayNetworking.registerGlobalReceiver(MedicalActionPayload.TYPE,(p,c)->c.server().execute(()->handle(c.player(),p)));
-        ServerPlayConnectionEvents.DISCONNECT.register((h,s)->{SESSIONS.remove(h.getPlayer().getUUID());LAST_CAVE_SOUND.remove(h.getPlayer().getUUID());});
-        ServerPlayerEvents.COPY_FROM.register((oldPlayer,newPlayer,alive)->SESSIONS.remove(oldPlayer.getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((h,s)->{SESSIONS.remove(h.getPlayer().getUUID());REDUCTIONS.remove(h.getPlayer().getUUID());LAST_CAVE_SOUND.remove(h.getPlayer().getUUID());});
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer,newPlayer,alive)->{SESSIONS.remove(oldPlayer.getUUID());REDUCTIONS.remove(oldPlayer.getUUID());});
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers())
                 if (player.tickCount % 20 == 0) compactSupplies(player);
@@ -62,7 +63,14 @@ public final class MedicalNetwork {
             ServerPlayNetworking.send(player,new BodyPayload(snapshot.withBloodGroup(BloodGroup.forPlayer(player.getUUID()))));
         CoopCareNetwork.syncPatient(player);
     }
-    public static void cancelProcedures(ServerPlayer player) {SESSIONS.remove(player.getUUID());}
+    public static void cancelProcedures(ServerPlayer player) {endProcedure(player);endReduction(player);}
+    private static void endProcedure(ServerPlayer player) {
+        Session ended=SESSIONS.remove(player.getUUID());
+        if(ended==null||ended.patient.equals(player.getUUID()))return;
+        var server=player.level().getServer();
+        var patient=server==null?null:server.getPlayerList().getPlayer(ended.patient);
+        CoopActivityNetwork.resume(patient,player);
+    }
     public static void thought(ServerPlayer player,String message) {
         if(ServerPlayNetworking.canSend(player,ThoughtPayload.TYPE))ServerPlayNetworking.send(player,new ThoughtPayload(message));
     }
@@ -91,21 +99,25 @@ public final class MedicalNetwork {
                 permission=CoopPermission.forTreatment(TreatmentKind.values()[request.kind()]);
             }
             if(!CoopCareNetwork.allowed(actor,patient,permission)) {
-                SESSIONS.remove(actor.getUUID());CoopCareNetwork.feedback(actor,"abjection.coop.action_denied");return;
+                endProcedure(actor);endReduction(actor);CoopCareNetwork.feedback(actor,"abjection.coop.action_denied");return;
             }
         }
         handle(actor,patient,request);
     }
     private static void handle(ServerPlayer player,ServerPlayer patient,MedicalActionPayload request) {
-        if(request.action()==MedicalActionPayload.END) {SESSIONS.remove(player.getUUID());return;}
+        if(request.action()==MedicalActionPayload.END) {endProcedure(player);endReduction(player);return;}
         if(request.action()==MedicalActionPayload.REMOVE_TOURNIQUET||request.action()==MedicalActionPayload.REMOVE_SPLINT) {
             TreatmentKind device=request.action()==MedicalActionPayload.REMOVE_TOURNIQUET?TreatmentKind.TOURNIQUET:TreatmentKind.SPLINT;
             if(request.amount()!=0||request.kind()!=device.ordinal()
                     ||request.part()<0||request.part()>=BodyPart.values().length
                     ||player.containerMenu!=player.inventoryMenu||!player.inventoryMenu.getCarried().isEmpty()
                     ||!ServerMedicalSystem.canAct(player))return;
-            SESSIONS.remove(player.getUUID());
+            endProcedure(player);
             BodyPart part=BodyPart.values()[request.part()];removeDevice(player,patient,part,device);
+            return;
+        }
+        if(request.kind()==TreatmentKind.DISLOCATION_REDUCTION.ordinal()) {
+            handleDislocationReduction(player,patient,request);
             return;
         }
         if(!Float.isFinite(request.amount())||request.amount()<0||request.amount()>1
@@ -113,7 +125,7 @@ public final class MedicalNetwork {
                 ||request.part()<0||request.part()>=BodyPart.values().length
                 ||request.kind()<0||request.kind()>=TreatmentKind.values().length
                 ||player.containerMenu!=player.inventoryMenu||!player.inventoryMenu.getCarried().isEmpty()
-                ||!ServerMedicalSystem.canAct(player)) {SESSIONS.remove(player.getUUID());return;}
+                ||!ServerMedicalSystem.canAct(player)) {endProcedure(player);return;}
         Slot slot=player.inventoryMenu.getSlot(request.slot());ItemStack stack=slot.getItem();
         BodyPart part=BodyPart.values()[request.part()];TreatmentKind kind=TreatmentKind.values()[request.kind()];
         long now=player.level().getGameTime();
@@ -128,20 +140,22 @@ public final class MedicalNetwork {
             if(!validAmputation && (stack.isEmpty()||MedicalItems.treatment(stack)!=kind||remainingFill(stack)<=MedicalSupplyPolicy.EMPTY))return;
             Session prior=SESSIONS.get(player.getUUID());
             if(prior!=null&&now-prior.start<40)return;
+            if(prior!=null)endProcedure(player);
             SESSIONS.put(player.getUUID(),new Session(patient.getUUID(),request.slot(),part,kind,stack.copy(),now,
                     kind == TreatmentKind.AMPUTATION ? 1f : remainingFill(stack)));
+            CoopActivityNetwork.startTreatment(patient,player,part,kind);
             return;
         }
         Session session=SESSIONS.get(player.getUUID());
         if(session==null||!session.patient.equals(patient.getUUID())||session.slot!=request.slot()||session.part!=part||session.kind!=kind
                 ||now-session.start<0||now-session.start>2400||session.signature.getCount()!=stack.getCount()
-                ||!ItemStack.isSameItemSameComponents(session.signature,stack)) {SESSIONS.remove(player.getUUID());return;}
+                ||!ItemStack.isSameItemSameComponents(session.signature,stack)) {endProcedure(player);return;}
         BodyModel body=ServerMedicalSystem.get(patient);
         if(request.action()==MedicalActionPayload.FINISH) {
             if(kind==TreatmentKind.AMPUTATION) {
                 if(!part.isLimb()||!MedicalItems.isAmputationTool(stack)||session.spent<1-.0001f
                         ||now-session.start<MedicalSupplyPolicy.ticksPerFill(kind)) {
-                    SESSIONS.remove(player.getUUID());return;
+                    endProcedure(player);return;
                 }
                 if(body.amputate(part)) {
                     io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
@@ -155,21 +169,21 @@ public final class MedicalNetwork {
                     sync(patient,body.snapshot());
                     careThoughts(player,patient,session.thoughts.applied(kind,player==patient,true));
                 }
-                SESSIONS.remove(player.getUUID());
+                endProcedure(player);
                 return;
             }
             if(!MedicalSupplyPolicy.installation(kind)||now-session.start<40
                     ||session.spent<session.initialFill-MedicalSupplyPolicy.EMPTY)return;
             // A fitted device is installed, not a fractional pharmacological dose. A remainder
             // resumed after cancellation must still tighten the tourniquet below the 50% mark.
-            if(!body.canTreat(part,kind)||!body.treat(part,kind,1)) {SESSIONS.remove(player.getUUID());return;}
+            if(!body.canTreat(part,kind)||!body.treat(part,kind,1)) {endProcedure(player);return;}
             careThoughts(player,patient,session.thoughts.applied(kind,player==patient,true));
             if(kind.reusable()&&!player.getAbilities().instabuild) {
                 stack.hurtAndBreak(1,(ServerLevel)player.level(),player,ignored->{});
                 if(!stack.isEmpty())writeFill(stack,1);
                 slot.setChanged();player.inventoryMenu.broadcastChanges();
             }
-            SESSIONS.remove(player.getUUID());
+            endProcedure(player);
             sync(patient,body.snapshot());return;
         }
         if(request.action()!=MedicalActionPayload.APPLY||stack.isEmpty())return;
@@ -228,10 +242,51 @@ public final class MedicalNetwork {
             session.budget=new ProcedureBudget(now,MedicalSupplyPolicy.ticksPerFill(kind));
         if(spend.exhausted()&&!MedicalSupplyPolicy.installation(kind)) {
             if(creative)session.budget=new ProcedureBudget(now,MedicalSupplyPolicy.ticksPerFill(kind));
-            else SESSIONS.remove(player.getUUID());
+            else endProcedure(player);
         }
         slot.setChanged();player.inventoryMenu.broadcastChanges();sync(patient,body.snapshot());
     }
+
+    /** A no-supply, server-authorized reduction minigame for a currently dislocated limb. */
+    private static void handleDislocationReduction(ServerPlayer actor,ServerPlayer patient,MedicalActionPayload request) {
+        if(!Float.isFinite(request.amount())||request.amount()!=0||request.slot()!=-1
+                ||request.part()<0||request.part()>=BodyPart.values().length
+                ||actor.containerMenu!=actor.inventoryMenu||!actor.inventoryMenu.getCarried().isEmpty()
+                ||!ServerMedicalSystem.canAct(actor)) {endReduction(actor);return;}
+        BodyPart part=BodyPart.values()[request.part()];long now=actor.level().getGameTime();
+        if(!part.isLimb()) {endReduction(actor);return;}
+        if(request.action()==MedicalActionPayload.BEGIN) {
+            if(!ServerMedicalSystem.get(patient).snapshot().part(part).dislocated()) {endReduction(actor);return;}
+            endProcedure(actor);
+            endReduction(actor);
+            REDUCTIONS.put(actor.getUUID(),new ReductionSession(patient.getUUID(),part,now));
+            CoopActivityNetwork.startTreatment(patient,actor,part,TreatmentKind.DISLOCATION_REDUCTION);
+            return;
+        }
+        ReductionSession session=REDUCTIONS.get(actor.getUUID());
+        if(session==null||!session.patient.equals(patient.getUUID())||session.part!=part
+                ||!DislocationReductionPolicy.withinProcedureWindow(session.start,now)) {endReduction(actor);return;}
+        if(request.action()==MedicalActionPayload.FINISH) {
+            if(!DislocationReductionPolicy.canFinish(session.start,now)) {endReduction(actor);return;}
+            BodyModel body=ServerMedicalSystem.get(patient);
+            if(body.reduceDislocation(part)) {
+                careThoughts(actor,patient,CareThoughts.treatment(TreatmentKind.DISLOCATION_REDUCTION,actor==patient));
+                sync(patient,body.snapshot());
+            }
+            endReduction(actor);
+            return;
+        }
+        endReduction(actor);
+    }
+
+    private static void endReduction(ServerPlayer actor) {
+        ReductionSession ended=REDUCTIONS.remove(actor.getUUID());
+        if(ended==null)return;
+        var server=actor.level().getServer();
+        ServerPlayer patient=server==null?null:server.getPlayerList().getPlayer(ended.patient);
+        CoopActivityNetwork.resume(patient,actor);
+    }
+
     /** Server-owned one-time removal. Return the installed device, or drop it if inventory is full. */
     public static boolean removeDevice(ServerPlayer player,BodyPart part,TreatmentKind device) {
         return removeDevice(player,player,part,device);
@@ -274,7 +329,7 @@ public final class MedicalNetwork {
         if(player.containerMenu!=player.inventoryMenu||!player.inventoryMenu.getCarried().isEmpty())return false;
         Session session=SESSIONS.get(player.getUUID());
         if(session!=null&&player.level().getGameTime()-session.start>2400) {
-            SESSIONS.remove(player.getUUID());session=null;
+            endProcedure(player);session=null;
         }
         boolean changed=compactInventory(player.inventoryMenu,session==null?-1:session.slot);
         if(changed)player.inventoryMenu.broadcastChanges();
@@ -373,4 +428,5 @@ public final class MedicalNetwork {
             budget=new ProcedureBudget(start,MedicalSupplyPolicy.ticksPerFill(kind));
         }
     }
+    private record ReductionSession(UUID patient,BodyPart part,long start) {}
 }

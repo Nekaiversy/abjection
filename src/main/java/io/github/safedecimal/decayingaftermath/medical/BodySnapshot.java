@@ -87,7 +87,13 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
         Objects.requireNonNull(parts, "parts");
         if (parts.length != BodyPart.values().length) throw new IllegalArgumentException("Six body parts required");
         parts = parts.clone();
-        for (PartSnapshot part : parts) Objects.requireNonNull(part, "part");
+        for (BodyPart bodyPart : BodyPart.values()) {
+            int i=bodyPart.ordinal();
+            PartSnapshot part=Objects.requireNonNull(parts[i], "part");
+            // Joint injuries belong to intact limbs and cannot coexist with a fracture.
+            if(!bodyPart.isLimb()||part.fractured()||part.amputated())
+                parts[i]=part.withDislocation(false,0f);
+        }
     }
 
     @Override public PartSnapshot[] parts() { return parts.clone(); }
@@ -97,7 +103,18 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
             boolean bandaged, boolean splinted, boolean tourniquet, float infection,
             boolean disinfected, boolean anesthetized, float bandageCare, float burn,
             float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery, boolean coldInjury,
-            int disinfectionTicks, float infectionDelta, boolean amputated, float bandageSoak) {
+            int disinfectionTicks, float infectionDelta, boolean amputated, float bandageSoak,
+            boolean dislocated, float dislocationRecovery) {
+        /** Compatibility constructor for snapshots written before dislocation support. */
+        public PartSnapshot(float integrity, BleedProfile externalBleeding, float pain, boolean fractured,
+                boolean bandaged, boolean splinted, boolean tourniquet, float infection,
+                boolean disinfected, boolean anesthetized, float bandageCare, float burn,
+                float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery, boolean coldInjury,
+                int disinfectionTicks, float infectionDelta, boolean amputated, float bandageSoak) {
+            this(integrity,externalBleeding,pain,fractured,bandaged,splinted,tourniquet,infection,disinfected,
+                    anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,coldInjury,
+                    disinfectionTicks,infectionDelta,amputated,bandageSoak,false,0f);
+        }
         public PartSnapshot(float integrity, BleedProfile externalBleeding, float pain, boolean fractured,
                 boolean bandaged, boolean splinted, boolean tourniquet, float infection,
                 boolean disinfected, boolean anesthetized, float bandageCare, float burn,
@@ -119,7 +136,13 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
         public PartSnapshot withExternalBleeding(BleedProfile flow) {
             return new PartSnapshot(integrity,flow,pain,fractured,bandaged,splinted,tourniquet,infection,disinfected,
                     anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,coldInjury,
-                    disinfectionTicks,infectionDelta,amputated,bandageSoak);
+                    disinfectionTicks,infectionDelta,amputated,bandageSoak,dislocated,dislocationRecovery);
+        }
+        /** Remaining fraction of the dislocation timer (1 while newly injured, 0 when clear). */
+        public PartSnapshot withDislocation(boolean value,float recovery) {
+            return new PartSnapshot(integrity,externalBleeding,pain,fractured,bandaged,splinted,tourniquet,infection,
+                    disinfected,anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,
+                    coldInjury,disinfectionTicks,infectionDelta,amputated,bandageSoak,value,recovery);
         }
         public PartSnapshot(float integrity,float bleeding,float pain,boolean fractured,boolean bandaged,boolean splinted,
                 boolean tourniquet,float infection,boolean disinfected,boolean anesthetized,float bandageCare,float burn,
@@ -155,6 +178,7 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
             Objects.requireNonNull(externalBleeding, "externalBleeding");
             bandageCare = finiteClamp(bandageCare, 0, 10);
             burn=unit(burn); internalBleeding=unit(internalBleeding); boneRecovery=unit(boneRecovery);
+            dislocationRecovery=dislocated?unit(dislocationRecovery):0f;
             disinfectionTicks=Math.max(0,disinfectionTicks);
             disinfected=disinfectionTicks>0; infectionDelta=finiteClamp(infectionDelta,-1,1);
             bandageSoak=unit(bandageSoak);

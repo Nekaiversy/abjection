@@ -10,7 +10,7 @@ public enum CoopPermission {
     ANTISEPTIC, FENTANYL, ANESTHETIC, ANTIBIOTICS, PAINKILLERS, NALOXONE, COAGULANT,
     COMBAT_STIMULANT, BLOOD_BAG, SALINE, ICE_PACK, CHEST_DRAIN, REMOVE_FOREIGN_BODY,
     ANTIDEPRESSANT, ANXIOLYTIC, HERBAL_TEA, POTIONS, BOTCHED_INJECTION,
-    AMPUTATION, LOBOTOMY, CPR, AED, MANUAL_DEFIB;
+    AMPUTATION, LOBOTOMY, CPR, AED, MANUAL_DEFIB, REDUCE_DISLOCATION;
 
     public static final long ALL_MASK = (1L << values().length) - 1;
     public long bit() { return 1L << ordinal(); }
@@ -19,6 +19,7 @@ public enum CoopPermission {
     public static CoopPermission forTreatment(TreatmentKind kind) {
         return switch (kind) {
             case HEALING_POTION, REGENERATION_POTION, POTION -> POTIONS;
+            case DISLOCATION_REDUCTION -> REDUCE_DISLOCATION;
             default -> valueOf(kind.name());
         };
     }
