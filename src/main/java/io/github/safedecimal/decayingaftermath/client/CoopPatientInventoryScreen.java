@@ -64,7 +64,9 @@ public final class CoopPatientInventoryScreen extends AbstractContainerScreen<Co
         }else cursor.restore();
     }
     @Override protected void extractTooltip(GuiGraphicsExtractor g,int mx,int my) {
-        super.extractTooltip(g,originX+Math.round(mx*scale),originY+Math.round(my*scale));
+        int screenX=originX+Math.round(mx*scale),screenY=originY+Math.round(my*scale);
+        super.extractTooltip(g,screenX,screenY);
+        MedicalPanelRenderer.extractTooltip(g,CoopPatientLayout.forScreen(width,height).panel(),screenX,screenY);
     }
     private static boolean inside(double x,double y,int bx,int by,int w,int h){return x>=bx&&x<bx+w&&y>=by&&y<by+h;}
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){

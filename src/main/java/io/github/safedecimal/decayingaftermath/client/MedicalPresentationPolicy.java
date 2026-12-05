@@ -10,6 +10,14 @@ public final class MedicalPresentationPolicy {
         return inventoryOpen && body.mode() != BodySnapshot.Mode.DEAD && body.bpm() > 0;
     }
 
+    public static BodySnapshot monitorSource(BodySnapshot helper,BodySnapshot patient,boolean patientMonitorOpen) {
+        return patientMonitorOpen&&patient!=null?patient:helper;
+    }
+
+    public static boolean monitorFlatline(BodySnapshot body) {
+        return body!=null&&(body.mode()==BodySnapshot.Mode.DEAD||body.cardiacArrest());
+    }
+
     public static boolean criticalAlarm(BodySnapshot body) {
         if (body.mode() == BodySnapshot.Mode.DEAD || body.bpm() <= 0) return false;
         // Match the recorded CU branches; unverified vitals must not select the heavy track.

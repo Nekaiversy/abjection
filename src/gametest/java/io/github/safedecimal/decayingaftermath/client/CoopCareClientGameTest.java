@@ -3,6 +3,8 @@ package io.github.safedecimal.decayingaftermath.client;
 import com.mojang.authlib.GameProfile;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.coop.CoopSocialData;
+import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
+import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.CoopInventoryMenu;
 import io.github.safedecimal.decayingaftermath.medical.MedicalItems;
@@ -22,6 +24,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
@@ -92,6 +95,16 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 inspect(context, patient);
                 context.waitForScreen(CoopPatientScreen.class);
                 context.waitFor(c -> CoopPatientScreen.allowed(CoopPermission.INVENTORY_VIEW));
+                context.waitFor(c -> soundActive(c,"heartbeat"));
+                world.getServer().runOnServer(server -> {
+                    ServerMedicalSystem.get(patient).adminSetVitals(1,.2f,1,1);
+                    ServerMedicalSystem.syncNow(patient);
+                });
+                context.waitFor(c -> CoopPatientScreen.snapshot().oxygen()<.5f);
+                context.waitFor(c -> soundActive(c,"heartbeat_monitor"));
+                patientReadoutTooltip(context);
+                world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(patient));
+                context.waitFor(c -> CoopPatientScreen.snapshot().oxygen()>.9f);
                 careLayoutAtScales(context);
                 context.takeScreenshot("coop-care-view-only");
                 action(context, MedicalActionPayload.BEGIN, 0);
@@ -178,7 +191,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                     if (CoopCareNetwork.patient(server.getPlayerList().getPlayers().getFirst()) != null)
                         throw new AssertionError("Distance did not invalidate patient session");
                 });
-                System.out.println("REAL_COOP_CARE_PASS: synthetic_ServerPlayer_patient;real_actor_packets;RU_GUI_1_2_Auto;patient_torso_and_helper_supply_mouse_targets;native_patient_inventory_mouse_transfers;friendship_denied_without_VIEW;patient_only_antiseptic;helper_supply_1_of_20;per_action_revoke;stale_session_denied;native_inventory_take_put;quickmerge_denied_without_PUT;VIEW_revoke_closes;distance_closes;not_two_clients");
+                System.out.println("REAL_COOP_CARE_PASS: synthetic_ServerPlayer_patient;real_actor_packets;patient_heartbeat_audio;critical_patient_monitor_audio;RU_GUI_1_2_Auto;patient_torso_and_helper_supply_mouse_targets;native_patient_inventory_mouse_transfers;friendship_denied_without_VIEW;patient_only_antiseptic;helper_supply_1_of_20;per_action_revoke;stale_session_denied;native_inventory_take_put;quickmerge_denied_without_PUT;VIEW_revoke_closes;distance_closes;not_two_clients");
             } finally {
                 context.runOnClient(c -> c.gui.setScreen(null));
                 world.getServer().runOnServer(server -> {
@@ -309,6 +322,25 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
         context.waitTicks(3);
     }
 
+    private static void patientReadoutTooltip(ClientGameTestContext context) {
+        double[] pointer=context.computeOnClient(c->{
+            var screen=(CoopPatientScreen)c.gui.screen();
+            var panel=CoopPatientLayout.forScreen(screen.width,screen.height).panel();
+            var readout=CuMedicalGeometry.READOUTS.stream().filter(r->r.field().equals("OxyText")).findFirst().orElseThrow();
+            double x=readout.box().x()+readout.box().width()/2.0;
+            double y=readout.box().y()+readout.box().height()/2.0;
+            if(!"OxyText".equals(CuMedicalMonitor.hover(CoopPatientScreen.snapshot(),x,y)))
+                throw new AssertionError("Patient oxygen readout has no hover target");
+            return new double[]{(panel.x()+x*panel.scale())*c.getWindow().getScreenWidth()/screen.width,
+                    (panel.y()+y*panel.scale())*c.getWindow().getScreenHeight()/screen.height};
+        });
+        context.getInput().setCursorPos(pointer[0],pointer[1]);
+        context.waitTicks(4);
+        context.takeScreenshot("coop-patient-oxygen-tooltip");
+        context.getInput().setCursorPos(3,3);
+        context.waitTicks(2);
+    }
+
     private static void clickCare(CoopPatientScreen screen, double x, double y) {
         float scale = (float)field(screen, "scale");
         var event = new MouseButtonEvent((int)field(screen, "ox") + x * scale,
@@ -333,6 +365,11 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
     private static void containerInput(ClientGameTestContext context, int index, ContainerInput input) {
         context.runOnClient(c -> c.gameMode.handleContainerInput(c.player.containerMenu.containerId, index, 0, input, c.player));
         context.waitTicks(6);
+    }
+    private static boolean soundActive(Minecraft client,String name) {
+        var engine=((SoundManagerAccessor)client.getSoundManager()).decayingAftermath$engine();
+        return ((SoundEngineAccessor)engine).decayingAftermath$channels().keySet().stream()
+                .anyMatch(sound->sound.getIdentifier().equals(MedicalClient.id(name))&&engine.isActive(sound));
     }
     private static void assertSpray(MinecraftServer server, ServerPlayer patient, float fill, boolean treated) {
         var actor = server.getPlayerList().getPlayers().getFirst();

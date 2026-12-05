@@ -52,6 +52,7 @@ public final class CoopPatientScreen extends Screen {
     public static boolean allowed(CoopPermission permission){return state!=null&&(state.permissions()&permission.bit())!=0;}
     public static BodySnapshot snapshot(){return state==null?new BodyModel().snapshot():state.body();}
     public static int session(){return state==null?-1:state.session();}
+    public static java.util.UUID patientUuid(){var patient=patient();return patient==null?null:patient.getUUID();}
     public static boolean isCareScreen(Screen screen) {
         return screen instanceof CoopPatientScreen||screen instanceof CoopPatientInventoryScreen
                 ||screen instanceof MedicalProcedureScreen procedure&&procedure.isCareProcedure()
@@ -121,13 +122,12 @@ public final class CoopPatientScreen extends Screen {
         int hovered=supplyAt(x,y);
         if(hovered>=0&&!carrying)g.setTooltipForNextFrame(font,minecraft.player.inventoryMenu.getSlot(hovered).getItem(),mx,my);
         else extractPatientTooltip(g,body,selected,x,y,mx,my,width);
+        MedicalPanelRenderer.extractTooltip(g,CoopPatientLayout.forScreen(width,height).panel(),mx,my);
         if(carrying&&sourceSlot>=0)g.item(minecraft.player.inventoryMenu.getSlot(sourceSlot).getItem(),mx-8,my-8);
         extractHand(g,mx,my,carrying);
     }
     static void extractPatientMonitor(GuiGraphicsExtractor g,CoopPatientLayout.View view) {
-        g.pose().pushMatrix();g.pose().translate(view.panel().x(),view.panel().y());g.pose().scale(view.scale(),view.scale());
-        var body=snapshot();MedicalPanelRenderer.extractMonitor(g,body,patientName(),Math.round(body.bpm()));
-        g.pose().popMatrix();
+        MedicalPanelRenderer.extract(g,view.panel());
     }
     static void extractPatientTooltip(GuiGraphicsExtractor g,BodySnapshot body,BodyPart selected,double x,double y,int mx,int my,int width) {
         var client=Minecraft.getInstance();var font=client.font;

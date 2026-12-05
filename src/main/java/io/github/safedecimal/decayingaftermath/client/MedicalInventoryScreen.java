@@ -29,6 +29,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private static final float CURSOR_SCALE=.28f;
     private static final Identifier SLEEP_BACK = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button_back.png");
     private static final Identifier SLEEP_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button.png");
+    private static final Identifier FRIENDS_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/add_friend.png");
     private int[][] originalPositions;
     private final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
@@ -171,12 +172,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         boolean hover=mouseX>=x&&mouseX<x+s&&mouseY>=y&&mouseY<y+s;
         g.fill(x,y,x+s,y+s,hover?0xFF343434:0xFF171717);
         g.outline(x,y,s,s,hover?0xFFFFFFFF:0xFF929292);
-        // Contact card with a white person and plus, drawn on the same virtual inventory canvas.
-        g.outline(x+4,y+4,11,16,0xFFEDEDED);
-        g.fill(x+8,y+7,x+12,y+11,0xFFFFFFFF);
-        g.fill(x+6,y+13,x+14,y+17,0xFFFFFFFF);
-        g.fill(x+17,y+8,x+19,y+17,0xFFFFFFFF);
-        g.fill(x+14,y+11,x+22,y+13,0xFFFFFFFF);
+        g.blit(RenderPipelines.GUI_TEXTURED,FRIENDS_ICON,x+1,y+1,0f,0f,s-2,s-2,40,40,40,40,0xFFFFFFFF);
         if(CoopFriendsClient.incoming()>0) g.fill(x+18,y+1,x+23,y+6,0xFFFF7777);
     }
     @Override protected void extractLabels(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {

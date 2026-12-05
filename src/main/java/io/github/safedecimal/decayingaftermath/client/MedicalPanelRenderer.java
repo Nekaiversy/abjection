@@ -7,6 +7,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
+import java.util.Objects;
+import java.util.UUID;
 import net.minecraft.util.FormattedCharSequence;
 
 /** CU's enabled ComputerBack monitor: original gray/green frame, live name and pulse. */
@@ -18,19 +20,34 @@ public final class MedicalPanelRenderer {
     private static final int ECG_COLOR = 0x002BE080;
     private static final int TEXT_COLOR = 0xFF18B93B;
     private static long lastDrawNanos;
+    private static MonitorIdentity lastMonitorIdentity;
+
+    private record MonitorIdentity(boolean patient,int session,UUID player) {}
 
     private MedicalPanelRenderer() {
     }
 
     public static void extract(GuiGraphicsExtractor graphics, MedicalPanelLayout.Box box) {
-        if (!MedicalClient.isMedicalPanelOpen(Minecraft.getInstance())) {
+        var client=Minecraft.getInstance();
+        boolean patientMonitor=isPatientMonitor(client);
+        if (!patientMonitor&&!MedicalClient.isMedicalPanelOpen(client)) {
             lastDrawNanos = 0;
             return;
         }
+        var identity=new MonitorIdentity(patientMonitor,patientMonitor?CoopPatientScreen.session():-1,
+                patientMonitor?CoopPatientScreen.patientUuid():client.player==null?null:client.player.getUUID());
+        if(!Objects.equals(lastMonitorIdentity,identity)) {
+            TRACE.reset();lastDrawNanos=0;lastMonitorIdentity=identity;
+        }
+        var body=patientMonitor?CoopPatientScreen.snapshot():ClientMedicalState.snapshot();
+        String name=patientMonitor?CoopPatientScreen.patientName():client.getUser().getName();
+        double bpm=patientMonitor?body.bpm():PulseState.bpmExact();
+        int roundedBpm=patientMonitor?Math.round(body.bpm()):PulseState.bpm();
+        double beatPhase=patientMonitor?MedicalClient.patientBeatPhase():MedicalClient.beatPhase();
         long now = System.nanoTime();
         if (lastDrawNanos != 0) {
             TRACE.follow((now - lastDrawNanos) / 1_000_000_000.0,
-                    PulseState.bpmExact(), MedicalClient.beatPhase());
+                    bpm, beatPhase);
         }
         lastDrawNanos = now;
         graphics.pose().pushMatrix();
@@ -39,13 +56,17 @@ public final class MedicalPanelRenderer {
         graphics.pose().scale(box.scale(), box.scale());
         if (box.compact()) {
             graphics.blit(RenderPipelines.GUI_TEXTURED, COMPACT, 0, 0, 0f, 0f, 133, 23, 133, 23);
-            text(graphics, Minecraft.getInstance().getUser().getName(), 6, 4);
-            text(graphics, Integer.toString(PulseState.bpm()), 16, 12);
+            text(graphics, name, 6, 4);
+            text(graphics, Integer.toString(roundedBpm), 16, 12);
         } else {
-            extractMonitor(graphics, ClientMedicalState.snapshot(), Minecraft.getInstance().getUser().getName(), PulseState.bpm());
+            extractMonitor(graphics, body, name, roundedBpm);
             trace(graphics, CuMedicalGeometry.ECG.x(), CuMedicalGeometry.ECG.y());
         }
         graphics.pose().popMatrix();
+    }
+
+    private static boolean isPatientMonitor(Minecraft client) {
+        return CoopPatientScreen.isCareScreen(client.gui.screen());
     }
 
     static void extractMonitor(GuiGraphicsExtractor graphics,
@@ -101,12 +122,15 @@ public final class MedicalPanelRenderer {
 
     public static void extractTooltip(GuiGraphicsExtractor graphics, MedicalPanelLayout.Box box,
             int mouseX, int mouseY) {
-        if (box.compact() || !MedicalClient.isMedicalPanelOpen(Minecraft.getInstance())) return;
-        var body = ClientMedicalState.snapshot();
+        var client=Minecraft.getInstance();
+        boolean patientMonitor=isPatientMonitor(client);
+        if (box.compact() || !patientMonitor&&!MedicalClient.isMedicalPanelOpen(client)) return;
+        var body = patientMonitor?CoopPatientScreen.snapshot():ClientMedicalState.snapshot();
+        int bpm=patientMonitor?Math.round(body.bpm()):PulseState.bpm();
         String field = CuMedicalMonitor.hover(body, box.localX(mouseX), box.localY(mouseY));
         if (field == null) return;
         String title = CuMedicalMonitor.label(field);
-        String value = CuMedicalMonitor.tooltipValue(body,field,PulseState.bpm());
+        String value = CuMedicalMonitor.tooltipValue(body,field,bpm);
         // Explicit Russian tooltips, including when the game's language is English.
         // Use the native Unicode font, never CU's ASCII-only monitor atlas.
         var font = Minecraft.getInstance().font;
@@ -116,9 +140,9 @@ public final class MedicalPanelRenderer {
         if(field.equals("BleedText"))for(String flow:CuMedicalMonitor.bleedingDetails(body))
             lines.add(Component.literal(flow).getVisualOrderText());
         if(field.equals("Mood")||field.equals("HappinessText")) {
-            var player = Minecraft.getInstance().player;
-            var profile = player != null
-                    ? io.github.safedecimal.decayingaftermath.medical.CharacterProfile.fromUuid(player.getUUID())
+            UUID profileId=patientMonitor?CoopPatientScreen.patientUuid():client.player==null?null:client.player.getUUID();
+            var profile = profileId != null
+                    ? io.github.safedecimal.decayingaftermath.medical.CharacterProfile.fromUuid(profileId)
                     : io.github.safedecimal.decayingaftermath.medical.CharacterProfile.DEFAULT;
             for(String line:CuMedicalMonitor.moodDetails(body, profile))
                 lines.add(Component.literal(line).getVisualOrderText());
