@@ -1,6 +1,9 @@
 package io.github.safedecimal.decayingaftermath.medical;
 
-/** Shared, testable policy: drinking is permitted, but medicinal effects are wasted. */
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
+
+/** Shared, testable policy for potion hydration and medical effects. */
 public final class PotionPolicy {
     public static final String WASTED_HEALING_THOUGHT = "It's seems didn't help..";
     public static final String WASTED_HEALING_THOUGHT_KEY = "abjection.thought.healing_potion_wasted";
@@ -13,5 +16,8 @@ public final class PotionPolicy {
     }
     public static boolean emitsThought(boolean medical, boolean finishedDrinking) {
         return medical && finishedDrinking;
+    }
+    public static boolean restoresHydration(PotionContents contents) {
+        return contents.potion().filter(Potions.WATER::equals).isPresent();
     }
 }

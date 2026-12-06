@@ -59,7 +59,7 @@ class ChemicalWorkbenchTest {
     void allNonChemicalCraftableItemsHaveRecipeJsonsAndTextures() throws Exception {
         for (String name : new String[]{
                 "chemical_workbench", "empty_syringe", "empty_iv_bag",
-                "chest_drain", "coffee", "dirty_water_bottle",
+                "chest_drain", "coffee",
                 "bandage", "pressure_dressing", "splint", "tourniquet",
                 "herbal_tea", "ice_pack", "pemmican", "tweezers", "backpack",
                 "water_bottle", "manual_defibrillator", "aed"
@@ -72,6 +72,11 @@ class ChemicalWorkbenchTest {
                     "Missing item model definition for " + item);
         }
         assertNotNull(getClass().getClassLoader().getResource("data/abjection/loot_table/blocks/chemical_workbench.json"));
+    }
+
+    @Test
+    void dirtyWaterIsNotCraftedFromTheCleanWaterItProduces() {
+        assertNull(getClass().getClassLoader().getResource("data/abjection/recipe/dirty_water_bottle.json"));
     }
 
     @Test
