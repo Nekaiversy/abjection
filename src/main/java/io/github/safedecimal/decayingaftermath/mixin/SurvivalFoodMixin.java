@@ -37,7 +37,7 @@ public abstract class SurvivalFoodMixin {
             if(!ServerMedicalSystem.canAct(player))return;
             FoodProperties food = (FoodProperties) (Object) this;
             int nutrition = food.nutrition();
-            if (nutrition > 0 && !food.canAlwaysEat()) ServerFoodAppetite.ate(player, stack.getItem());
+            ServerFoodAppetite.ate(player, stack.getItem());
             var body = ServerMedicalSystem.get(player);
             body.consume(Math.max(0,nutrition)*.05f,0);
             var impact = FoodMoodPolicy.forStack(stack, nutrition, body.profile().withAcquired(
@@ -70,9 +70,10 @@ public abstract class SurvivalFoodMixin {
                 CallbackInfoReturnable<InteractionResult> cir) {
             if (!(entity instanceof ServerPlayer player)) return;
             FoodProperties food = stack.get(DataComponents.FOOD);
-            if (food == null || food.nutrition() <= 0) return;
-            if (!ServerMedicalSystem.canAct(player) || !ServerMedicalSystem.get(player).snapshot().survival().canIngest(food.canAlwaysEat()) || (!food.canAlwaysEat() && player.canEat(false)
-                    && ServerFoodAppetite.refuses(player, stack.getItem()))) cir.setReturnValue(InteractionResult.FAIL);
+            if (food == null) return;
+            if (!ServerMedicalSystem.canAct(player)
+                    || !ServerMedicalSystem.get(player).snapshot().survival().canIngest(food.canAlwaysEat())
+                    || ServerFoodAppetite.refuses(player, stack)) cir.setReturnValue(InteractionResult.FAIL);
         }
     }
 

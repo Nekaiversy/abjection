@@ -15,6 +15,10 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
                 io.github.safedecimal.decayingaftermath.medical.SeveredLimb.TYPE, SeveredLimbRenderer::new);
         ClientMedicalState.register();
+        CoopFriendsClient.register();
+        CoopPatientScreen.register();
+        CoopInteractionClient.register();
+        CoopActivityHud.register();
         DefibScreen.register();
         SelfHarmScreen.register();
         SuicideClient.register();

@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
 
 /** Front faces of the current player's actual Minecraft skin, never CU's character silhouette. */
 public final class MinecraftBodyRenderer {
@@ -19,8 +20,13 @@ public final class MinecraftBodyRenderer {
     public static void part(GuiGraphicsExtractor graphics, BodyPart part, int x, int y, int w, int h, int tint) {
         var player = Minecraft.getInstance().player;
         if (player == null) return;
-        var face = MinecraftBodyLayout.face(part, slim());
-        var texture = player.getSkin().body().texturePath();
+        part(graphics,part,x,y,w,h,tint,player.getSkin());
+    }
+    /** Explicit appearance is required for patient views; never substitute the helper's skin. */
+    public static void part(GuiGraphicsExtractor graphics, BodyPart part, int x, int y, int w, int h, int tint, PlayerSkin skin) {
+        if (skin == null) return;
+        var face = MinecraftBodyLayout.face(part, skin.model() == PlayerModelType.SLIM);
+        var texture = skin.body().texturePath();
         boolean rotated=(part==BodyPart.LEFT_ARM||part==BodyPart.RIGHT_ARM)&&w>h;
         if(rotated) {
             // Rotate native vertical skin faces; stretching the UV would distort the player's arms.

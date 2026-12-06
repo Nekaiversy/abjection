@@ -93,7 +93,9 @@ public final class MedicalStatusIcons {
     private static int channel(float value) {return (int)(Math.clamp(value,0,1)*255);}
     public static List<Placement> placements(BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box) {
         List<Icon> icons=new ArrayList<>();Icon bleed=bleeding(part),infection=infection(part);
-        if(bleed!=null)icons.add(bleed);if(part.fractured())icons.add(new Icon("fracture",21,32));
+        if(bleed!=null)icons.add(bleed);
+        if(part.fractured())icons.add(new Icon("fracture",21,32));
+        else if(part.dislocated())icons.add(new Icon("dislocated",21,32));
         if(infection!=null)icons.add(infection);
         Icon protection=disinfection(part);if(protection!=null)icons.add(protection);
         int count=icons.size(),size=Math.min(13,Math.max(1,Math.min(box.width(),box.height())));
@@ -116,6 +118,7 @@ public final class MedicalStatusIcons {
             Icon icon=icons.get(index);
             int tint=icon.name().startsWith("infection_")?infectionColor(part)
                     :icon.name().equals("fracture")?fractureColor(part)
+                    :icon.name().equals("dislocated")?dislocationColor(part)
                     :icon.name().equals("disinfected")?disinfectionColor(part):bleedingColor(part);
             result.add(new Placement(icon,x,y,size,tint));
         }
@@ -129,6 +132,8 @@ public final class MedicalStatusIcons {
                 int w=Math.max(1,Math.round(p.icon().width()*ratio)),h=Math.max(1,Math.round(p.icon().height()*ratio));
                 graphics.fill(p.x()-w/2-1,p.y()-h/2-1,p.x()-w/2+w+1,p.y()-h/2+h+1,0xFF210909);
                 drawBleeding(graphics,part,p.x(),p.y(),p.size(),visibleBleedingColor(color));
+            } else if(p.icon().name().equals("dislocated")) {
+                drawDislocation(graphics,p.x(),p.y(),p.size(),color);
             } else {
                 draw(graphics,p.icon(),p.x(),p.y(),p.size(),color);
             }
@@ -164,5 +169,22 @@ public final class MedicalStatusIcons {
         // Destination size and source region are independent; the shorter overload crops to w/h.
         graphics.blit(RenderPipelines.GUI_TEXTURED,id,cx-w/2,cy-h/2,0f,0f,w,h,
                 icon.width(),icon.height(),icon.width(),icon.height(),color);
+    }
+
+    public static int dislocationColor(BodySnapshot.PartSnapshot part) {
+        return part.dislocated()?0xFFFFB45A:0xFFFFFFFF;
+    }
+
+    private static void drawDislocation(GuiGraphicsExtractor graphics,int cx,int cy,int size,int color) {
+        // A joint slipping out of its socket: two bone ends separated by a visible gap.
+        float s=size/21f;
+        int upper=Math.max(1,Math.round(13*s)),lower=Math.max(1,Math.round(11*s));
+        int shaft=Math.max(1,Math.round(5*s));
+        graphics.fill(cx-shaft/2,cy-Math.round(15*s),cx+(shaft+1)/2,cy-Math.round(3*s),color);
+        graphics.fill(cx-Math.round(6*s),cy-Math.round(18*s),cx+Math.round(7*s),cy-Math.round(12*s),color);
+        graphics.fill(cx-shaft/2,cy+Math.round(4*s),cx+(shaft+1)/2,cy+Math.round(15*s),color);
+        graphics.fill(cx-Math.round(5*s),cy+Math.round(12*s),cx+Math.round(6*s),cy+Math.round(18*s),color);
+        graphics.fill(cx-Math.round(upper/2f),cy-Math.round(1*s),cx-Math.round(2*s),cy+Math.round(2*s),color);
+        graphics.fill(cx+Math.round(2*s),cy-Math.round(1*s),cx+Math.round(lower/2f),cy+Math.round(2*s),color);
     }
 }

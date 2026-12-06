@@ -93,4 +93,18 @@ class MedicalCollapsePolicyTest {
         assertTrue(server.contains("brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)"));
         assertTrue(server.contains("brain.hasMemoryValue(MemoryModuleType.ANGRY_AT)"));
     }
+
+    @Test void dislocatedLegsImpairWalkingAndBothUnsplintedLegsCollapse() {
+        var oneLeg=new BodyModel();oneLeg.damage(BodyPart.LEFT_LEG,6f,DamageKind.BLUNT);
+        assertTrue(oneLeg.snapshot().part(BodyPart.LEFT_LEG).dislocated());
+        assertFalse(MedicalCollapsePolicy.cannotWalk(oneLeg.snapshot()));
+        assertEquals(MedicalCollapsePolicy.Posture.INJURED,
+                MedicalCollapsePolicy.posture(oneLeg.snapshot(),true,false,false));
+
+        var bothLegs=new BodyModel();bothLegs.damage(BodyPart.LEFT_LEG,6f,DamageKind.BLUNT);
+        bothLegs.damage(BodyPart.RIGHT_LEG,6f,DamageKind.BLUNT);
+        assertTrue(MedicalCollapsePolicy.cannotWalk(bothLegs.snapshot()));
+        bothLegs.treat(BodyPart.LEFT_LEG,TreatmentKind.SPLINT,1f);
+        assertFalse(MedicalCollapsePolicy.cannotWalk(bothLegs.snapshot()));
+    }
 }

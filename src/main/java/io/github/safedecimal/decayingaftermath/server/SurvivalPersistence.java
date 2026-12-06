@@ -6,7 +6,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 /** Body-part and survival save data, including migration of older untyped bleeding. */
 public final class SurvivalPersistence {
-    static final int SAVE_VERSION=7;
+    static final int SAVE_VERSION=8;
     private SurvivalPersistence(){ }
     public static void save(ValueOutput node,BodyModel.SavedState state) {
         node.putBoolean("faint_recovered",state.faintRecovered());
@@ -45,7 +45,7 @@ public final class SurvivalPersistence {
         float[] burns=w.burns(),bleed=w.internalBleeding();boolean[] open=w.openWounds(),foreign=w.foreignBodies(),cold=w.coldInjuries();
         var suppressed=w.suppressedFlows();
         float[] skinCare=state.skinHealAmount(),bleedCare=state.bandageSlowAmount(),rawPain=state.rawLocalPain();
-        int[] bone=w.boneHealing(),cool=w.coolingTicks();
+        int[] bone=w.boneHealing(),cool=w.coolingTicks(),dislocation=w.dislocationHealing();
         boolean[] amp=w.amputated();
         float[] soak=w.bandageSoak();
         for(BodyPart part:BodyPart.values()) {
@@ -54,6 +54,7 @@ public final class SurvivalPersistence {
             p.putFloat("integrity",limb.integrity());p.putFloat("bleeding",limb.bleeding());p.putFloat("pain",limb.pain());
             p.putBoolean("fractured",limb.fractured());p.putBoolean("bandaged",limb.bandaged());
             p.putBoolean("splinted",limb.splinted());p.putBoolean("tourniquet",limb.tourniquet());
+            p.putBoolean("dislocated",limb.dislocated());p.putInt("dislocation_heal",dislocation[i]);
             p.putFloat("infection",limb.infection());p.putFloat("raw_pain",rawPain[i]);
             p.putFloat("skin_care",skinCare[i]);p.putFloat("bleed_care",bleedCare[i]);
             putFlow(p,"bleed_",limb.externalBleeding());
@@ -73,12 +74,14 @@ public final class SurvivalPersistence {
         var oldSuppressed=legacy.wounds().suppressedFlows();
         ValueInput s=node.childOrEmpty("survival");int count=BodyPart.values().length;
         float[] burns=new float[count],bleed=new float[count];boolean[] open=new boolean[count],foreign=new boolean[count];
-        int[] bone=new int[count],cool=new int[count];var suppressed=new BleedProfile[count];boolean[] cold=new boolean[count];
+        int[] bone=new int[count],cool=new int[count],dislocation=new int[count];
+        var suppressed=new BleedProfile[count];boolean[] cold=new boolean[count];
         boolean[] amp=new boolean[count];float[] soak=new float[count];float internal=0;
         for(BodyPart part:BodyPart.values()) {
             int i=part.ordinal();ValueInput p=node.childOrEmpty("part"+i);burns[i]=number(p,"burn",0,0,1);
             bleed[i]=number(p,"internal_bleed",0,0,1);internal+=bleed[i];open[i]=p.getBooleanOr("open_wound",legacy.snapshot().part(part).openWound());
             foreign[i]=p.getBooleanOr("foreign_body",false);bone[i]=Math.clamp(p.getIntOr("bone_heal",0),0,1_000_000);
+            dislocation[i]=Math.clamp(p.getIntOr("dislocation_heal",0),0,BodyModel.DISLOCATION_HEAL_TARGET);
             cool[i]=Math.clamp(p.getIntOr("cooling_ticks",0),0,2400);
             var residual=BleedProfile.legacy(number(p,"tourniquet_residual",oldSuppressed[i].total(),0,1));
             suppressed[i]=version>=4?readFlow(p,"tourniquet_",residual):residual;
@@ -86,6 +89,9 @@ public final class SurvivalPersistence {
             cold[i]=p.getBooleanOr("cold_injury",false);
             amp[i]=part.isLimb()&&p.getBooleanOr("amputated",false);
             soak[i]=number(p,"bandage_soak",0,0,1);
+            boolean dislocated=part.isLimb()&&!amp[i]&&!parts[i].fractured()&&p.getBooleanOr("dislocated",false);
+            parts[i]=parts[i].withDislocation(dislocated,dislocated
+                    ?1f-(float)dislocation[i]/BodyModel.DISLOCATION_HEAL_TARGET:0f);
         }
         float collapse=number(s,"lung_collapse",0,0,1),blood=legacy.snapshot().blood();
         int depIdx=Math.clamp(s.getIntOr("depression",0),0,DepressionType.values().length-1);
@@ -107,7 +113,8 @@ public final class SurvivalPersistence {
                 Math.clamp(s.getIntOr("night_monster_kills",0),0,1_000_000),s.getBooleanOr("nyctophobia_overcome",false),
                 number(s,"combat_morale_bonus",0,0,.15f),number(s,"night_combat_confidence",0,0,1),
                 number(s,"recent_combat_suffering",0,0,1));
-        WoundState wounds=new WoundState(burns,bleed,open,foreign,bone,cool,collapse,s.getBooleanOr("chest_drain",false),suppressed,cold,amp,soak);
+        WoundState wounds=new WoundState(burns,bleed,open,foreign,bone,cool,collapse,
+                s.getBooleanOr("chest_drain",false),suppressed,cold,amp,soak,dislocation);
         int flashbackTicks=Math.clamp(s.getIntOr("ptsd_flashback_ticks",snapshot.ptsdFlashback()?120:0),0,12000);
         int flashbackCooldown=Math.clamp(s.getIntOr("ptsd_flashback_cooldown",0),0,12000);
         var survival=new SurvivalModel.SavedState(snapshot,number(s,"pending_food",0,0,1),number(s,"pending_water",0,0,1),

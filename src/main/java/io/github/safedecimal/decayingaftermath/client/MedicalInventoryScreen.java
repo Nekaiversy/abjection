@@ -29,6 +29,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private static final float CURSOR_SCALE=.28f;
     private static final Identifier SLEEP_BACK = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button_back.png");
     private static final Identifier SLEEP_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button.png");
+    private static final Identifier FRIENDS_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/add_friend.png");
     private int[][] originalPositions;
     private final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
@@ -63,7 +64,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         int gap=MedicalPanelLayout.GAP;
         int inventoryLeft=panel.x()+panel.width()+gap;
         scale=panel.scale();
-        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-CANVAS_W*scale)/2);
+        int canvasWidth=CoopFriendsClient.available()?MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE:CANVAS_W;
+        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-canvasWidth*scale)/2);
         originY=Math.max(gap,(int)((height-CANVAS_H*scale)/2));
         for(int i=0;i<menu.slots.size();i++) {
             var p=MedicalInventoryLayout.slot(i);position(i,p.x(),p.y());
@@ -90,8 +92,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if(grabSource!=null) extractGrabMarker(graphics,grabSource);
         for(var button:selected==null?List.<DeviceRemovalControls.Button>of():DeviceRemovalControls.buttons(body.part(selected))) {
             boolean hover=button.contains(virtualX(mouseX),virtualY(mouseY));
-            graphics.fill(button.x(),button.y(),button.x()+button.width(),button.y()+button.height(),hover?0xFF44654E:0xFF283A2E);
-            graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFB8F5C6,false);
+            graphics.fill(button.x(),button.y(),button.x()+button.width(),button.y()+button.height(),hover?0xFF363636:0xFF1B1B1B);
+            graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFE3E3E3,false);
         }
         graphics.pose().popMatrix();
         extractHandDebug(graphics,panel,handPose);
@@ -149,7 +151,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
 
     private static void extractGrabMarker(GuiGraphicsExtractor graphics,Slot slot) {
         // Bracket the actual pickup hitbox without tinting the item itself.
-        int color=0xFF92EBC5;
+        int color=0xFFE7E7E7;
         for(int dx=-4;dx<=4;dx+=8) for(int dy=-4;dy<=4;dy+=8) {
             int x=slot.x+(dx>0?-1:16),y=slot.y+(dy>0?-1:16);
             graphics.fill(Math.min(x,x+dx),y,Math.max(x,x+dx)+1,y+1,color);
@@ -169,51 +171,9 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
         BodySnapshot body=ClientMedicalState.snapshot();
-        BodySnapshot.PartSnapshot[] states=body.parts();
-        for(BodyPart part:BodyPart.values()) {
-            int i=part.ordinal();
-            var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
-            if (states[i].amputated()) {
-                int right = b.x() + b.width();
-                int bottom = b.y() + b.height();
-                int cap = states[i].bandaged()
-                        ? (states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xFFA83A3E : 0xFFE0DDD4)
-                        : 0xFFEAE4D3;
-                graphics.fill(b.x(), b.y(), right, bottom, 0xFF6B1016);
-                int boneY = b.y() + b.height() / 2 - 2;
-                int boneX = b.x() + b.width() / 2 - 2;
-                if (part == BodyPart.RIGHT_ARM) {
-                    graphics.fill(b.x() + 1, states[i].bandaged() ? b.y() + 1 : boneY, b.x() + 5,
-                            states[i].bandaged() ? bottom - 1 : boneY + 4, cap);
-                } else if (part == BodyPart.LEFT_ARM) {
-                    graphics.fill(right - 5, states[i].bandaged() ? b.y() + 1 : boneY, right - 1,
-                            states[i].bandaged() ? bottom - 1 : boneY + 4, cap);
-                } else {
-                    graphics.fill(states[i].bandaged() ? b.x() + 1 : boneX, bottom - 5,
-                            states[i].bandaged() ? right - 1 : boneX + 4, bottom - 1, cap);
-                }
-            } else {
-                float health=states[i].integrity();
-                int channel=Math.round(150+105*health);
-                int tint=0xFFFF0000|channel<<8|channel;
-                MinecraftBodyRenderer.part(graphics,part,b.x(),b.y(),b.width(),b.height(),tint);
-            }
-        }
-        // Anatomy belongs inside the same skin silhouette; dressings and wounds remain in front.
         double hoverX=cursorRotation.active()?virtualX(cursorRotation.anchorX()):virtualX(mouseX);
         double hoverY=cursorRotation.active()?virtualY(cursorRotation.anchorY()):virtualY(mouseY);
-        BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,hoverX,hoverY,selected,MinecraftBodyRenderer.slim());
-        MedicalOrganOverlay.extract(graphics,body,hoverX,hoverY,inspected,MinecraftBodyRenderer.slim());
-        for(BodyPart part:BodyPart.values()) {
-            int i=part.ordinal();
-            var b=MinecraftBodyLayout.visibleBox(part,MinecraftBodyRenderer.slim(),states[i].amputated());
-            if(!states[i].amputated()&&states[i].bandaged()) {
-                int bandCol = states[i].bandageSoak() >= 0.15f || states[i].bleeding() > 0.002f ? 0xCCF08A8E : 0xCCE8E5DC;
-                graphics.fill(b.x(), b.y() + b.height() / 3, b.x() + b.width(), b.y() + b.height() * 2 / 3, bandCol);
-            }
-            MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFF2BEE91:0xFFB8B8B8);
-            MedicalStatusIcons.body(graphics,states[i],b);
-        }
+        MedicalInventoryAppearance.body(graphics,body,minecraft.player==null?null:minecraft.player.getSkin(),selected,hoverX,hoverY);
         graphics.item(Items.KNOWLEDGE_BOOK.getDefaultInstance(),MedicalInventoryLayout.RECIPE_X,MedicalInventoryLayout.RECIPE_Y);
         boolean canSleep = ClientMedicalState.snapshot().canSleep();
         boolean sleepHover = virtualX(mouseX) >= MedicalInventoryLayout.SLEEP_X
@@ -228,7 +188,16 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         graphics.blit(RenderPipelines.GUI_TEXTURED, SLEEP_ICON,
                 MedicalInventoryLayout.SLEEP_X + 3, MedicalInventoryLayout.SLEEP_Y + 4,
                 0f, 0f, 18, 16, 26, 24, 26, 24, iconTint);
+        if(CoopFriendsClient.available()) extractFriendsButton(graphics,virtualX(mouseX),virtualY(mouseY));
         graphics.pose().popMatrix();
+    }
+    private void extractFriendsButton(GuiGraphicsExtractor g,double mouseX,double mouseY) {
+        int x=MedicalInventoryLayout.FRIENDS_X,y=MedicalInventoryLayout.FRIENDS_Y,s=MedicalInventoryLayout.FRIENDS_SIZE;
+        boolean hover=mouseX>=x&&mouseX<x+s&&mouseY>=y&&mouseY<y+s;
+        g.fill(x,y,x+s,y+s,hover?0xFF343434:0xFF171717);
+        g.outline(x,y,s,s,hover?0xFFFFFFFF:0xFF929292);
+        g.blit(RenderPipelines.GUI_TEXTURED,FRIENDS_ICON,x+1,y+1,0f,0f,s-2,s-2,40,40,40,40,0xFFFFFFFF);
+        if(CoopFriendsClient.incoming()>0) g.fill(x+18,y+1,x+23,y+6,0xFFFF7777);
     }
     @Override protected void extractLabels(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
         graphics.text(font,Component.translatable("container.crafting").getString(),215,19,0xFFFFFFFF,false);
@@ -245,6 +214,10 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     }
     private void extractBodyTooltip(GuiGraphicsExtractor graphics,BodySnapshot body,int mouseX,int mouseY) {
         double vx = virtualX(mouseX), vy = virtualY(mouseY);
+        if(CoopFriendsClient.available()&&vx>=MedicalInventoryLayout.FRIENDS_X&&vx<MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE
+                &&vy>=MedicalInventoryLayout.FRIENDS_Y&&vy<MedicalInventoryLayout.FRIENDS_Y+MedicalInventoryLayout.FRIENDS_SIZE) {
+            graphics.setTooltipForNextFrame(font,List.of(Component.translatable("abjection.coop.friends").getVisualOrderText()),mouseX,mouseY);return;
+        }
         if(vx>=0&&vx<92&&vy>=128&&vy<151) {
             setBodyTooltip(graphics,loadTooltip(body),mouseX,mouseY);return;
         }
@@ -305,6 +278,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         var lines=new ArrayList<Component>();
         lines.add(Component.translatable("abjection.body_status",pretty(hover),
                 (part.fractured()?Component.translatable("abjection.status.fractured").getString():"")
+                +(part.dislocated()?Component.translatable("abjection.status.dislocated").getString():"")
                 +(MedicalStatusIcons.hasExternalBleeding(part)?Component.translatable("abjection.status.bleeding").getString():"")
                 +(part.infection()>=.25f?Component.translatable("abjection.status.infection").getString():"")
                 +(part.disinfected()?Component.translatable("abjection.status.disinfected").getString():"")
@@ -319,6 +293,11 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if (part.fractured()) {
             int progress = Math.min(99, (int) (part.boneRecovery() * 100));
             lines.add(Component.translatable("abjection.status.bone_recovery", progress));
+        }
+        if (part.dislocated()) {
+            int progress = Math.min(99, Math.round(part.dislocationRecovery() * 100));
+            lines.add(Component.translatable("abjection.status.dislocation_recovery", progress));
+            lines.add(Component.translatable("abjection.dislocation.reduce_hint"));
         }
         return List.copyOf(lines);
     }
@@ -363,6 +342,11 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if(cursorRotation.active()) return true;
         if(recipeBook.isVisible()&&recipeBook.mouseClicked(event,doubleClick)) return true;
         MouseButtonEvent e=virtual(event);
+        if(event.button()==1&&pendingSlot<0&&menu.getCarried().isEmpty()&&CoopFriendsClient.available()
+                &&e.x()>=MedicalInventoryLayout.FRIENDS_X&&e.x()<MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE
+                &&e.y()>=MedicalInventoryLayout.FRIENDS_Y&&e.y()<MedicalInventoryLayout.FRIENDS_Y+MedicalInventoryLayout.FRIENDS_SIZE) {
+            clearMedicalCarry();CoopFriendsClient.open(this);return true;
+        }
         if(selected!=null&&event.button()==1&&pendingSlot<0&&menu.getCarried().isEmpty()) {
             TreatmentKind remove=DeviceRemovalControls.at(ClientMedicalState.snapshot().part(selected),e.x(),e.y());
             if(remove!=null) {
@@ -404,7 +388,12 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             return true;
         }
         if(clickCarry) clearMedicalCarry();
-        if(part!=null&&menu.getCarried().isEmpty()) {selected=selected==part?null:part;return true;}
+        if(part!=null&&menu.getCarried().isEmpty()) {
+            selected=selected==part?null:part;
+            if(ClientMedicalState.snapshot().part(part).dislocated())
+                minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
+            return true;
+        }
         Slot slot=slotAt(e.x(),e.y());
         if(slot==null&&menu.getCarried().isEmpty()) selected=null;
         // MouseButtonEvent uses SDL button IDs in 26.3: primary=1, NOT GLFW's 0.

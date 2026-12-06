@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
 import org.joml.Vector2f;
 
 import java.util.EnumMap;
@@ -77,9 +78,14 @@ public final class Minigame3dRenderer {
 
     public static void draw3dProcedureLimb(GuiGraphicsExtractor g, BodyPart part, float pointerX, float pointerY) {
         var player = Minecraft.getInstance().player;
-        if (player == null) return;
-        boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
-        Identifier skin = player.getSkin().body().texturePath();
+        draw3dProcedureLimb(g,part,pointerX,pointerY,player==null?null:player.getSkin());
+    }
+
+    /** Explicit subject appearance keeps a helper's hand and the patient's limb distinct. */
+    public static void draw3dProcedureLimb(GuiGraphicsExtractor g, BodyPart part, float pointerX, float pointerY, PlayerSkin subject) {
+        if(subject==null)return;
+        boolean slim = subject.model() == PlayerModelType.SLIM;
+        Identifier skin = subject.body().texturePath();
         Model.Simple model = getLimbModel(part, slim);
 
         float rx = -12f + Mth.clamp((pointerY - 128f) * 0.08f, -16f, 16f);
@@ -90,9 +96,13 @@ public final class Minigame3dRenderer {
 
     public static void draw3dDefibChest(GuiGraphicsExtractor g, float pointerX, float pointerY) {
         var player = Minecraft.getInstance().player;
-        if (player == null) return;
-        boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
-        Identifier skin = player.getSkin().body().texturePath();
+        draw3dDefibChest(g,pointerX,pointerY,player==null?null:player.getSkin());
+    }
+
+    public static void draw3dDefibChest(GuiGraphicsExtractor g, float pointerX, float pointerY, PlayerSkin subject) {
+        if(subject==null)return;
+        boolean slim = subject.model() == PlayerModelType.SLIM;
+        Identifier skin = subject.body().texturePath();
         Model.Simple model = getLimbModel(BodyPart.TORSO, slim);
 
         float rx = -18f + Mth.clamp((pointerY - 128f) * 0.05f, -12f, 12f);

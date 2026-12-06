@@ -132,6 +132,8 @@ class MedicalMonitorRevisionTest {
     @Test void nativePacketRoundTripIncludesAllNewPersistentFieldsAndConsumesExactBytes() {
         var base=body(state(.6f,.4f,.8f,.3f,82.6f,1.75f,2.25f));
         var treated=BodyModel.restore(base);treated.treat(BodyPart.LEFT_ARM,TreatmentKind.ANTISEPTIC,.75f);
+        treated.adminSetDislocation(BodyPart.LEFT_LEG,true);
+        for(int i=0;i<200;i++)treated.tick(false,false);
         treated.damage(RIGHT_ARM,2,DamageKind.CUT);
         treated.damage(RIGHT_ARM,5,DamageKind.CUT);
         treated.damage(RIGHT_ARM,15,DamageKind.PUNCTURE);
@@ -147,7 +149,7 @@ class MedicalMonitorRevisionTest {
                 assertEquals(b.survival(),decoded.survival());assertArrayEquals(b.parts(),decoded.parts());
                 assertEquals(buffer.writerIndex(),buffer.readerIndex());
             }
-            assertTrue(BodyPayload.TYPE.id().toString().endsWith("body_v15"));
+            assertTrue(BodyPayload.TYPE.id().toString().endsWith("body_v16"));
         } finally { buffer.release(); }
     }
     private ValueInput input(Map<String,Object> data) {
@@ -197,6 +199,32 @@ class MedicalMonitorRevisionTest {
         assertTrue(restored.removeTourniquet(RIGHT_ARM));
         assertEquals(saved.wounds().suppressedFlows()[RIGHT_ARM.ordinal()],restored.snapshot().part(RIGHT_ARM).externalBleeding());
     }
+    @Test void nativeSaveLoadPreservesDislocationAndItsRemainingHealingTimer() {
+        var model=new BodyModel();model.adminSetDislocation(LEFT_ARM,true);
+        for(int i=0;i<160;i++)model.tick(false,false);
+        float remaining=model.snapshot().part(LEFT_ARM).dislocationRecovery();
+        var data=new HashMap<String,Object>();data.put("version",7);
+        SurvivalPersistence.save(output(data),model.saveState());
+        var part=(Map<String,Object>)data.get("part"+LEFT_ARM.ordinal());
+        assertEquals(true,part.get("dislocated"));
+        assertTrue((int)part.get("dislocation_heal")>0);
+        var loaded=BodyModel.restoreState(SurvivalPersistence.load(input(data),new BodyModel().saveState()));
+        assertTrue(loaded.snapshot().part(LEFT_ARM).dislocated());
+        assertEquals(remaining,loaded.snapshot().part(LEFT_ARM).dislocationRecovery(),.00001f);
+        var legacy=BodyModel.restoreState(SurvivalPersistence.load(input(Map.of("version",7)),new BodyModel().saveState()));
+        assertFalse(legacy.snapshot().part(LEFT_ARM).dislocated());
+    }
+    @Test void amputatedStateWinsOverContradictorySavedJointInjury() {
+        var model=new BodyModel();model.adminSetDislocation(LEFT_ARM,true);
+        var data=new HashMap<String,Object>();data.put("version",8);
+        SurvivalPersistence.save(output(data),model.saveState());
+        @SuppressWarnings("unchecked") var part=(Map<String,Object>)data.get("part"+LEFT_ARM.ordinal());
+        part.put("amputated",true);
+        var loaded=BodyModel.restoreState(SurvivalPersistence.load(input(data),new BodyModel().saveState()));
+        assertTrue(loaded.snapshot().part(LEFT_ARM).amputated());
+        assertFalse(loaded.snapshot().part(LEFT_ARM).dislocated());
+        assertEquals(0,loaded.saveState().wounds().dislocationHealing()[LEFT_ARM.ordinal()]);
+    }
     @Test void versionThreeUntypedFlowAndTourniquetResidualKeepLegacyRates() {
         var old=new BodyModel().snapshot();var parts=old.parts();
         parts[LEFT_ARM.ordinal()]=new BodySnapshot.PartSnapshot(.6f,.2f,.1f,false,false,false,false);
@@ -229,6 +257,26 @@ class MedicalMonitorRevisionTest {
         assertTrue(s.ptsd());assertTrue(s.ptsdFlashback());assertEquals(1,s.rememberedDeaths());
         assertEquals(respawned.snapshot().survival().ptsdLoad(),s.ptsdLoad());
         assertEquals(200,loaded.saveState().survivalState().ptsdFlashbackTicks());
+    }
+    @Test void mergedSaveKeepsJointRecoveryCombatExperienceAndSpecificLastStandRecoveryTogether() {
+        var model=new BodyModel();model.adminSetDislocation(LEFT_ARM,true);
+        model.damage(HEAD,32,DamageKind.BLUNT);
+        for(int tick=0;tick<BodyModel.LAST_STANDING_TICKS;tick++)model.tick(false,false);
+        assertTrue(model.recoveringAfterLastStand());
+        var mental=model.survival().mental();mental.adminSetMood(-.5f);
+        mental.restoreCombatExperience(17,false,.375f);
+        mental.restoreCombatMorale(.08f);mental.restoreCombatSuffering(.625f);
+        var expected=model.snapshot();
+        assertTrue(expected.part(LEFT_ARM).dislocated());
+        assertTrue(model.saveState().wounds().dislocationHealing()[LEFT_ARM.ordinal()]>0);
+        var data=new HashMap<String,Object>();data.put("version",8);
+        SurvivalPersistence.save(output(data),model.saveState());
+        var loaded=BodyModel.restoreState(SurvivalPersistence.load(input(data),model.saveState()));
+        assertTrue(loaded.recoveringAfterLastStand());
+        assertEquals(expected.part(LEFT_ARM).dislocationRecovery(),
+                loaded.snapshot().part(LEFT_ARM).dislocationRecovery(),.00001f);
+        assertArrayEquals(model.saveState().wounds().dislocationHealing(),loaded.saveState().wounds().dislocationHealing());
+        assertEquals(expected.survival(),loaded.snapshot().survival());
     }
     @Test void nativeSaveKeepsTheSpecificPostLastStandRecoveryUntilActualStanding() {
         var body=new BodyModel();body.damage(HEAD,32,DamageKind.BLUNT);

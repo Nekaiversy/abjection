@@ -50,6 +50,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 if (debugTitle.startsWith("abjection.") || !texts.contains(debugTitle) || !texts.contains(debugAngle))
                     throw new AssertionError("Inventory hand debug is missing or not bound to the live angle: " + texts);
                 assertInventoryPositionPose(client, inventory);
+                assertMergedCarePositionPose(client,inventory.width,inventory.height);
             });
             context.runOnClient(client -> client.player.inventoryMenu.setCarried(
                     client.player.inventoryMenu.getSlot(36).getItem().copy()));
@@ -86,7 +87,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 closeDegrees(originalAngle, HandAxisRotation.shared().angle(), 10, "Reopening inventory reset calibration");
                 client.gui.setScreen(null);
             });
-            System.out.println("MEDICAL_HAND_GPU_PASS: native_shift_wheel_5deg;shared_inventory_procedure_calibration;live_debug_text;actual_frame_partial_interpolation;ordinary_wheel_preserved;stopped_inventory_and_procedure_position_drives_tilt;held_injection_and_amputation_have_no_tilt_preset;pickup_does_not_move_palm");
+            System.out.println("MEDICAL_HAND_GPU_PASS: native_shift_wheel_5deg;shared_inventory_procedure_calibration;live_debug_text;actual_frame_partial_interpolation;ordinary_wheel_preserved;stopped_inventory_and_procedure_position_drives_tilt;held_injection_and_amputation_have_no_tilt_preset;pickup_does_not_move_palm;coop_and_dislocation_position_pose_and_calibration");
         } finally {
             context.getInput().releaseShift();
             context.runOnClient(client -> {
@@ -151,6 +152,32 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                     || first.x0()!=holding.x0() || first.y0()!=holding.y0() || first.scale()!=holding.scale())
                 throw new AssertionError("Pickup applied an independent hand tilt, offset or scale animation");
         } finally {client.player.inventoryMenu.setCarried(carried);}
+    }
+
+    private static void assertMergedCarePositionPose(Minecraft client,int width,int height) {
+        for(int[] point:new int[][]{{40,40},{width-40,height-40}}) {
+            var state=new GuiRenderState();
+            var graphics=new GuiGraphicsExtractor(client,state,point[0],point[1]);
+            CoopPatientScreen.extractCursorHand(graphics,point[0],point[1],width,height,true);
+            var hand=lastHand(state);
+            assertNativePose(hand,HandPositionPose.at(point[0],point[1],width,height,false));
+            assertAxialCalibration(hand);
+        }
+        for(double[] point:new double[][]{{260,320},{780,700}}) {
+            var state=new GuiRenderState();
+            var graphics=new GuiGraphicsExtractor(client,state,0,0);
+            graphics.pose().scale(.2f,.2f);
+            DislocationProcedureScreen.drawHand(graphics,point[0],point[1],true);
+            var hand=lastHand(state);
+            assertNativePose(hand,HandPositionPose.at(point[0],point[1],1048,1048,false));
+            assertAxialCalibration(hand);
+        }
+    }
+
+    private static void assertAxialCalibration(GuiSkinRenderState hand) {
+        float axial=hand.playerModel().root().getChild("hand_pose").getChild("limb").yRot;
+        if(Math.abs(axial-HandAxisRotation.shared().angle())>.0001f)
+            throw new AssertionError("Merged care cursor ignored the shared wrist calibration");
     }
 
     private static void assertProcedurePositionPose(Minecraft client,MedicalProcedureScreen procedure) {

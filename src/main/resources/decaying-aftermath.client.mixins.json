@@ -6,6 +6,9 @@
   "client": [
     "ConditionHeartsMixin",
     "MedicalInventoryOpenMixin",
+    "CoopInventoryKeyMixin",
+    "CoopHighlightMixin",
+    "CoopFeedbackHudMixin",
     "InventoryMedicalPanelMixin",
     "GuiItemSupplyMixin",
     "RecipeBookScreenAccessor",

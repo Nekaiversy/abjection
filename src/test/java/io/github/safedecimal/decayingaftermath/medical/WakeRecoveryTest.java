@@ -55,6 +55,17 @@ class WakeRecoveryTest {
         assertTrue(WakeRecovery.canStandEarly(new BodySnapshot(.3f, 1, 1, 0, 0, 80, UNCONSCIOUS, .5f, 1, .8f, parts)));
     }
 
+    @Test void dislocatedLegNeedsSplintToBearWeightForEarlyStand() {
+        var parts=unconscious(1,1,1,0).snapshot().parts();
+        parts[BodyPart.LEFT_LEG.ordinal()]=parts[BodyPart.LEFT_LEG.ordinal()].withDislocation(true,1f);
+        parts[BodyPart.RIGHT_LEG.ordinal()]=parts[BodyPart.RIGHT_LEG.ordinal()].withDislocation(true,1f);
+        assertFalse(WakeRecovery.canStandEarly(new BodySnapshot(.3f,1,1,0,0,80,UNCONSCIOUS,.5f,1,.8f,parts)));
+        var healedLeg=new BodySnapshot.PartSnapshot(.8f,0,0,false,false,true,false)
+                .withDislocation(true,1f);
+        parts[BodyPart.RIGHT_LEG.ordinal()]=healedLeg;
+        assertTrue(WakeRecovery.canStandEarly(new BodySnapshot(.3f,1,1,0,0,80,UNCONSCIOUS,.5f,1,.8f,parts)));
+    }
+
     @Test void persistentPainNoLongerResetsProgressOrImmediatelyRefaints() {
         var body = unconscious(1, 1, 1, .95f);
         ticks(body, 60); assertEquals(.5f, body.snapshot().consciousnessProgress());

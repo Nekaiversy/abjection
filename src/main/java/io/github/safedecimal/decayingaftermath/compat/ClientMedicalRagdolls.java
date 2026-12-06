@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import io.github.safedecimal.decayingaftermath.client.CoopRagdollAim;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -14,8 +15,9 @@ import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 public final class ClientMedicalRagdolls {
     private record Owned(UUID uuid, int serial) {}
     private record Api(Method get, Method hide, Method remove, Method persistent, Method serial,
-            Method uuid, Method level, Method transform, Class<?> part,
+            Method uuid, Method level, Method transform, Method hitPart, Class<?> part,
             Method attachCamera, Method detachCameraById, Object headPart, Object defaultCamOpts) {}
+    public record AimHit(BodyPart part, double distance) {}
     private static final Map<Integer, Owned> OWNED = new HashMap<>();
     private static int attachedCameraId = -1;
     private static Object level;
@@ -31,10 +33,11 @@ public final class ClientMedicalRagdolls {
             Class<?> camOpts = Class.forName("com.raiiiden.ragdollified.api.CameraOptions");
             Object headPart = part.getField("HEAD").get(null);
             Object defaultCamOpts = camOpts.getField("DEFAULT").get(null);
+            Class<?> vector3f = Class.forName("javax.vecmath.Vector3f");
             api = new Api(manager.getMethod("get", int.class), manager.getMethod("setEntityHidden", int.class, boolean.class),
                     manager.getMethod("requestRemoveRagdoll", int.class), manager.getMethod("setPersistent", int.class, boolean.class),
                     body.getMethod("getBodySerial"), body.getMethod("getPlayerUUID"), body.getMethod("getLevel"),
-                    body.getMethod("getSmoothedTransform", part), part,
+                    body.getMethod("getSmoothedTransform", part), body.getMethod("findHitPart", vector3f, vector3f), part,
                     ragApi.getMethod("attachCamera", int.class, part, camOpts),
                     ragApi.getMethod("detachCamera", int.class),
                     headPart, defaultCamOpts);
@@ -112,6 +115,35 @@ public final class ClientMedicalRagdolls {
             double x = vector.getField("x").getFloat(position), y = vector.getField("y").getFloat(position), z = vector.getField("z").getFloat(position);
             return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z) ? new Vec3(x, y, z) : null;
         } catch (ReflectiveOperationException | LinkageError error) { fail(error); return null; }
+    }
+
+    /** Finds the native physical body part intersected by the player's view ray. */
+    public static AimHit aimedPart(Player player, Vec3 start, Vec3 end, double reach) {
+        if (broken || player == null || start == null || end == null
+                || !OptionalMedicalCompatibility.ragdollifiedSupported() || player.isSleeping()) return null;
+        var visual = ClientMedicalVisuals.forLiving(player);
+        if (visual == null || !visual.collapsed() || visual.ragdollSerial() <= 0) return null;
+        try {
+            Api port = api();
+            Object body = port.get().invoke(null, player.getId());
+            if (body == null || !player.getUUID().equals(port.uuid().invoke(body))
+                    || port.level().invoke(body) != player.level()
+                    || visual.ragdollSerial() != (int) port.serial().invoke(body)) return null;
+            Class<?> vector = Class.forName("javax.vecmath.Vector3f");
+            var constructor = vector.getConstructor(float.class, float.class, float.class);
+            Object from = constructor.newInstance((float) start.x, (float) start.y, (float) start.z);
+            Object to = constructor.newInstance((float) end.x, (float) end.y, (float) end.z);
+            Object nativePart = port.hitPart().invoke(body, from, to);
+            if (!(nativePart instanceof Enum<?> part)) return null;
+            BodyPart selected = BodyPart.valueOf(part.name());
+            Vec3 center = origin(player, selected);
+            if (center == null) return null;
+            double distance = CoopRagdollAim.hitDistance(start, end, center, .5, reach);
+            return Double.isFinite(distance) ? new AimHit(selected, distance) : null;
+        } catch (ReflectiveOperationException | LinkageError error) {
+            fail(error);
+            return null;
+        }
     }
     public static void detachDeathCamera() {
         if (broken || !OptionalMedicalCompatibility.ragdollifiedSupported()) return;
