@@ -338,7 +338,7 @@ public final class MedicalCommands {
         var player = source.getPlayerOrException();
         var s = ServerMedicalSystem.get(player).snapshot().survival();
         CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID())
-                .withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask());
+                .withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask(), s.nyctophobiaOvercome());
         source.sendSuccess(() -> Component.literal("Характер: " + profile.trait().labelRu), false);
         source.sendSuccess(() -> Component.literal("Фобии: " + profile.phobiasText()), false);
         source.sendSuccess(() -> Component.literal("Любит: " + profile.likesText()), false);
@@ -376,7 +376,7 @@ public final class MedicalCommands {
                 Math.round(MedicalPhysiology.mood(body) * 100), s.depression().id(),
                 Math.round(s.ptsdLoad() * 100), s.rememberedDeaths())), false);
         CharacterProfile profile = CharacterProfile.fromUuid(player.getUUID())
-                .withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask());
+                .withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask(), s.nyctophobiaOvercome());
         source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
                 "Характер: %s | Фобии: %s | Любит: %s | Ненавидит: %s",
                 profile.trait().labelRu, profile.phobiasText(), profile.likesText(), profile.dislikesText())), false);

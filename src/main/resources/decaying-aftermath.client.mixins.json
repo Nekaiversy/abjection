@@ -16,13 +16,16 @@
     "SlotPositionAccessor",
     "SoundEngineMixin",
     "SoundEngineAccessor",
+    "EntityBoundSoundAccessor",
     "SoundManagerAccessor",
     "MusicManagerMixin",
     "UnconsciousHintsMixin",
     "UnconsciousToastMixin",
     "UnconsciousVisionMixin",
+    "SurvivalVisionPostPassMixin",
     "SurvivalSprintMixin",
     "MovementFovMixin",
+    "CameraBreathFovMixin",
     "GuiMedicalOverlayMixin",
     "MedicalPauseMixin",
     "MedicalPauseScreenMixin",
@@ -36,7 +39,8 @@
     "AftermathRedactionMixin",
     "InjuredPoseMixin",
     "AvatarRendererMixin",
-    "ClientHealthMixin"
+    "ClientHealthMixin",
+    "VoiceOptionsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

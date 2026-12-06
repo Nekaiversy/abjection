@@ -92,8 +92,8 @@ class BodyVitalsTest {
 
     @Test void energyDrainsWithExertionAndRecoversWithoutVanillaHpHealing() {
         BodyModel body=new BodyModel();for(int i=0;i<600;i++)body.tick(true,true);
-        float tired=body.snapshot().energy();assertTrue(tired<.6f);
-        ticks(body,600);assertTrue(body.snapshot().energy()>tired);
+        float tired=body.snapshot().energy();assertTrue(tired>.79f&&tired<.82f);
+        ticks(body,600);assertEquals(1,body.snapshot().energy(),.0001f);
         assertEquals(1,body.snapshot().part(TORSO).integrity());
     }
 

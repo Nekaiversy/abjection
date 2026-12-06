@@ -33,7 +33,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     private int[][] originalPositions;
     private final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
-    private final HandAxisRotation cursorRotation=new HandAxisRotation();
+    private final HandAxisRotation cursorRotation=HandAxisRotation.shared();
     private float scale=1;
     private int originX,originY;
     private int pendingSlot=-1;
@@ -81,6 +81,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
         if(!minecraft.isWindowActive()) cursorRotation.cancel();
         if(cursorRotation.active()) {mouseX=(int)cursorRotation.anchorX();mouseY=(int)cursorRotation.anchorY();}
+        var handPose=HandPositionPose.at(mouseX,mouseY,width,height,false);
         validateMedicalCarry();
         var panel=MedicalPanelLayout.forScreen(width,height);
         MedicalPanelRenderer.extract(graphics,panel);
@@ -111,7 +112,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             graphics.pose().pushMatrix();
             graphics.pose().translate(mouseX,mouseY);
             graphics.pose().scale(CURSOR_SCALE,CURSOR_SCALE);
-            CuMedicalHand.extract(graphics,0,0,0,cursorRotation.angle(),pendingSlot>=0||!menu.getCarried().isEmpty());
+            CuMedicalHand.extract(graphics,0,0,handPose,cursorRotation.angle(),pendingSlot>=0||!menu.getCarried().isEmpty());
             graphics.pose().popMatrix();
             cursor.hide(minecraft.getWindow().handle());
         } else cursor.restore();
@@ -462,6 +463,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         return x<0||y<0||x>=CANVAS_W||y>=CANVAS_H;
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        if(cursorRotation.scroll(vertical,rotationShiftDown())) return true;
         if(cursorRotation.active()) return true;
         // Bundle item selection and ordinary scrolling keep their existing priority.
         if(super.mouseScrolled(virtualX(x),virtualY(y),horizontal,vertical)) return true;

@@ -186,7 +186,8 @@ public final class CoopCareNetwork {
         public Type<Closed> type(){return TYPE;}
     }
     public record State(int session,int entityId,String name,long permissions,BodySnapshot body,boolean open) implements CustomPacketPayload {
-        public static final Type<State> TYPE=CoopCareNetwork.type("coop_patient_v2");
+        // This packet embeds BodyPayload, so its channel version follows the merged body layout too.
+        public static final Type<State> TYPE=CoopCareNetwork.type("coop_patient_v3");
         public static final StreamCodec<RegistryFriendlyByteBuf,State> CODEC=CustomPacketPayload.codec((p,b)->{
             b.writeInt(p.session);b.writeVarInt(p.entityId);b.writeUtf(p.name,16);b.writeLong(p.permissions);
             BodyPayload.CODEC.encode(b,new BodyPayload(p.body));b.writeBoolean(p.open);

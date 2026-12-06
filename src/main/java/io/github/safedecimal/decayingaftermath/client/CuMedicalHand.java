@@ -12,21 +12,22 @@ public final class CuMedicalHand {
     // Center of the palm/end face, including the cuboid's projected depth.
     static final int GRIP_X=(WIDTH+DEPTH)/2, GRIP_Y=DEPTH/2;
     static final int HAND_FACE=0x88000000, HAND_EDGE=0xB8EAEAEA;
-    private static float graspAnim;
-    private static long lastGraspNanos;
     private CuMedicalHand() {}
     public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,boolean grasp) {
-        extract(g,x,y,rotation,0,grasp);
+        extract(g,x,y,rotation,HandAxisRotation.shared().angle(),grasp);
     }
     public static void extract(GuiGraphicsExtractor g,double x,double y,float rotation,float axialRotation,boolean grasp) {
+        extract(g,x,y,new HandPositionPose(x,y,rotation,14,34),axialRotation,grasp);
+    }
+    public static void extract(GuiGraphicsExtractor g,double x,double y,HandPositionPose handPose,float axialRotation,boolean grasp) {
+        float rotation=handPose.roll();
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.player != null) {
-            float anim = stepGraspAnim(grasp);
             if (New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dHandAt(g, x, y, rotation, axialRotation, grasp, anim);
+                Minigame3dRenderer.draw3dHandAt(g, x, y, handPose, axialRotation, grasp);
                 return;
             }
-            extractPlayerSkinArm2d(g, mc.player, x, y, rotation, axialRotation, grasp, anim);
+            extractPlayerSkinArm2d(g, mc.player, x, y, rotation, axialRotation, grasp);
             return;
         }
         g.pose().pushMatrix();g.pose().translate((float)x,(float)y);g.pose().rotate(rotation);
@@ -38,27 +39,16 @@ public final class CuMedicalHand {
         g.pose().popMatrix();
     }
 
-    private static float stepGraspAnim(boolean grasp) {
-        long now = System.nanoTime();
-        float dt = lastGraspNanos == 0 ? 0.016f : Math.clamp((now - lastGraspNanos) / 1_000_000_000.0f, 0f, 0.1f);
-        lastGraspNanos = now;
-        float target = grasp ? 1.0f : 0.0f;
-        graspAnim += (target - graspAnim) * Math.min(1f, dt * 16f);
-        return graspAnim;
-    }
-
     private static void extractPlayerSkinArm2d(GuiGraphicsExtractor g, net.minecraft.client.player.LocalPlayer player,
-            double x, double y, float rotation, float axialRotation, boolean grasp, float graspAnim) {
+            double x, double y, float rotation, float axialRotation, boolean grasp) {
         boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
         var tex = player.getSkin().body().texturePath();
         int w = slim ? 3 : 4, h = 12;
         int tint = grasp ? 0xFFE6FFF0 : 0xFFFFFFFF;
         int sideTint = grasp ? 0xFFAED0BE : 0xFFC0C0C0;
         g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y + graspAnim * 5.0f);
-        g.pose().rotate(rotation - 0.35f);
-        float pressScale = 1.0f - 0.04f * graspAnim;
-        g.pose().scale(pressScale, pressScale);
+        g.pose().translate((float) x, (float) y);
+        g.pose().rotate(rotation);
         var faces=axialFaces(axialRotation);
         int bx=-(faces.frontWidth()+faces.sideWidth())/2,by=-GRIP_Y;
         // A 2D projection changes visible skin faces and width only. The arm's

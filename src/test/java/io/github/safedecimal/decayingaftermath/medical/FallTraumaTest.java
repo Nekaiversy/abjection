@@ -26,7 +26,7 @@ class FallTraumaTest {
         for(var part:new BodyPart[]{HEAD,TORSO,LEFT_ARM,RIGHT_ARM})assertEquals(1,b.snapshot().part(part).integrity());
     }
     @Test void highFallsHaveVisibleExternalAndInternalBloodLossAndOpenContactWounds() {
-        var b=new BodyModel();b.fall(40);var s=b.snapshot();
+        var b=new BodyModel();b.fall(32);var s=b.snapshot();
         assertTrue(s.part(LEFT_LEG).openWound());assertTrue(s.part(RIGHT_LEG).openWound());assertTrue(s.part(TORSO).openWound());
         assertTrue(CuMedicalMonitor.externalBleeding(s)>0);assertTrue(s.survival().internalBleeding()>0);
         assertNotNull(MedicalStatusIcons.bleeding(s.part(LEFT_LEG)));assertNotNull(CuMedicalMonitor.externalBleedSource(s));
@@ -34,7 +34,7 @@ class FallTraumaTest {
         b.tick(still());assertTrue(b.snapshot().survival().bloodLostLiters()>0);
     }
     @Test void allPartsCanBeHurtButHandsStayMuchLessDamagedThanLegsAndTorso() {
-        var b=new BodyModel();b.fall(40);var s=b.snapshot();
+        var b=new BodyModel();b.fall(32);var s=b.snapshot();
         for(var p:s.parts())assertTrue(p.integrity()<1);
         assertTrue(s.part(LEFT_LEG).fractured());assertTrue(s.part(RIGHT_LEG).fractured());
         assertFalse(s.part(LEFT_ARM).fractured());assertFalse(s.part(RIGHT_ARM).fractured());
@@ -52,7 +52,7 @@ class FallTraumaTest {
         assertEquals(0,CuMedicalMonitor.bleedFlowMlPerMinute(s,true));
     }
     @Test void currentFlowRatesSeparateOutsideAndInsideAndMatchTheLossPerTick() {
-        var b=new BodyModel();b.fall(40);var before=b.snapshot();
+        var b=new BodyModel();b.fall(32);var before=b.snapshot();
         float external=0,internal=before.survival().internalBleeding();
         for(var part:before.parts())external+=part.externalBleeding().flow();
         float total=Math.min(before.survival().bloodVolume(),(external+internal)*.00065f)*1200*75*.07f*1000;
@@ -79,7 +79,7 @@ class FallTraumaTest {
         assertEquals(0xFF340600,nativeColor);assertTrue(((visible>>>16)&255)>=192);assertEquals(nativeColor&0xFFFF,visible&0xFFFF);
     }
     @Test void allFallTraumasSurviveBodySaveRestoreIncludingExternalWounds() {
-        var b=new BodyModel();b.fall(40);var restored=BodyModel.restoreState(b.saveState()).snapshot();
+        var b=new BodyModel();b.fall(32);var restored=BodyModel.restoreState(b.saveState()).snapshot();
         for(var part:BodyPart.values())assertEquals(b.snapshot().part(part),restored.part(part));
         assertEquals(b.snapshot().survival(),restored.survival());
     }

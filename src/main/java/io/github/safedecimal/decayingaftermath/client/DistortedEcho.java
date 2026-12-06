@@ -44,7 +44,8 @@ public final class DistortedEcho implements TickableSoundInstance {
 
     @Override public boolean isStopped() {
         var client = Minecraft.getInstance();
-        return client.level != level || !SurvivalPerception.distorted(SurvivalPerception.mood(client))
+        return !ActorVoicePlayback.allowed(original) || !DepressionSoundPolicy.affected(original) || client.level != level
+                || !SurvivalPerception.distorted(SurvivalPerception.mood(client))
                 || (original instanceof TickableSoundInstance ticking && ticking.isStopped())
                 || (isLooping() && !client.getSoundManager().isActive(original));
     }

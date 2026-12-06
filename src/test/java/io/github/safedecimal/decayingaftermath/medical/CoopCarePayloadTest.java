@@ -5,6 +5,7 @@ import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.network.CoopCareNetwork;
 import io.github.safedecimal.decayingaftermath.network.MedicalActionPayload;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
+import io.github.safedecimal.decayingaftermath.network.BodyPayload;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,10 +22,38 @@ final class CoopCarePayloadTest {
             CoopCareNetwork.State.CODEC.encode(b,message);var copy=CoopCareNetwork.State.CODEC.decode(b);
             assertEquals(message.session(),copy.session());assertEquals(message.entityId(),copy.entityId());
             assertEquals(message.name(),copy.name());assertEquals(message.permissions(),copy.permissions());assertTrue(copy.open());
-            assertTrue(CoopCareNetwork.State.TYPE.id().getPath().endsWith("_v2"));
+            assertTrue(CoopCareNetwork.State.TYPE.id().getPath().endsWith("_v3"));
             for(BodyPart part:BodyPart.values())assertEquals(snapshot.part(part),copy.body().part(part));
             assertEquals(snapshot.bloodGroup(),copy.body().bloodGroup());assertEquals(snapshot.cardiacTicks(),copy.body().cardiacTicks());
             assertEquals(0,b.readableBytes());
+        } finally {b.release();}
+    }
+    @Test void mergedBodyAndPatientCodecsPreserveJointInjuriesAndCombatExperienceTogether() {
+        var body=new BodyModel();
+        body.adminSetDislocation(BodyPart.LEFT_ARM,true);
+        body.survival().mental().restoreCombatExperience(400,true,1f);
+        body.survival().mental().restoreCombatMorale(.08f);
+        body.survival().mental().restoreCombatSuffering(.625f);
+        var expected=body.snapshot().withBloodGroup(BloodGroup.AB_NEGATIVE);
+        assertTrue(expected.part(BodyPart.LEFT_ARM).dislocated());
+        assertEquals(400,expected.survival().nightMonsterKills());
+        var b=buffer();
+        try {
+            BodyPayload.CODEC.encode(b,new BodyPayload(expected));
+            var own=BodyPayload.CODEC.decode(b).snapshot();
+            assertEquals(expected.survival(),own.survival());
+            for(BodyPart part:BodyPart.values())assertEquals(expected.part(part),own.part(part));
+            assertEquals(0,b.readableBytes());
+            var message=new CoopCareNetwork.State(726,52,"Patient",CoopPermission.BANDAGE.bit(),expected,true);
+            CoopCareNetwork.State.CODEC.encode(b,message);
+            var patient=CoopCareNetwork.State.CODEC.decode(b);
+            assertTrue(patient.open(),"The embedded body codec must leave the trailing co-op state aligned");
+            assertEquals(expected.survival(),patient.body().survival());
+            for(BodyPart part:BodyPart.values())assertEquals(expected.part(part),patient.body().part(part));
+            assertEquals(expected.bloodGroup(),patient.body().bloodGroup());
+            assertEquals(0,b.readableBytes());
+            assertEquals("body_v16",BodyPayload.TYPE.id().getPath());
+            assertEquals("coop_patient_v3",CoopCareNetwork.State.TYPE.id().getPath());
         } finally {b.release();}
     }
     @Test void treatmentCarriesSessionAndSenderSupplyWithoutClientSelectedPatient() {

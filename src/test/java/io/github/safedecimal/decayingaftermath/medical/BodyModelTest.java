@@ -112,6 +112,9 @@ class BodyModelTest {
         assertEquals(0, model.snapshot().consciousnessProgress());
         ticks(model, 1200);
         assertEquals(CONSCIOUS, model.snapshot().mode());
+        assertTrue(model.snapshot().oxygen() > .8f && model.snapshot().oxygen() < .85f,
+                "Oxygen recovers gradually rather than filling within the first minute");
+        ticks(model, 600);
         assertEquals(1, model.snapshot().oxygen());
     }
 
@@ -125,6 +128,7 @@ class BodyModelTest {
         assertTrue(model.snapshot().consciousnessProgress() > 0);
         model.tick(false, false);
         assertNotEquals(DEAD, model.snapshot().mode());
+        assertEquals(UNCONSCIOUS, model.snapshot().mode(), "The heartbeat begins while the player is still lying down");
         assertTrue(model.snapshot().bpm() > 0);
         assertTrue(model.treat(HEAD, HEALING_POTION, 1));
     }
@@ -137,7 +141,7 @@ class BodyModelTest {
         ticks(model, BodyModel.LAST_STANDING_TICKS + BodyModel.WAKE_UP_TICKS);
         assertEquals(CONSCIOUS, model.snapshot().mode());
         model.damage(HEAD, 40);
-        assertEquals(DYING, model.snapshot().mode());
+        assertEquals(DEAD, model.snapshot().mode());
     }
 
     @Test void repeatedExcessiveInjectionCanProduceFatalGameOverdose() {

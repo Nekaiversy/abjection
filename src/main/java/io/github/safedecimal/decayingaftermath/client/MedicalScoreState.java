@@ -11,12 +11,15 @@ public final class MedicalScoreState {
     private String selected;
     private int quietTicks;
     public Action advance(BodySnapshot body,boolean suppressed) {
+        return advance(body,suppressed,false);
+    }
+    public Action advance(BodySnapshot body,boolean suppressed,boolean staminaBreathing) {
         var levels=MedicalSituationSoundState.volumes(body);
         if(levels.silent()) {if(++quietTicks>=40)played.clear();} else quietTicks=0;
         String cue=suppressed?null:levels.dying()>0?"dying_drone":levels.pain()>0?"pain_drone"
-                :levels.tired()>0?"tired_drone":levels.exhausted()>0?"exhausted_drone":null;
-        // Keep the same breathing loop across tiny fluctuations at the stamina threshold.
-        if (!suppressed && cue == null && "exhausted_drone".equals(selected) && body != null
+                :levels.tired()>0?"tired_drone":!staminaBreathing&&levels.exhausted()>0?"exhausted_drone":null;
+        // Older servers retain their original exhaustion loop.
+        if (!staminaBreathing && !suppressed && cue == null && "exhausted_drone".equals(selected) && body != null
                 && body.mode() == BodySnapshot.Mode.CONSCIOUS && body.energy() < .55f) cue = selected;
         boolean changed=!java.util.Objects.equals(cue,selected);
         boolean loop="exhausted_drone".equals(cue);

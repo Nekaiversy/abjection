@@ -3,14 +3,14 @@ package io.github.safedecimal.decayingaftermath.client;
 /** MinigameBase.UpdateHandPhysics: 60 Hz, velocity lerp, drag and authored 1/4 UI units. */
 public final class CuHandMotion {
     public static final double STEP=1.0/60, UI_SCALE=.25;
-    private double x,y,vx,vy,previousX,previousY,stepX,stepY,obstacleRadius;
+    private double x,y,vx,vy,previousX,previousY,previousVx,stepX,stepY,obstacleRadius;
     private long steps;
     public double x() { return 128+x*UI_SCALE; }
     public double y() { return 128+y*UI_SCALE; }
     public double velocityX() { return vx; }
-    public void beginTick() {previousX=x;previousY=y;}
+    public void beginTick() {previousX=x;previousY=y;previousVx=vx;}
     /** Freeze translation while a separate input gesture twists the wrist. */
-    public void holdPosition() {vx=vy=0;previousX=stepX=x;previousY=stepY=y;}
+    public void holdPosition() {vx=vy=previousVx=0;previousX=stepX=x;previousY=stepY=y;}
     public void step(double targetX,double targetY,boolean wrapping) {
         step(targetX,targetY,wrapping,0);
     }
@@ -78,6 +78,11 @@ public final class CuHandMotion {
         return new double[]{128+xx*UI_SCALE,128+yy*UI_SCALE};
     }
     public float rotation(boolean wrapping) { return (float)Math.toRadians(vx*.5+(wrapping?x*.02:0)); }
+    public float visualRotation(float partialTick,boolean wrapping) {
+        double v=ProcedureToolPose.interpolate(previousVx,vx,partialTick);
+        double xx=ProcedureToolPose.interpolate(previousX,x,partialTick);
+        return (float)Math.toRadians(v*.5+(wrapping?xx*.02:0));
+    }
     public double visualX(float partialTick) { return visual(partialTick)[0]; }
     public double visualY(float partialTick) { return visual(partialTick)[1]; }
 }

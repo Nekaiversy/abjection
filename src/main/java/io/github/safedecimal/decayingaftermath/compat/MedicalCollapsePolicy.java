@@ -12,7 +12,7 @@ public final class MedicalCollapsePolicy {
     private MedicalCollapsePolicy() {}
 
     public static boolean collapsed(Mode mode, boolean alive, boolean sleeping, boolean exempt) {
-        return alive && !sleeping && !exempt && mode == Mode.UNCONSCIOUS;
+        return alive && !sleeping && !exempt && (mode == Mode.UNCONSCIOUS || mode == Mode.LAST_STANDING);
     }
 
     public static boolean collapsed(BodySnapshot snapshot, boolean alive, boolean sleeping, boolean exempt) {
@@ -40,7 +40,7 @@ public final class MedicalCollapsePolicy {
         if (snapshot == null) return false;
         Mode mode = snapshot.mode();
         if (mode == Mode.DEAD || mode == Mode.DYING) return false;
-        if (mode == Mode.UNCONSCIOUS) return true;
+        if (mode == Mode.UNCONSCIOUS || mode == Mode.LAST_STANDING) return true;
         PartSnapshot leftLeg = snapshot.part(BodyPart.LEFT_LEG);
         PartSnapshot rightLeg = snapshot.part(BodyPart.RIGHT_LEG);
         if (legIncapacitated(leftLeg) && legIncapacitated(rightLeg)) return true;

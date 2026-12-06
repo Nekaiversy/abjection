@@ -149,7 +149,7 @@ class MedicalMonitorRevisionTest {
                 assertEquals(b.survival(),decoded.survival());assertArrayEquals(b.parts(),decoded.parts());
                 assertEquals(buffer.writerIndex(),buffer.readerIndex());
             }
-            assertTrue(BodyPayload.TYPE.id().toString().endsWith("body_v14"));
+            assertTrue(BodyPayload.TYPE.id().toString().endsWith("body_v16"));
         } finally { buffer.release(); }
     }
     private ValueInput input(Map<String,Object> data) {
@@ -257,6 +257,43 @@ class MedicalMonitorRevisionTest {
         assertTrue(s.ptsd());assertTrue(s.ptsdFlashback());assertEquals(1,s.rememberedDeaths());
         assertEquals(respawned.snapshot().survival().ptsdLoad(),s.ptsdLoad());
         assertEquals(200,loaded.saveState().survivalState().ptsdFlashbackTicks());
+    }
+    @Test void mergedSaveKeepsJointRecoveryCombatExperienceAndSpecificLastStandRecoveryTogether() {
+        var model=new BodyModel();model.adminSetDislocation(LEFT_ARM,true);
+        model.damage(HEAD,32,DamageKind.BLUNT);
+        for(int tick=0;tick<BodyModel.LAST_STANDING_TICKS;tick++)model.tick(false,false);
+        assertTrue(model.recoveringAfterLastStand());
+        var mental=model.survival().mental();mental.adminSetMood(-.5f);
+        mental.restoreCombatExperience(17,false,.375f);
+        mental.restoreCombatMorale(.08f);mental.restoreCombatSuffering(.625f);
+        var expected=model.snapshot();
+        assertTrue(expected.part(LEFT_ARM).dislocated());
+        assertTrue(model.saveState().wounds().dislocationHealing()[LEFT_ARM.ordinal()]>0);
+        var data=new HashMap<String,Object>();data.put("version",8);
+        SurvivalPersistence.save(output(data),model.saveState());
+        var loaded=BodyModel.restoreState(SurvivalPersistence.load(input(data),model.saveState()));
+        assertTrue(loaded.recoveringAfterLastStand());
+        assertEquals(expected.part(LEFT_ARM).dislocationRecovery(),
+                loaded.snapshot().part(LEFT_ARM).dislocationRecovery(),.00001f);
+        assertArrayEquals(model.saveState().wounds().dislocationHealing(),loaded.saveState().wounds().dislocationHealing());
+        assertEquals(expected.survival(),loaded.snapshot().survival());
+    }
+    @Test void nativeSaveKeepsTheSpecificPostLastStandRecoveryUntilActualStanding() {
+        var body=new BodyModel();body.damage(HEAD,32,DamageKind.BLUNT);
+        for(int tick=0;tick<BodyModel.LAST_STANDING_TICKS;tick++)body.tick(false,false);
+        var data=new HashMap<String,Object>();data.put("version",7);
+        SurvivalPersistence.save(output(data),body.saveState());
+        assertEquals(true,data.get("last_standing_recovery"));
+        var restored=BodyModel.restoreState(SurvivalPersistence.load(input(data),body.saveState()));
+        assertTrue(restored.recoveringAfterLastStand());
+        assertTrue(restored.tryStandUp());
+        data.clear();data.put("version",7);
+        SurvivalPersistence.save(output(data),restored.saveState());
+        assertEquals(false,data.get("last_standing_recovery"));
+        assertFalse(BodyModel.restoreState(SurvivalPersistence.load(input(data),restored.saveState()))
+                .recoveringAfterLastStand());
+        assertFalse(SurvivalPersistence.load(input(Map.of("version",7)),body.saveState()).lastStandingRecovery(),
+                "Older saves without the new field are not assigned an unrelated critical recovery");
     }
     @Test void unnecessaryProceduresAreAcceptedAndWrongPlacementWastesWithoutBenefit() {
         for(var part:BodyPart.values())for(var kind:TreatmentKind.values()) {

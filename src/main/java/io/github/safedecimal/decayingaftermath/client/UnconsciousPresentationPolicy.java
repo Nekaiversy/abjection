@@ -33,9 +33,11 @@ public final class UnconsciousPresentationPolicy {
         return worldSoundsMuted(body);
     }
 
-    /** True when this instance may keep sounding; only this mod survives a blackout. */
+    /** Internal medical cues survive a blackout; nearby players' breathing belongs to the world. */
     public static boolean keepsPlayback(BodySnapshot body, SoundInstance instance) {
-        return !worldSoundsMuted(body) || isModSound(instance);
+        if (!worldSoundsMuted(body)) return true;
+        if (!isModSound(instance)) return false;
+        return !ActorVoicePlayback.isVoice(instance.getIdentifier());
     }
 
     public static boolean isModSound(SoundInstance instance) {

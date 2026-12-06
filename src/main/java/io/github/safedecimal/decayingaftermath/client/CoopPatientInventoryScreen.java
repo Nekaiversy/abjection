@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.client.mixin.SlotPositionAccessor;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.CoopInventoryMenu;
@@ -59,8 +60,8 @@ public final class CoopPatientInventoryScreen extends AbstractContainerScreen<Co
         g.pose().popMatrix();
         CoopPatientScreen.extractPatientTooltip(g,CoopPatientScreen.snapshot(),selected,localX(mx),localY(my),mx,my,width);
         if(minecraft.gui.screen()==this&&minecraft.isWindowActive()) {
-            g.nextStratum();g.pose().pushMatrix();g.pose().translate(mx,my);g.pose().scale(.28f,.28f);
-            CuMedicalHand.extract(g,0,0,0,0,!menu.getCarried().isEmpty());g.pose().popMatrix();cursor.hide(minecraft.getWindow().handle());
+            g.nextStratum();CoopPatientScreen.extractCursorHand(g,mx,my,width,height,!menu.getCarried().isEmpty());
+            cursor.hide(minecraft.getWindow().handle());
         }else cursor.restore();
     }
     @Override protected void extractTooltip(GuiGraphicsExtractor g,int mx,int my) {
@@ -80,7 +81,10 @@ public final class CoopPatientInventoryScreen extends AbstractContainerScreen<Co
     }
     @Override public boolean mouseReleased(MouseButtonEvent e){return super.mouseReleased(local(e));}
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){return super.mouseDragged(local(e),dx/scale,dy/scale);}
-    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){return super.mouseScrolled(localX(x),localY(y),horizontal,vertical);}
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
+        boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+        return HandAxisRotation.shared().scroll(vertical,shift)||super.mouseScrolled(localX(x),localY(y),horizontal,vertical);
+    }
     @Override public void mouseMoved(double x,double y){super.mouseMoved(localX(x),localY(y));}
     @Override public void removed(){cursor.restore();super.removed();}
     @Override public void onClose() {

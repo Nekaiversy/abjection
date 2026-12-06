@@ -43,8 +43,8 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 } finally {
                     client.player.getFoodData().setFoodLevel(originalFood);
                 }
-                for (var effect : List.of(SurvivalVision.PIXELS, SurvivalVision.STRONG_PIXELS,
-                        SurvivalVision.AIR_BLUR, SurvivalVision.DEPRESSION, SurvivalVision.DEEP_DEPRESSION,
+                for (var effect : List.of(SurvivalVision.DYNAMIC,
+                        SurvivalVision.DEPRESSION, SurvivalVision.DEEP_DEPRESSION,
                         Identifier.parse("abjection:consciousness_drift"), Identifier.parse("abjection:unconscious_vision"))) {
                     if (client.getShaderManager().getPostChain(effect, LevelTargetBundle.MAIN_TARGETS) == null) {
                         throw new AssertionError("Missing post-processing chain: " + effect);
@@ -127,7 +127,8 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 survival.adminSetSurvival(1, 1, 40.5f, 0, 0, 0);
                 ServerMedicalSystem.syncNow(player);
             });
-            context.waitFor(client -> client.gameRenderer.getRequestedPostEffects().contains(SurvivalVision.STRONG_PIXELS));
+            context.waitFor(client -> client.gameRenderer.getRequestedPostEffects().contains(SurvivalVision.DYNAMIC)
+                    && SurvivalVision.currentValues().pixelSize() > 8.5f);
             context.takeScreenshot("survival-heat-pixels");
             var medicalSound = context.computeOnClient(client -> MedicalLoopSound.start("heartbeat", .5f, 1f));
             context.waitFor(client -> client.getSoundManager().isActive(medicalSound));

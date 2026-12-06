@@ -22,10 +22,13 @@ public final class SurvivalModel {
         gutInfection=s.gutInfection();
         organs=new OrganModel(s.organs());carriedMassKg=s.carriedMassKg();carryingCapacityKg=s.carryingCapacityKg();
         bodyMassKg=s.bodyMassKg(); radiationGy=s.radiationGy(); bloodLostLiters=s.bloodLostLiters();
-        mental=new MentalHealthModel(s.moodReserve(),s.antidepressant(),s.anxiolytic(),
+        mental=new MentalHealthModel(s.moodReserve()-s.combatMoraleBonus(),s.antidepressant(),s.anxiolytic(),
                 s.therapyProgress(),0,0,0,0,s.depression(),s.moodFactors(),
                 s.ptsdLoad(),s.rememberedDeaths(),s.ptsdFlashback()?120:0,0,
                 s.acquiredPhobiasMask(),s.acquiredDislikesMask());
+        mental.restoreCombatExperience(s.nightMonsterKills(),s.nyctophobiaOvercome(),s.nightCombatConfidence());
+        mental.restoreCombatMorale(s.combatMoraleBonus());
+        mental.restoreCombatSuffering(s.recentCombatSuffering());
     }
     public SurvivalSnapshot snapshot(float internalBleeding,float lungFunction) {
         return new SurvivalSnapshot(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,
@@ -34,7 +37,9 @@ public final class SurvivalModel {
                 mental.moodReserve(),mental.depression(),mental.antidepressant(),mental.anxiolytic(),
                 mental.therapyProgress(),mental.activeFactors(),
                 mental.ptsdLoad(),mental.rememberedDeaths(),mental.ptsdFlashback(),
-                mental.acquiredPhobiasMask(),mental.acquiredDislikesMask(),organs.snapshot(),carriedMassKg,carryingCapacityKg);
+                mental.acquiredPhobiasMask(),mental.acquiredDislikesMask(),organs.snapshot(),carriedMassKg,carryingCapacityKg,
+                mental.nightMonsterKills(),mental.nyctophobiaOvercome(),mental.combatMoraleBonus(),
+                mental.nightCombatConfidence(),mental.recentCombatSuffering());
     }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
     public float effectiveOpiate(float burden) { return burden/(1+antagonist*4); }
@@ -244,11 +249,14 @@ public final class SurvivalModel {
             s.organs.feed(state.pendingFood(),state.pendingWater());
         s.pendingGerms=state.pendingGerms();s.incubationTicks=state.incubationTicks();
         var snap=state.snapshot();
-        s.mental=new MentalHealthModel(snap.moodReserve(),snap.antidepressant(),snap.anxiolytic(),
+        s.mental=new MentalHealthModel(snap.moodReserve()-snap.combatMoraleBonus(),snap.antidepressant(),snap.anxiolytic(),
                 snap.therapyProgress(),state.lightDeficit(),state.situationalStress(),state.chronicBurden(),
                 state.psychosisLoad(),snap.depression(),snap.moodFactors(),
                 snap.ptsdLoad(),snap.rememberedDeaths(),state.ptsdFlashbackTicks(),state.ptsdFlashbackCooldown(),
                 snap.acquiredPhobiasMask(),snap.acquiredDislikesMask());
+        s.mental.restoreCombatExperience(snap.nightMonsterKills(),snap.nyctophobiaOvercome(),snap.nightCombatConfidence());
+        s.mental.restoreCombatMorale(snap.combatMoraleBonus());
+        s.mental.restoreCombatSuffering(snap.recentCombatSuffering());
         return s;
     }
     private static float unit(float value) { return Math.clamp(value,0,1); }

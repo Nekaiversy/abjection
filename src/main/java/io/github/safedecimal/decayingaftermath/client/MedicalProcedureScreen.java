@@ -31,7 +31,7 @@ public final class MedicalProcedureScreen extends Screen {
     private double pointerX=128,pointerY=225,offsetX,offsetY,objectX=47,objectY=90;
     private double previousObjectX=47,previousObjectY=90,gripLocalX,gripLocalY;
     private double angle,previousAngle,deviceAngle=-18,potionTilt,syringeAngle;
-    private final HandAxisRotation handRotation=new HandAxisRotation();
+    private final HandAxisRotation handRotation=HandAxisRotation.shared();
     private boolean syringeInserted;
     private double syringeLockX;
     private float delivered;
@@ -327,6 +327,7 @@ public final class MedicalProcedureScreen extends Screen {
         holding=false;injecting=false;stopSyringeLoop();return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        if(handRotation.scroll(vertical,rotationShiftDown())) return true;
         if(handRotation.active()) return true;
         target(x,y);
         if(holding&&kind==TreatmentKind.SPLINT&&stage==0) {deviceAngle=Math.clamp(deviceAngle+vertical*3,-45,45);return true;}
@@ -334,6 +335,8 @@ public final class MedicalProcedureScreen extends Screen {
         return false;
     }
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
+        // 26.3 passes frame duration here, not the interpolation fraction between game ticks.
+        partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         if(!minecraft.isWindowActive()) handRotation.cancel();
         if(!ended)cursor.hide(minecraft.getWindow().handle());
         double toolX=ProcedureToolPose.interpolate(previousObjectX,objectX,partialTick),toolY=ProcedureToolPose.interpolate(previousObjectY,objectY,partialTick);
@@ -357,7 +360,7 @@ public final class MedicalProcedureScreen extends Screen {
         graphics.centeredText(font,Component.translatable(part.translationKey()).getString(),128,-1,0xFFDDE3DE);
         if(isWrap()) {
             if(New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
+                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)handX, (float)handY,patientSkin());
                 graphics.nextStratum();
             }
             MedicalClient.blit(graphics,"bandage_inner",65,65,126,126,164,164,0xFFFFFFFF);
@@ -371,14 +374,14 @@ public final class MedicalProcedureScreen extends Screen {
             MedicalStatusIcons.drawBleeding(graphics,woundPart,128,128,32,MedicalStatusIcons.bleedingColor(woundPart));
         } else if(kind.injection()) {
             if(New3dSystem.enabled()) {
-                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
+                Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)handX, (float)handY,patientSkin());
                 graphics.nextStratum();
             }
             MedicalClient.blit(graphics,"syringe_ground",-22,(int)Math.round(SYRINGE_ENTRY_Y),300,44,200,29,0xFFFFFFFF);
             CuMedicalHand.line(graphics,122,(int)SYRINGE_ENTRY_Y,134,(int)SYRINGE_ENTRY_Y);
             if(!holding)drawSyringe(graphics,toolX,toolY);
         } else if(isPotion()) {
-            drawSelectedPart(graphics,111,80,34,116);
+            drawSelectedPart(graphics,111,80,34,116,handX,handY);
             if(isAntiseptic()) {
                 var zone=CuProcedureGeometry.antisepticZone(part);
                 graphics.fill(zone.x(),zone.y(),zone.x()+zone.width(),zone.y()+zone.height(),0x242ED5C7);
@@ -397,12 +400,12 @@ public final class MedicalProcedureScreen extends Screen {
             int cutWidth=Math.round(limbBox.width()*amputationProgress);
             if(cutWidth>0)graphics.fill(limbBox.x(),CUT_Y-1,limbBox.x()+cutWidth,CUT_Y+2,0xFFE04C4B);
         } else if(kind.simpleTool()) {
-            drawSelectedPart(graphics,111,80,34,116);
+            drawSelectedPart(graphics,111,80,34,116,handX,handY);
             if(!holding)drawSimpleTool(graphics,toolX,toolY);
             var wound=CuProcedureGeometry.part(part,111,80,34,116);
             graphics.fill(wound.x()-3,wound.y(),wound.x()-1,wound.y()+wound.height(),0xFFBDD1C0);
         } else {
-            drawSelectedPart(graphics,117,75,27,116);
+            drawSelectedPart(graphics,117,75,27,116,handX,handY);
             if(stage==0) {
                 int toolWidth=kind==TreatmentKind.SPLINT?27:45;
                 if(!holding)drawDevice(graphics,toolX,toolY,toolWidth);
@@ -416,8 +419,8 @@ public final class MedicalProcedureScreen extends Screen {
             }
         }
         ProcedureVisuals.beginWorkArea(graphics);
-        float handAngle=hand.rotation(isWrap())+(kind.injection()?(float)Math.toRadians(65):isAmputation()?(float)Math.toRadians(100):0);
-        CuMedicalHand.extract(graphics,handX,handY,handAngle,handRotation.angle(),holding||injecting||isAmputation());
+        var handPose=HandPositionPose.at(handX,handY,256,256,false);
+        CuMedicalHand.extract(graphics,handX,handY,handPose,handRotation.angle(),holding||injecting||isAmputation());
         if(New3dSystem.enabled()) graphics.nextStratum();
         // Held items stay readable in front of the translucent arm, at the same frame-time grip.
         if(draggingTool()) {
@@ -485,9 +488,9 @@ public final class MedicalProcedureScreen extends Screen {
             for(int i=0;i<5;i++) {int dy=(int)mouth.y()+3+(elapsed*3+i*7)%span;int dx=isAntiseptic()?(i-2)*Math.min(4,Math.max(1,(dy-(int)mouth.y())/5)):0;graphics.fill((int)mouth.x()+dx-1,dy,(int)mouth.x()+dx+2,Math.min(dy+3,bottom),isAntiseptic()?0xFF83E5D6:0xFFB0BDB3);}
         }
     }
-    private void drawSelectedPart(GuiGraphicsExtractor graphics,int x,int y,int w,int h) {
+    private void drawSelectedPart(GuiGraphicsExtractor graphics,int x,int y,int w,int h,double handX,double handY) {
         if(New3dSystem.enabled()) {
-            Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
+            Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)handX, (float)handY,patientSkin());
             graphics.nextStratum();
         } else {
             ProcedureVisuals.part(graphics,part,x,y,w,h);

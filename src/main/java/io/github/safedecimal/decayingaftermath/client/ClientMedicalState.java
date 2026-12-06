@@ -11,9 +11,13 @@ public final class ClientMedicalState {
     private ClientMedicalState() {}
     public static BodySnapshot snapshot() { return state; }
     public static boolean received() { return received; }
-    public static void reset() { state=new BodyModel().snapshot();received=false; }
+    public static void reset() { state=new BodyModel().snapshot();received=false;SurvivalVision.reset();ActorVoicePlayback.clear(); }
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(BodyPayload.TYPE,(p,c)->c.client().execute(()->{state=p.snapshot();received=true;}));
+        ClientPlayNetworking.registerGlobalReceiver(PlayerVoicePayload.TYPE,
+                (p,c)->c.client().execute(()->SurvivalVision.voiceClip(p.breathPhase(),p.durationTicks())));
+        ClientPlayNetworking.registerGlobalReceiver(ActorVoiceStatePayload.TYPE,
+                (p,c)->c.client().execute(()->ActorVoicePlayback.update(c.client(),p.actor(),p.silent())));
         ClientPlayNetworking.registerGlobalReceiver(ThoughtPayload.TYPE,(p,c)->c.client().execute(()->{
             if(p.message().equals("abjection.heal.done"))MedicalClient.adminHealConfirmed();
             else if(p.message().equals(FoodAppetite.REFUSAL_THOUGHT))

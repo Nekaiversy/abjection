@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
@@ -25,7 +26,7 @@ public final class DislocationProcedureScreen extends Screen {
     private final boolean care;
     private float scale = 1;
     private int ox, oy;
-    private double mouseX, mouseY, handX, handY, handVx, handVy;
+    private double mouseX, mouseY, handX, handY, previousHandX, previousHandY, handVx, handVy;
     private boolean holding, started, ended;
     private int elapsed;
 
@@ -84,6 +85,7 @@ public final class DislocationProcedureScreen extends Screen {
         if (!started || ended) return;
         elapsed++;
         if (!canContinue()) { closeWithoutFinish(); return; }
+        previousHandX = handX; previousHandY = handY;
         double consciousness = Math.clamp(patientSnapshot().consciousness(), 0.05, 1.0);
         for (int i = 0; i < 3 && !motion.complete(); i++) {
             double targetVx = Math.clamp((mouseX - handX) * .25, -75, 75);
@@ -115,6 +117,11 @@ public final class DislocationProcedureScreen extends Screen {
         mouseY = Math.clamp(VIRTUAL_SIZE / 2.0 - (y - oy) / scale, -524, 524);
     }
 
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+        return HandAxisRotation.shared().scroll(vertical,shift)||super.mouseScrolled(x,y,horizontal,vertical);
+    }
+
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() == SDLMouse.SDL_BUTTON_LEFT) holding = true;
         return true;
@@ -130,6 +137,7 @@ public final class DislocationProcedureScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         graphics.pose().pushMatrix();
         graphics.pose().translate(ox, oy);
         graphics.pose().scale(scale, scale);
@@ -155,7 +163,8 @@ public final class DislocationProcedureScreen extends Screen {
         graphics.fill(300, 726, 748, 734, 0xFF303336);
         graphics.fill(300, 726, 300 + (int) (448 * (1 - percent / 100.0)), 734,
                 motion.pain() > DislocationMotion.MAX_PAIN ? 0xFFC84A4A : 0xFFD6DADD);
-        drawHand(graphics, VIRTUAL_SIZE / 2.0 + handX, VIRTUAL_SIZE / 2.0 - handY);
+        drawHand(graphics, VIRTUAL_SIZE / 2.0 + ProcedureToolPose.interpolate(previousHandX,handX,partialTick),
+                VIRTUAL_SIZE / 2.0 - ProcedureToolPose.interpolate(previousHandY,handY,partialTick),holding);
         graphics.centeredText(font, Component.translatable("abjection.procedure.cancel").getString(), 524, 782, 0xFF9DA2A6);
         graphics.pose().popMatrix();
     }
@@ -168,10 +177,9 @@ public final class DislocationProcedureScreen extends Screen {
         graphics.fill((int) x + 21, (int) y - 21, (int) x + 31, (int) y - 12, color);
     }
 
-    private static void drawHand(GuiGraphicsExtractor graphics, double x, double y) {
-        graphics.fill((int) x - 3, (int) y - 15, (int) x + 4, (int) y + 8, 0xFFF0D4B5);
-        graphics.fill((int) x - 10, (int) y - 6, (int) x + 11, (int) y + 5, 0xFFF0D4B5);
-        graphics.outline((int) x - 10, (int) y - 15, 21, 24, 0xFF563E32);
+    static void drawHand(GuiGraphicsExtractor graphics, double x, double y, boolean holding) {
+        CuMedicalHand.extract(graphics,x,y,HandPositionPose.at(x,y,VIRTUAL_SIZE,VIRTUAL_SIZE,false),
+                HandAxisRotation.shared().angle(),holding);
     }
 
     private void finish() {

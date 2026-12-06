@@ -21,6 +21,6 @@ public abstract class UnconsciousVisionMixin {
     private void decayingAftermath$updateVision(DeltaTracker delta, CallbackInfo ci) {
         var effects = ((GameRenderer) (Object) this).getRequestedPostEffects();
         MedicalClient.requestConsciousnessVision(minecraft, effects);
-        SurvivalVision.request(minecraft, effects);
+        SurvivalVision.request(minecraft, effects, delta.getRealtimeDeltaTicks() / 20f);
     }
 }

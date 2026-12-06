@@ -2,11 +2,24 @@ package io.github.safedecimal.decayingaftermath.client;
 
 /** Shift + held SDL middle button twists the arm about its long axis at a fixed grip. */
 public final class HandAxisRotation {
+    private static final HandAxisRotation SHARED = new HandAxisRotation();
     public static final int MIDDLE_BUTTON = 2;
     private static final double RADIANS_PER_PIXEL = Math.PI / 180;
+    public static final double DEGREES_PER_SCROLL = 5;
     private float angle;
     private double previousX, anchorX, anchorY;
     private boolean active;
+
+    /** One session calibration, retained when inventory and procedure screens are recreated. */
+    public static HandAxisRotation shared() { return SHARED; }
+
+    public boolean scroll(double amount, boolean shift) {
+        if (!shift || !Double.isFinite(amount) || amount == 0) return false;
+        angle = (float) Math.IEEEremainder(angle + Math.toRadians(amount * DEGREES_PER_SCROLL), Math.PI * 2);
+        return true;
+    }
+
+    public double degrees() { return Math.toDegrees(angle); }
 
     public boolean begin(int button, boolean shift, double mouseX, double mouseY, double handX, double handY) {
         if (button != MIDDLE_BUTTON || !shift || !finite(mouseX, mouseY) || !finite(handX, handY)) return false;
