@@ -10,6 +10,14 @@ class MedicalScoreStateTest {
     private static BodySnapshot body(float pain,float energy,float oxygen) {
         return new BodySnapshot(1,1,oxygen,pain,0,72,BodySnapshot.Mode.CONSCIOUS,1,energy,1,new BodyModel().snapshot().parts());
     }
+    @Test void positionalBreathingReplacesOnlyTheLegacyExhaustionLoop() {
+        var state=new MedicalScoreState();
+        assertEquals("exhausted_drone",state.advance(body(0,.4f,1),false).cue());
+        var replacement=state.advance(body(0,.4f,1),false,true);
+        assertNull(replacement.cue());assertTrue(replacement.stop());assertFalse(replacement.start());
+        assertEquals("pain_drone",state.advance(body(.8f,.4f,1),false,true).cue());
+        assertEquals("dying_drone",state.advance(body(.8f,.1f,.4f),false,true).cue());
+    }
     @Test void criticalTrackSuppressesBothExhaustionAndPain() {
         var s=new MedicalScoreState();var a=s.advance(body(.8f,.1f,.4f),false);
         assertEquals("dying_drone",a.cue());assertTrue(a.start());assertEquals(.7f,a.volume());

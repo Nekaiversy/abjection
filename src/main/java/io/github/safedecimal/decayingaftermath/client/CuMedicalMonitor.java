@@ -146,7 +146,7 @@ public final class CuMedicalMonitor {
         if ((f & MoodFactors.SEDATIVE) != 0) pos.add("успокоительное");
         if (!pos.isEmpty()) lines.add("Поддерживает: " + String.join(", ", pos));
         if (profile != null) {
-            CharacterProfile merged = profile.withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask());
+            CharacterProfile merged = profile.withAcquired(s.acquiredPhobiasMask(), s.acquiredDislikesMask(), s.nyctophobiaOvercome());
             lines.add("Характер: " + merged.trait().labelRu);
             lines.add("Фобии: " + merged.phobiasText());
             lines.add("Любит: " + merged.likesText());

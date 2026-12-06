@@ -13,7 +13,9 @@ class RunningConsciousnessTest {
                 assertEquals(CONSCIOUS,s.mode(),"sprint="+sprint+",tick="+i);
                 assertEquals(1,s.consciousness(),.00001f,"sprint="+sprint+",tick="+i);
             }
-            assertTrue(body.snapshot().energy()<.05f);
+            if (sprint) assertTrue(body.snapshot().energy()<.05f);
+            else assertTrue(body.snapshot().energy()>.68f && body.snapshot().energy()<.72f,
+                    "Walking should drain reserves more slowly than continuous sprinting");
             assertFalse(body.saveState().lastStandingSpent());assertEquals(0,body.saveState().lastStandingTicks());
         }
     }

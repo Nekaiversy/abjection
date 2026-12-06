@@ -168,6 +168,7 @@ public final class SelfHarmScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         int bgAlpha = flashTicks > 0 ? 0xD81E0407 : 0xCC060508;
         g.fill(0, 0, width, height, bgAlpha);
         if (flashTicks > 0) {

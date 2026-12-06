@@ -26,12 +26,17 @@ public final class MedicalNetwork {
     private MedicalNetwork() {}
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(BodyPayload.TYPE,BodyPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PlayerVoicePayload.TYPE,PlayerVoicePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ActorVoiceStatePayload.TYPE,ActorVoiceStatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ThoughtPayload.TYPE,ThoughtPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Try3dPayload.TYPE,Try3dPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(MedicalActionPayload.TYPE,MedicalActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StandUpPayload.TYPE, StandUpPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CaveSoundPayload.TYPE, CaveSoundPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SleepPayload.TYPE, SleepPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(VoicePreferencePayload.TYPE, VoicePreferencePayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(VoicePreferencePayload.TYPE,
+                (p,c)->c.server().execute(()->io.github.safedecimal.decayingaftermath.server.ServerStaminaBreathing.preference(c.player(),p.female())));
         ServerPlayNetworking.registerGlobalReceiver(StandUpPayload.TYPE,
                 (p,c)->c.server().execute(()->ServerMedicalSystem.tryStandUp(c.player())));
         ServerPlayNetworking.registerGlobalReceiver(CaveSoundPayload.TYPE,
@@ -157,10 +162,11 @@ public final class MedicalNetwork {
                         ||now-session.start<MedicalSupplyPolicy.ticksPerFill(kind)) {
                     endProcedure(player);return;
                 }
+                BodySnapshot beforeAmputation = body.snapshot();
                 if(body.amputate(part)) {
                     io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
                     MedicalInjurySounds.play(patient, MedicalInjurySounds.AMPUTATION, .9f, .95f);
-                    MedicalInjurySounds.onTrauma(patient, 12);
+                    io.github.safedecimal.decayingaftermath.server.ServerPlayerVoice.amputation(patient, beforeAmputation, body.snapshot());
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
                         stack.hurtAndBreak(4,(ServerLevel)player.level(),player,ignored->{});
                         slot.setChanged();player.inventoryMenu.broadcastChanges();

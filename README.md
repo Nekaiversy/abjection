@@ -15,7 +15,9 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - **Functional anatomy**: inspect or select a body part to reveal its organs and muscles. Heart and lung damage affects circulation and oxygenation; the liver and kidneys affect clearance. Food passes through the stomach and intestines, with pancreatic function affecting digestion and fuel availability. Muscles tire under load and recover at rest.
 - **Inventory mass**: items, equipment, cursor stacks and container contents have weight. A healthy strong character has a normal carrying capacity of 120 kg and can slowly carry 150–200 kg; twice the current capacity prevents movement. Injuries and muscle fatigue reduce capacity. A stack of cobblestone weighs 48 kg. These are portable game material units, with compressed physiological time, rather than literal cubic metres of stone or clinical measurements.
 - **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
+- **Combat confidence**: defeating hostile mobs briefly improves mood without treating depression. Nyctophobia fades through slowly accumulated confidence from victories in darkness (light level 4 or lower) at night (ticks 13000–22999 in a dimension with a day/night cycle), with no fixed kill count. Its effect gradually weakens as confidence grows before the fear disappears completely. Victories while healthy and unharmed build confidence gradually; pain, wounds, blood loss, low oxygen, exhaustion and near-death fighting greatly slow progress. The character's temperament and growing confidence affect the pace, and suffering during the past minute still matters after immediate recovery. Progress and overcoming the fear survive logout and death.
 - **Survival feedback**: every vanilla food has a palatability rating, including golden apples, honey, chorus fruit and suspicious stew. Food from other mods is estimated from its item ID words, then from nutrition and saturation when its type is unknown. Repetition counts matching items among the last 12 meals within 15 minutes; nutrition at 30% or lower overrides refusal. See the [complete food table and rules](docs/FOOD_PALATABILITY.md) (Russian). Characters sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
+- **Spatial breathing**: exertion and low oxygen bring on stamina breathing, with one of five male voices consistently assigned by UUID or one female voice selected in sound settings.
 - **Consciousness**: falling consciousness blurs and distorts the world, with longer periods of darkness at lower levels. The recovery ring fades in and out.
 - **Fictional lobotomy kit**: craft it from an echo shard, a copper ingot and redstone, then apply it to the head in the medical inventory. It clears current depression once, at the cost of reduced neural function for that life. It does not prevent future depression.
 
@@ -74,12 +76,12 @@ Some textures, icons, sounds, and other materials come from **Casualties Unknown
 
 ## Push and releases
 
-For a stable release, push verified changes to the main branch with:
+Development in this checkout stays on `neku`. After a successful local build and tests, push changes with:
 
 ```sh
 git add README.md README_RU.md VERSION
 git commit -m "Refresh project README"
-git push origin main
+git push origin neku
 ```
 
 CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
@@ -88,7 +90,7 @@ Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<b
 
 GitHub Releases is shared by all branches. New release titles begin with `[main]`, `[neku]`, or `[raiver]`; development build titles also include the short commit SHA. Open **All releases** or a branch link above to find development prereleases: **Latest** points to the stable `main` release.
 
-The stable release workflow runs only when `VERSION` changes on `main`. It builds the mod and publishes the JAR to GitHub Releases. Use a new unused semantic version in `VERSION` for each stable release.
+The stable release workflow runs only when `VERSION` changes on `main`. It builds the mod and publishes the JAR to GitHub Releases. Do not merge or publish to `main` without an explicit user request. Use a new unused semantic version in `VERSION` for each build.
 
 ## CU defibrillators (0.4.22)
 

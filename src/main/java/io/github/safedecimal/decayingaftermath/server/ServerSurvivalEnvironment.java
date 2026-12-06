@@ -19,6 +19,8 @@ import net.minecraft.world.phys.AABB;
 
 /** Biome/dimension and mental-health environment inputs sampled on the server, never trusted from a client packet. */
 public final class ServerSurvivalEnvironment {
+    private static final java.util.Map<ServerPlayer, MovementSample> MOVEMENT = new java.util.WeakHashMap<>();
+    private record MovementSample(int sprintDistance,int walkDistance,int jumps) {}
     private ServerSurvivalEnvironment(){ }
 
     public static BodyEnvironment sample(ServerPlayer player,float mass) {
@@ -112,11 +114,18 @@ public final class ServerSurvivalEnvironment {
         boolean highAltitude = overworld && (player.getY() >= 120.0 || player.fallDistance >= 5.0);
 
         boolean sleeping = player.isSleeping() || ServerMedicalSystem.get(player).voluntarySleeping();
-        return new BodyEnvironment(ambient,insulation,wet,breathable,sleeping,player.isSprinting(),
-                !player.isPassenger()&&(player.getDeltaMovement().horizontalDistance()>.01
+        int sprintDistance=player.getStats().getValue(Stats.CUSTOM.get(Stats.SPRINT_ONE_CM));
+        int walkDistance=player.getStats().getValue(Stats.CUSTOM.get(Stats.WALK_ONE_CM));
+        int jumps=player.getStats().getValue(Stats.CUSTOM.get(Stats.JUMP));
+        var previous=MOVEMENT.put(player,new MovementSample(sprintDistance,walkDistance,jumps));
+        boolean sprintMoved=previous!=null&&sprintDistance>previous.sprintDistance();
+        boolean statMoved=sprintMoved||previous!=null&&walkDistance>previous.walkDistance();
+        boolean jumping=previous!=null&&jumps>previous.jumps();
+        return new BodyEnvironment(ambient,insulation,wet,breathable,sleeping,player.isSprinting()||sprintMoved,
+                !player.isPassenger()&&(statMoved||player.getDeltaMovement().horizontalDistance()>.01
                         ||player.position().subtract(player.oldPosition()).horizontalDistance()>.01),
                 config.encumbrance&&!player.isCreative()&&!player.isSpectator()?mass:0,capacity,config.metabolism,config.temperature,
                 lightLevel,daylightSurface,nearCampfire,undergroundCave,naturalGreenery,
-                hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth,nearLavaOrFire,highAltitude);
+                hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth,nearLavaOrFire,highAltitude,jumping);
     }
 }

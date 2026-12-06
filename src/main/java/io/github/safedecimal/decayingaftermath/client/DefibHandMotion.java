@@ -5,12 +5,13 @@ import io.github.safedecimal.decayingaftermath.medical.DefibGame;
 /** MinigameBase's native CU coordinates and 60 Hz inertia, isolated from other procedures. */
 public final class DefibHandMotion {
     public static final double STEP=1.0/60;
-    private double x,y,vx,vy,previousX,previousY;
+    private double x,y,vx,vy,previousX,previousY,previousVx;
     private long steps;
     public double x() {return x;}
     public double y() {return y;}
     public float rotation() {return (float)Math.toRadians(-vx*.5);}
-    public void beginTick() {previousX=x;previousY=y;}
+    public float visualRotation(float partial) {return (float)Math.toRadians(-ProcedureToolPose.interpolate(previousVx,vx,partial)*.5);}
+    public void beginTick() {previousX=x;previousY=y;previousVx=vx;}
     public void step(double pointerX,double pointerY,float pain,float consciousness,boolean dial) {
         double c=Float.isFinite(consciousness)?Math.clamp(consciousness,0,1):0;
         double p=Float.isFinite(pain)?Math.clamp(pain,0,1)*100:0,t=steps++*STEP;

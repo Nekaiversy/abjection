@@ -159,6 +159,18 @@ public record CharacterProfile(
         return new CharacterProfile(trait, Set.copyOf(mergedPhobias), Set.copyOf(mergedLikes), Set.copyOf(mergedDislikes));
     }
 
+    public CharacterProfile withAcquired(int acquiredPhobiasMask, int acquiredDislikesMask, boolean nyctophobiaOvercome) {
+        CharacterProfile merged = withAcquired(acquiredPhobiasMask, acquiredDislikesMask);
+        return nyctophobiaOvercome ? merged.withoutPhobia(Phobia.NYCTOPHOBIA) : merged;
+    }
+
+    public CharacterProfile withoutPhobia(Phobia phobia) {
+        if (!phobias.contains(phobia)) return this;
+        EnumSet<Phobia> remaining = EnumSet.copyOf(phobias);
+        remaining.remove(phobia);
+        return new CharacterProfile(trait, Set.copyOf(remaining), likes, dislikes);
+    }
+
     public boolean hasPhobia(Phobia phobia) { return phobias.contains(phobia); }
     public boolean likes(Preference pref) { return likes.contains(pref); }
     public boolean dislikes(Preference pref) { return dislikes.contains(pref); }

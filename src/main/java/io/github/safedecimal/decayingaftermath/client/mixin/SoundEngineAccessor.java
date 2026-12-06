@@ -12,4 +12,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface SoundEngineAccessor {
     @Accessor("instanceToChannel")
     Map<SoundInstance, ChannelAccess.ChannelHandle> decayingAftermath$channels();
+
+    @Accessor("queuedSounds")
+    Map<SoundInstance, Integer> abjection$queuedSounds();
 }

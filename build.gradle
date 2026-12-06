@@ -42,19 +42,33 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest)
         eula = true
         clearRunDirectory = false
     }
-    // Keep the full medical suite as the default, with a reproducible focused co-op run.
-    def testManifest = layout.buildDirectory.file('resources/gametest/fabric.mod.json')
+    def focusedBreathTest = providers.gradleProperty('survivalBreathClientTest').isPresent()
+    def focusedHandTest = providers.gradleProperty('medicalHandClientTest').isPresent()
+    def focusedRecoveryTest = providers.gradleProperty('medicalRecoveryClientTest').isPresent()
     tasks.named('processGametestResources') {
-        inputs.property('coopClientTest', coopClientTest)
+        inputs.property 'survivalBreathClientTest', focusedBreathTest
+        inputs.property 'medicalHandClientTest', focusedHandTest
+        inputs.property 'medicalRecoveryClientTest', focusedRecoveryTest
+        inputs.property 'coopClientTest', coopClientTest
         doLast {
-            if (coopClientTest) {
-                def manifest = testManifest.get().asFile
-                def data = new groovy.json.JsonSlurper().parse(manifest)
-                data.entrypoints['fabric-client-gametest'] = data.entrypoints['fabric-client-gametest'].findAll {
-                    it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
+            if (focusedBreathTest || focusedHandTest || focusedRecoveryTest || coopClientTest) {
+                def descriptor = new File(destinationDir, 'fabric.mod.json')
+                def metadata = new groovy.json.JsonSlurper().parse(descriptor)
+                def selectedTests = []
+                if (coopClientTest) {
+                    selectedTests.addAll(metadata.entrypoints['fabric-client-gametest'].findAll {
+                        it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
+                    })
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.CoopRegressionClientGameTest')
                 }
-                data.entrypoints['fabric-client-gametest'].add('io.github.safedecimal.decayingaftermath.client.CoopRegressionClientGameTest')
-                manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data)) + '\n'
+                if (focusedBreathTest) selectedTests.add(
+                    'io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest')
+                if (focusedHandTest) selectedTests.add(
+                    'io.github.safedecimal.decayingaftermath.client.MedicalHandClientGameTest')
+                if (focusedRecoveryTest) selectedTests.add(
+                    'io.github.safedecimal.decayingaftermath.client.RecoveryTraumaClientGameTest')
+                metadata.entrypoints['fabric-client-gametest'] = selectedTests.unique()
+                descriptor.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)) + '\n'
             }
         }
     }

@@ -11,8 +11,40 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         float therapyProgress, int moodFactors,
         float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
         int acquiredPhobiasMask, int acquiredDislikesMask,
-        OrganSnapshot organs, float carriedMassKg, float carryingCapacityKg) {
+        OrganSnapshot organs, float carriedMassKg, float carryingCapacityKg,
+        int nightMonsterKills, boolean nyctophobiaOvercome, float combatMoraleBonus,
+        float nightCombatConfidence, float recentCombatSuffering) {
     public static final float DEFAULT_BODY_MASS_KG=75;
+    public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
+            float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
+            float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
+            float bodyMassKg, float radiationGy, float bloodLostLiters,
+            float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
+            float therapyProgress, int moodFactors, float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
+            int acquiredPhobiasMask, int acquiredDislikesMask,
+            OrganSnapshot organs, float carriedMassKg, float carryingCapacityKg,
+            int nightMonsterKills, boolean nyctophobiaOvercome, float combatMoraleBonus) {
+        this(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,antibiotic,stimulant,antagonist,
+                coagulant,internalBleeding,lungFunction,encumbrance,gutInfection,bodyMassKg,radiationGy,bloodLostLiters,
+                moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
+                ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
+                organs,carriedMassKg,carryingCapacityKg,nightMonsterKills,nyctophobiaOvercome,combatMoraleBonus,
+                nyctophobiaOvercome?1:0,0);
+    }
+    public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
+            float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
+            float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
+            float bodyMassKg, float radiationGy, float bloodLostLiters,
+            float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
+            float therapyProgress, int moodFactors, float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
+            int acquiredPhobiasMask, int acquiredDislikesMask,
+            OrganSnapshot organs, float carriedMassKg, float carryingCapacityKg) {
+        this(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,antibiotic,stimulant,antagonist,
+                coagulant,internalBleeding,lungFunction,encumbrance,gutInfection,bodyMassKg,radiationGy,bloodLostLiters,
+                moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
+                ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
+                organs,carriedMassKg,carryingCapacityKg,0,false,0);
+    }
     public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
             float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
             float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
@@ -31,7 +63,8 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
                 coagulant,internalBleeding,lungFunction,encumbrance,gutInfection,bodyMassKg,radiationGy,bloodLostLiters,
                 moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
                 ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
-                state,carriedMassKg,carryingCapacityKg);
+                state,carriedMassKg,carryingCapacityKg,nightMonsterKills,nyctophobiaOvercome,combatMoraleBonus,
+                nightCombatConfidence,recentCombatSuffering);
     }
 
     public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
@@ -98,6 +131,10 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         therapyProgress=range(therapyProgress,0,1);
         ptsdLoad=range(ptsdLoad,0,1);
         rememberedDeaths=Math.clamp(rememberedDeaths,0,1_000_000);
+        nightMonsterKills=Math.clamp(nightMonsterKills,0,1_000_000);
+        combatMoraleBonus=range(combatMoraleBonus,0,.15f);
+        nightCombatConfidence=range(nightCombatConfidence,0,1);
+        recentCombatSuffering=range(recentCombatSuffering,0,1);
         organs=Objects.requireNonNullElseGet(organs,OrganSnapshot::healthy);
         carriedMassKg=range(carriedMassKg,0,10000); carryingCapacityKg=range(carryingCapacityKg,1,1000);
     }

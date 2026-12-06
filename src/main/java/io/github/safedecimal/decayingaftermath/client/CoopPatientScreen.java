@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.*;
@@ -78,6 +79,10 @@ public final class CoopPatientScreen extends Screen {
         scale=view.scale();ox=view.x();oy=view.y();
     }
     @Override public boolean isPauseScreen(){return false;}
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+        return HandAxisRotation.shared().scroll(vertical,shift)||super.mouseScrolled(x,y,horizontal,vertical);
+    }
     @Override public void tick() {
         if(!active()||minecraft.player==null||!minecraft.player.isAlive())minecraft.gui.setScreen(null);
     }
@@ -143,9 +148,13 @@ public final class CoopPatientScreen extends Screen {
     }
     private void extractHand(GuiGraphicsExtractor g,int mx,int my,boolean holding) {
         if(minecraft.gui.screen()==this&&minecraft.isWindowActive()) {
-            g.nextStratum();g.pose().pushMatrix();g.pose().translate(mx,my);g.pose().scale(.28f,.28f);
-            CuMedicalHand.extract(g,0,0,0,0,holding);g.pose().popMatrix();cursor.hide(minecraft.getWindow().handle());
+            g.nextStratum();extractCursorHand(g,mx,my,width,height,holding);cursor.hide(minecraft.getWindow().handle());
         }else cursor.restore();
+    }
+    static void extractCursorHand(GuiGraphicsExtractor g,int mx,int my,int width,int height,boolean holding) {
+        g.pose().pushMatrix();g.pose().translate(mx,my);g.pose().scale(.28f,.28f);
+        CuMedicalHand.extract(g,0,0,HandPositionPose.at(mx,my,width,height,false),HandAxisRotation.shared().angle(),holding);
+        g.pose().popMatrix();
     }
     private void drawButton(GuiGraphicsExtractor g,double mx,double my,int y,String key,boolean enabled) {
         int x=CoopPatientLayout.SIDE_X,w=CoopPatientLayout.SIDE_WIDTH;

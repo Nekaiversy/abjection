@@ -6,7 +6,18 @@ public record BodyEnvironment(float ambientTemperature, float insulation, boolea
         boolean metabolismEnabled, boolean temperatureEnabled,
         int lightLevel, boolean daylightSurface, boolean nearCampfire, boolean undergroundCave,
         boolean naturalGreenery, int hostileMobsNearby, float jukeboxMood, int sleepDeprivedTicks,
-        boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude) {
+        boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude, boolean jumping) {
+    public BodyEnvironment(float ambientTemperature, float insulation, boolean wet, boolean breathable,
+            boolean sleeping, boolean sprinting, boolean moving, float carriedMass, float carryingCapacity,
+            boolean metabolismEnabled, boolean temperatureEnabled,
+            int lightLevel, boolean daylightSurface, boolean nearCampfire, boolean undergroundCave,
+            boolean naturalGreenery, int hostileMobsNearby, float jukeboxMood, int sleepDeprivedTicks,
+            boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude) {
+        this(ambientTemperature,insulation,wet,breathable,sleeping,sprinting,moving,carriedMass,carryingCapacity,
+                metabolismEnabled,temperatureEnabled,lightLevel,daylightSurface,nearCampfire,undergroundCave,
+                naturalGreenery,hostileMobsNearby,jukeboxMood,sleepDeprivedTicks,mentalHealthEnabled,
+                nearLavaOrFire,highAltitude,false);
+    }
     public BodyEnvironment(float ambientTemperature, float insulation, boolean wet, boolean breathable,
             boolean sleeping, boolean sprinting, boolean moving, float carriedMass, float carryingCapacity,
             boolean metabolismEnabled, boolean temperatureEnabled,

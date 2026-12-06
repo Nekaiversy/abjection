@@ -72,6 +72,15 @@ public abstract class PlayerBodyMixin {
         @Unique private BodyModel decayingAftermath$body;
         @Unique private boolean decayingAftermath$bodyReady;
 
+        @Inject(method = "increaseAirSupply", at = @At("RETURN"), cancellable = true)
+        private void abjection$gradualAirRecovery(int currentAir, CallbackInfoReturnable<Integer> cir) {
+            if ((Object) this instanceof Player player && !player.isCreative() && !player.isSpectator()) {
+                // Vanilla refills five points per tick (three seconds from empty). Use fifteen
+                // seconds and preserve lower results supplied by other breathing mechanics.
+                cir.setReturnValue(Math.min(cir.getReturnValueI(), currentAir + 1));
+            }
+        }
+
         @Override public boolean decayingAftermath$isVanillaDead() { return dead; }
 
         @Override public BodyModel decayingAftermath$getBody() {
