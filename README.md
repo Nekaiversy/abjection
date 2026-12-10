@@ -34,7 +34,7 @@ Co-op friends, queued requests, and 33 separate inventory and treatment permissi
 
 The client and server should use the same mod version.
 
-Optional: Cruor Fabric `0.1.0-port.4` takes over wound droplets. Ragdollified Fabric `1.2.2` enables the player ragdoll collision sound. Injury sound events currently use Minecraft audio and can be replaced in a resource pack.
+The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integrations were verified for Minecraft 26.3. Those old ports are not automatically enabled on 26.4; integration requires separately verified compatible versions. Abjection itself does not require them. Injury sound events use Minecraft audio and can be replaced in a resource pack.
 
 ## Build
 
