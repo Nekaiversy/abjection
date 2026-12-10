@@ -24,7 +24,7 @@ public abstract class AftermathCameraMixin {
     }
     // Override before the view/frustum is cached, so culling uses the directed shot too.
     @Inject(method="update(Lnet/minecraft/client/DeltaTracker;)V",at=@At(value="INVOKE",
-            target="Lnet/minecraft/client/Camera;getViewRotationMatrix(Lorg/joml/Matrix4f;)Lorg/joml/Matrix4f;"))
+            target="Lnet/minecraft/client/Camera;prepareCullFrustum()V"))
     private void decayingAftermath$directCamera(DeltaTracker delta,CallbackInfo ci) {
         if (AftermathClient.active()) {
             var shot=AftermathClient.cameraShot(Minecraft.getInstance());

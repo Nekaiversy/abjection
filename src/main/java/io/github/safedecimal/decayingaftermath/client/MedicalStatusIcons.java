@@ -3,7 +3,7 @@ package io.github.safedecimal.decayingaftermath.client;
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.List;
@@ -167,7 +167,7 @@ public final class MedicalStatusIcons {
         int w=Math.max(1,Math.round(icon.width()*ratio)),h=Math.max(1,Math.round(icon.height()*ratio));
         Identifier id=Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID,"textures/gui/status/"+icon.name()+".png");
         // Destination size and source region are independent; the shorter overload crops to w/h.
-        graphics.blit(RenderPipelines.GUI_TEXTURED,id,cx-w/2,cy-h/2,0f,0f,w,h,
+        graphics.blit(GuiPipeline.TEXTURED,id,cx-w/2,cy-h/2,0f,0f,w,h,
                 icon.width(),icon.height(),icon.width(),icon.height(),color);
     }
 

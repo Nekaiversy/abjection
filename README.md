@@ -1,10 +1,13 @@
 # Abjection
 
-Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
+Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
 
 [Русская версия](README_RU.md)
 
 **Downloads:** [All releases](https://github.com/safedecimal/abjection/releases) · [raiver builds](https://github.com/safedecimal/abjection/releases?q=raiver) · [neku builds](https://github.com/safedecimal/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/safedecimal/abjection/releases/latest).
+
+
+Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
 
 ## Features
 
@@ -24,9 +27,9 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 Co-op friends, queued requests, and 33 separate inventory and treatment permissions:
 [controls and consent rules (Russian)](docs/COOP.md).
 
-- Minecraft 26.3
+- Minecraft 26.4
 - Fabric Loader 0.20.1 or newer
-- Fabric API for Minecraft 26.3
+- Fabric API for Minecraft 26.4
 - Java 25
 
 The client and server should use the same mod version.

@@ -66,7 +66,8 @@ public final class VoluntarySleepScreen extends Screen {
         return super.mouseClicked(event, doubleClick);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mouseX=g.mouseX(), mouseY=g.mouseY(); float partialTick=g.partialTicks();
         if (!ClientMedicalState.received()) return;
         BodySnapshot body = ClientMedicalState.snapshot();
         if (!body.voluntarySleeping() || body.mode() != BodySnapshot.Mode.CONSCIOUS) return;

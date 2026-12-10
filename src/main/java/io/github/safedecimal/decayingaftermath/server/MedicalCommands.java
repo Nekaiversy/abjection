@@ -38,7 +38,7 @@ public final class MedicalCommands {
         registered = true;
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {
             dispatcher.register(Commands.literal("heal")
-                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                    .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> execHeal(context.getSource())));
 
             dispatcher.register(Commands.literal("awake")
@@ -51,7 +51,7 @@ public final class MedicalCommands {
                     .executes(context -> execEnable2d(context.getSource())));
 
             dispatcher.register(Commands.literal("revivenow")
-                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                    .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> execReviveNow(context.getSource(), java.util.List.of(context.getSource().getPlayerOrException())))
                     .then(Commands.argument("targets", EntityArgument.players())
                             .executes(context -> execReviveNow(context.getSource(), EntityArgument.getPlayers(context, "targets")))));
@@ -65,13 +65,13 @@ public final class MedicalCommands {
         var root = Commands.literal(rootName);
 
         root.then(Commands.literal("heal")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(context -> execHeal(context.getSource())));
 
         root.then(Commands.literal("status").executes(context -> execStatus(context.getSource())));
         root.then(Commands.literal("profile").executes(context -> execProfile(context.getSource())));
         root.then(Commands.literal("unlock_recipes")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(context -> {
                     var source = checkGamemaster(context.getSource());
                     var player = source.getPlayerOrException();
@@ -84,7 +84,7 @@ public final class MedicalCommands {
         root.then(Commands.literal("awake").executes(context -> execAwake(context.getSource())));
 
         root.then(Commands.literal("self_harm")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(context -> {
                     var source = checkGamemaster(context.getSource());
                     var player = source.getPlayerOrException();
@@ -126,7 +126,7 @@ public final class MedicalCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildSetBranch() {
-        var set = Commands.literal("set").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+        var set = Commands.literal("set").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)));
 
         set.then(Commands.literal("mood")
                 .then(Commands.argument("percent", FloatArgumentType.floatArg(-100f, 100f))
@@ -287,7 +287,7 @@ public final class MedicalCommands {
 
     private static CommandSourceStack checkGamemaster(CommandSourceStack source) throws CommandSyntaxException {
         // Re-check in the executor too: a conflicting third-party command tree must not weaken access.
-        if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)) {
+        if (!Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).test(source)) {
             throw new SimpleCommandExceptionType(Component.translatable("commands.generic.permission")).create();
         }
         return source;

@@ -36,7 +36,8 @@
     "AftermathRedactionMixin",
     "InjuredPoseMixin",
     "AvatarRendererMixin",
-    "ClientHealthMixin"
+    "ClientHealthMixin",
+    "GuiPointerAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -12,7 +12,7 @@ import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -24,7 +24,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.display.RecipeDisplay;
 
 /** Real InventoryMenu slots around a front-view cubic Minecraft player using their skin. */
-public final class MedicalInventoryScreen extends AbstractContainerScreen<InventoryMenu> implements RecipeUpdateListener {
+public final class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu> implements RecipeUpdateListener {
     private static final int CANVAS_W=MedicalInventoryLayout.WIDTH, CANVAS_H=MedicalInventoryLayout.HEIGHT;
     private static final float CURSOR_SCALE=.28f;
     private static final Identifier SLEEP_BACK = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button_back.png");
@@ -70,7 +70,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         for(int i=0;i<menu.slots.size();i++) {
             var p=MedicalInventoryLayout.slot(i);position(i,p.x(),p.y());
         }
-        recipeBook.init(width,height,minecraft,true);
+        updateSlotWidgets();
+        recipeBook.init(width,height,minecraft);
     }
 
     private void position(int index,int x,int y) {
@@ -78,7 +79,8 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         position.decayingAftermath$setX(x); position.decayingAftermath$setY(y);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY(); float partialTick=graphics.partialTicks();
         if(!minecraft.isWindowActive()) cursorRotation.cancel();
         if(cursorRotation.active()) {mouseX=(int)cursorRotation.anchorX();mouseY=(int)cursorRotation.anchorY();}
         validateMedicalCarry();
@@ -86,7 +88,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         MedicalPanelRenderer.extract(graphics,panel);
         BodySnapshot body=ClientMedicalState.snapshot();
         graphics.pose().pushMatrix(); graphics.pose().translate(originX,originY); graphics.pose().scale(scale,scale);
-        super.extractRenderState(graphics,(int)virtualX(mouseX),(int)virtualY(mouseY),partialTick);
+        extractCanvas(graphics,(int)virtualX(mouseX),(int)virtualY(mouseY));
         Slot grabSource=grabSourceAt(mouseX,mouseY,body);
         if(grabSource!=null) extractGrabMarker(graphics,grabSource);
         for(var button:selected==null?List.<DeviceRemovalControls.Button>of():DeviceRemovalControls.buttons(body.part(selected))) {
@@ -101,8 +103,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             MedicalSupplyOverlay.extract(graphics,dragged,mouseX-8,mouseY-8);
         }
         if(recipeBook.isVisible()) {
-            recipeBook.extractRenderState(graphics,mouseX,mouseY,partialTick);
-            recipeBook.extractTooltip(graphics,mouseX,mouseY,hoveredSlot);
+            recipeBook.extractRenderState(graphics);
         }
         // Medical foreground is extracted once at the end of Gui.extractRenderState.
         MedicalPanelRenderer.extractTooltip(graphics,panel,mouseX,mouseY);
@@ -135,16 +136,17 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         }
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY(); float partialTick=graphics.partialTicks();
         extractTransparentBackground(graphics);
         // 26.3 extracts the background separately, BEFORE extractRenderState.
         // Use precisely the contents' canvas transform here too, not raw screen (0,0).
         graphics.pose().pushMatrix(); graphics.pose().translate(originX,originY); graphics.pose().scale(scale,scale);
         // Every slot background is a crop of Minecraft's original inventory texture.
         for(Slot slot:menu.slots) if(slot.index<36||slot.index>=45)
-            graphics.blit(RenderPipelines.GUI_TEXTURED,INVENTORY_LOCATION,
+            graphics.blit(GuiPipeline.TEXTURED,INVENTORY_LOCATION,
                     slot.x-1,slot.y-1,7f,83f,18,18,256,256);
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
+        graphics.blitSprite(GuiPipeline.TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
         BodySnapshot body=ClientMedicalState.snapshot();
         double hoverX=cursorRotation.active()?virtualX(cursorRotation.anchorX()):virtualX(mouseX);
@@ -158,10 +160,10 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
                 && virtualY(mouseY) < MedicalInventoryLayout.SLEEP_Y + MedicalInventoryLayout.SLEEP_SIZE;
         int backTint = canSleep ? (sleepHover ? 0xFFFFFFFF : 0xFFD8D8D8) : 0xFF707070;
         int iconTint = canSleep ? (sleepHover ? 0xFFBCE6FF : 0xFFFFFFFF) : 0xFF888888;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, SLEEP_BACK,
+        graphics.blit(GuiPipeline.TEXTURED, SLEEP_BACK,
                 MedicalInventoryLayout.SLEEP_X, MedicalInventoryLayout.SLEEP_Y,
                 0f, 0f, MedicalInventoryLayout.SLEEP_SIZE, MedicalInventoryLayout.SLEEP_SIZE, 32, 32, 32, 32, backTint);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, SLEEP_ICON,
+        graphics.blit(GuiPipeline.TEXTURED, SLEEP_ICON,
                 MedicalInventoryLayout.SLEEP_X + 3, MedicalInventoryLayout.SLEEP_Y + 4,
                 0f, 0f, 18, 16, 26, 24, 26, 24, iconTint);
         if(CoopFriendsClient.available()) extractFriendsButton(graphics,virtualX(mouseX),virtualY(mouseY));
@@ -172,10 +174,11 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         boolean hover=mouseX>=x&&mouseX<x+s&&mouseY>=y&&mouseY<y+s;
         g.fill(x,y,x+s,y+s,hover?0xFF343434:0xFF171717);
         g.outline(x,y,s,s,hover?0xFFFFFFFF:0xFF929292);
-        g.blit(RenderPipelines.GUI_TEXTURED,FRIENDS_ICON,x+1,y+1,0f,0f,s-2,s-2,40,40,40,40,0xFFFFFFFF);
+        g.blit(GuiPipeline.TEXTURED,FRIENDS_ICON,x+1,y+1,0f,0f,s-2,s-2,40,40,40,40,0xFFFFFFFF);
         if(CoopFriendsClient.incoming()>0) g.fill(x+18,y+1,x+23,y+6,0xFFFF7777);
     }
-    @Override protected void extractLabels(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
+    @Override protected void extractLabels(GuiGraphicsExtractor graphics) {
+        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY();
         graphics.text(font,Component.translatable("container.crafting").getString(),215,19,0xFFFFFFFF,false);
         graphics.text(font,selected==null?Component.translatable("container.inventory")
                 :Component.translatable("abjection.inventory.selected",Component.translatable("container.inventory"),pretty(selected)),30,153,0xFFFFFFFF,false);
@@ -277,18 +280,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         }
         return List.copyOf(lines);
     }
-    @Override protected void extractTooltip(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
-        // Deferred vanilla tooltips require screen coordinates, not the transformed canvas pointer.
-        if(pendingSlot<0) super.extractTooltip(graphics,originX+Math.round(mouseX*scale),originY+Math.round(mouseY*scale));
-    }
-    @Override protected void extractSlot(GuiGraphicsExtractor graphics,Slot slot,int mouseX,int mouseY) {
-        // Only the cursor ghost is drawn; the server-owned source remains untouched until APPLY.
-        if(slot.index==pendingSlot) return;
-        if(MedicalItems.treatment(slot.getItem())!=null) {
-            graphics.item(slot.getItem(),slot.x,slot.y);
-            MedicalSupplyOverlay.extract(graphics,slot.getItem(),slot.x,slot.y);
-        } else super.extractSlot(graphics,slot,mouseX,mouseY);
-    }
+    @Override protected boolean hideSlot(Slot slot) { return slot.index==pendingSlot; }
     private static String pretty(BodyPart part) { return Component.translatable(part.translationKey()).getString(); }
     private static void cuText(GuiGraphicsExtractor graphics,String value,int x,int y) {
         MedicalPanelRenderer.text(graphics,value,x,y);
@@ -358,7 +350,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         if(clickCarry&&(event.button()==1||event.button()==3)&&event.modifiers()==0) {
             if(part!=null) return startProcedure(part);
             Slot target=slotAt(e.x(),e.y());
-            if(target!=null||hasClickedOutside(e.x(),e.y(),0,0)) {
+            if(target!=null||hasClickedOutside(e.x(),e.y())) {
                 transferMedicalCarry(target,event.button()==3?1:0);consumeMedicalRelease=true;return true;
             }
             return true;
@@ -400,7 +392,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
             BodyPart part=partAt(e.x(),e.y());
             if(moved&&part!=null) return startProcedure(part);
             if(moved) {Slot target=slotAt(e.x(),e.y());
-                if(target!=null||hasClickedOutside(e.x(),e.y(),0,0)) transferMedicalCarry(target,0);
+                if(target!=null||hasClickedOutside(e.x(),e.y())) transferMedicalCarry(target,0);
             }
             return true;
         }
@@ -449,16 +441,16 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         int source=pendingSlot;ItemStack selectedStack=dragged;clearMedicalCarry();
         if(target!=null&&target.index==source) return;
         // ContainerInput uses left=0/right=1, unlike SDL MouseButtonEvent's left=1/right=3.
-        slotClicked(menu.getSlot(source),source,0,ContainerInput.PICKUP);
-        slotClicked(target,target==null?-999:target.index,button,ContainerInput.PICKUP);
+        clickCanvasSlot(menu.getSlot(source),source,0,ContainerInput.PICKUP);
+        clickCanvasSlot(target,target==null?-999:target.index,button,ContainerInput.PICKUP);
         if(!menu.getCarried().isEmpty()&&ItemStack.isSameItemSameComponents(menu.getCarried(),selectedStack)) {
-            slotClicked(menu.getSlot(source),source,0,ContainerInput.PICKUP);
+            clickCanvasSlot(menu.getSlot(source),source,0,ContainerInput.PICKUP);
             if(menu.getCarried().isEmpty()&&menu.getSlot(source).hasItem()) {
                 pendingSlot=source;dragged=menu.getSlot(source).getItem().copy();clickCarry=true;
             }
         }
     }
-    @Override protected boolean hasClickedOutside(double x,double y,int left,int top) {
+    @Override protected boolean hasClickedOutside(double x,double y) {
         return x<0||y<0||x>=CANVAS_W||y>=CANVAS_H;
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
@@ -475,7 +467,7 @@ public final class MedicalInventoryScreen extends AbstractContainerScreen<Invent
         return recipeBook.isVisible()&&recipeBook.keyPressed(event)||super.keyPressed(event);
     }
     @Override public boolean charTyped(CharacterEvent event) {return recipeBook.isVisible()&&recipeBook.charTyped(event);}
-    @Override protected void slotClicked(Slot slot,int id,int button,ContainerInput input) {
+    @Override protected void slotClicked(net.minecraft.client.gui.components.inventory.SlotWidget slot,int id,int button,ContainerInput input) {
         super.slotClicked(slot,id,button,input);recipeBook.slotClicked(slot);
     }
     @Override protected void containerTick() {super.containerTick();validateMedicalCarry();recipeBook.tick();}

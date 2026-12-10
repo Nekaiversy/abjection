@@ -85,7 +85,7 @@ class MedicalOnlyHealthTest {
         int reviveIdx = cmds.indexOf("Commands.literal(\"revivenow\")");
         assertTrue(reviveIdx > 0);
         String reviveSnippet = cmds.substring(reviveIdx, Math.min(cmds.length(), reviveIdx + 360));
-        assertTrue(reviveSnippet.contains(".requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))"));
+        assertTrue(reviveSnippet.contains(".requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))"));
         assertTrue(reviveSnippet.contains("EntityArgument.players()"));
         assertTrue(cmds.contains("ServerMedicalSystem.reviveNow(target)"));
     }

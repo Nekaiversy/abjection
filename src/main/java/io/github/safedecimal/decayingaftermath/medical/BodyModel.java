@@ -1239,7 +1239,8 @@ public final class BodyModel {
         if (elapsedTick && mode == Mode.CONSCIOUS && blood >= .7f && oxygen >= .7f && vitalIntegrity() >= .6f) {
             stableTicks = Math.min(1200, stableTicks + 1);
             if (stableTicks >= 1200 && lastStandingBoostTicks == 0) {
-                lastStandingSpent = false; dyingTicks = -1;
+                // Recovery cannot replenish the once-per-life Last Stand charge.
+                dyingTicks = -1;
             }
         } else if (mode != Mode.CONSCIOUS) stableTicks = 0;
     }

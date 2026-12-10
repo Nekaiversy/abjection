@@ -3,7 +3,7 @@ package io.github.safedecimal.decayingaftermath.client;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -15,10 +15,10 @@ final class MedicalInventoryAppearance {
     private MedicalInventoryAppearance() {}
 
     static void slot(GuiGraphicsExtractor graphics,int x,int y) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED,INVENTORY,x-1,y-1,7f,83f,18,18,256,256);
+        graphics.blit(GuiPipeline.TEXTURED,INVENTORY,x-1,y-1,7f,83f,18,18,256,256);
     }
     static void hotbar(GuiGraphicsExtractor graphics) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED,HOTBAR,
+        graphics.blitSprite(GuiPipeline.TEXTURED,HOTBAR,
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
     }
     static boolean slim(PlayerSkin skin) {return skin!=null&&skin.model()==PlayerModelType.SLIM;}

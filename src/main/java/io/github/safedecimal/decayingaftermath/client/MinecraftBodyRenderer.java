@@ -3,7 +3,7 @@ package io.github.safedecimal.decayingaftermath.client;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 
@@ -38,9 +38,9 @@ public final class MinecraftBodyRenderer {
             }
             int originalWidth=h;h=w;w=originalWidth;x=y=0;
         }
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, (float) face.u(), (float) face.v(),
+        graphics.blit(GuiPipeline.TEXTURED, texture, x, y, (float) face.u(), (float) face.v(),
                 w, h, face.width(), face.height(), 64, 64, tint);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, (float) face.outerU(), (float) face.outerV(),
+        graphics.blit(GuiPipeline.TEXTURED, texture, x, y, (float) face.outerU(), (float) face.outerV(),
                 w, h, face.width(), face.height(), 64, 64, tint);
         if(rotated) graphics.pose().popMatrix();
     }

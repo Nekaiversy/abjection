@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.sdl.SDLMouse;
@@ -141,7 +141,7 @@ public final class DefibScreen extends Screen {
         float a=(float)Math.toDegrees(Math.atan2(y+174,x+225))-90;return (a+540)%360-180;
     }
     private static void sprite(GuiGraphicsExtractor g,String name,float cx,float cy,int w,int h,int sw,int sh,int color) {
-        g.blit(RenderPipelines.GUI_TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/"+name+".png"),
+        g.blit(GuiPipeline.TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/"+name+".png"),
                 Math.round(128+cx*.25f-w*.125f),Math.round(128-cy*.25f-h*.125f),0f,0f,
                 Math.round(w*.25f),Math.round(h*.25f),sw,sh,sw,sh,color);
     }
@@ -164,7 +164,8 @@ public final class DefibScreen extends Screen {
         for(int i=0;i<lines.size();i++)g.text(font,lines.get(i),-font.width(lines.get(i))/2,i*10,0xFFFFFFFF,false);
         g.pose().popMatrix();
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mouseX=g.mouseX(), mouseY=g.mouseY(); float partialTick=g.partialTicks();
         extractTransparentBackground(g);
         if(!aborted)cursor.hide(minecraft.getWindow().handle());else cursor.restore();
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
@@ -209,7 +210,7 @@ public final class DefibScreen extends Screen {
         sprite(g,"manual_screen",0,33,768,660,256,220,0xFFFFFFFF);
         g.pose().pushMatrix();g.pose().translate(128-225*.25f,128+174*.25f);
         g.pose().rotate((float)Math.toRadians(-DefibGame.angleForCharge(dialCharge)));
-        g.blit(RenderPipelines.GUI_TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/manual_dial.png"),
+        g.blit(GuiPipeline.TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/manual_dial.png"),
                 -19,-19,0f,0f,38,38,50,50,50,50,0xFFFFFFFF);g.pose().popMatrix();
         sprite(g,"manual_charge",8,-174,111,111,37,37,0xFFFFFFFF);
         sprite(g,"manual_shock",234.3f,-174,111,111,37,37,0xFFFFFFFF);

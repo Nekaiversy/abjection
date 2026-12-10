@@ -1,10 +1,13 @@
 # Abjection
 
-Abjection (ранее *Decaying Aftermath*) — самостоятельный мод для **Minecraft 26.3 / Fabric**, написанный для **Java 25**. Он добавляет глубокую медицинскую, физиологическую и психологическую survival-систему: травмы отдельных частей тела, разные типы кровотечений, интерактивные лечебные процедуры, показатели жизнедеятельности, дефибрилляторы, систему психического состояния и посмертный эпизод.
+Abjection (ранее *Decaying Aftermath*) — самостоятельный мод для **Minecraft 26.4 / Fabric**, написанный для **Java 25**. Он добавляет глубокую медицинскую, физиологическую и психологическую survival-систему: травмы отдельных частей тела, разные типы кровотечений, интерактивные лечебные процедуры, показатели жизнедеятельности, дефибрилляторы, систему психического состояния и посмертный эпизод.
 
 [English version](README.md)
 
 **Скачать:** [Все релизы](https://github.com/safedecimal/abjection/releases) · [Сборки raiver](https://github.com/safedecimal/abjection/releases?q=raiver) · [Сборки neku](https://github.com/safedecimal/abjection/releases?q=neku) · [Последний стабильный (main)](https://github.com/safedecimal/abjection/releases/latest).
+
+
+Глобальный режим жизней, `/modelifes` и команды оператора: [правила и управление](docs/LIVES_RU.md).
 
 ## Возможности
 
@@ -24,9 +27,9 @@ Abjection (ранее *Decaying Aftermath*) — самостоятельный �
 Кооперативные друзья, запросы и 33 отдельных разрешения на инвентарь и лечение:
 [управление и правила доступа](docs/COOP.md).
 
-- Minecraft 26.3
+- Minecraft 26.4
 - Fabric Loader 0.20.1 или новее
-- Fabric API для Minecraft 26.3
+- Fabric API для Minecraft 26.4
 - Java 25
 
 На клиенте и сервере должна быть установлена одна и та же версия мода.

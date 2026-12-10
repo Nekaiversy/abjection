@@ -30,8 +30,8 @@ public final class CoopInventoryMenu extends AbstractContainerMenu {
         for(int i=0;i<27;i++)addPatientSlot(target,i+9,8+(i%9)*18,18+(i/9)*18);
         for(int i=0;i<9;i++)addPatientSlot(target,i,8+i*18,76);
         for(int i=36;i<41;i++)addPatientSlot(target,i,8+(i-36)*18,98);
-        for(int i=0;i<27;i++)addSlot(new Slot(inventory,i+9,8+(i%9)*18,138+(i/9)*18));
-        for(int i=0;i<9;i++)addSlot(new Slot(inventory,i,8+i*18,196));
+        for(int i=0;i<27;i++)addSlot(new Slot(inventory,i+9,8+(i%9)*18,138+(i/9)*18,Slot.Section.INVENTORY));
+        for(int i=0;i<9;i++)addSlot(new Slot(inventory,i,8+i*18,196,Slot.Section.HOTBAR));
     }
     private boolean right(CoopPermission permission) {
         return patient==null||actor instanceof ServerPlayer server&&CoopCareNetwork.validCare(server,patient)
@@ -39,7 +39,7 @@ public final class CoopInventoryMenu extends AbstractContainerMenu {
     }
     private void addPatientSlot(Container container,int index,int x,int y) {
         final Slot nativeSlot=patient==null?null:patient.inventoryMenu.getSlot(index>=36?(index==40?45:44-index):index<9?36+index:index);
-        addSlot(new Slot(container,index,x,y) {
+        addSlot(new Slot(container,index,x,y,Slot.Section.CONTAINER) {
             private boolean equipment(){return index>=36;}
             @Override public boolean mayPickup(Player player) {
                 return right(CoopPermission.INVENTORY_TAKE)&&(!equipment()||right(CoopPermission.EQUIPMENT))

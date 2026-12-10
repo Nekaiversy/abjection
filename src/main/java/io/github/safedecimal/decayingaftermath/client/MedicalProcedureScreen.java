@@ -8,7 +8,7 @@ import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -333,7 +333,8 @@ public final class MedicalProcedureScreen extends Screen {
         if(holding&&isPotion()&&!isAntiseptic()) {potionTilt=Math.clamp(potionTilt+vertical*8,0,110);return true;}
         return false;
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY(); float partialTick=graphics.partialTicks();
         if(!minecraft.isWindowActive()) handRotation.cancel();
         if(!ended)cursor.hide(minecraft.getWindow().handle());
         double toolX=ProcedureToolPose.interpolate(previousObjectX,objectX,partialTick),toolY=ProcedureToolPose.interpolate(previousObjectY,objectY,partialTick);
@@ -462,7 +463,7 @@ public final class MedicalProcedureScreen extends Screen {
         int fillHeight=Math.round(59*remaining);
         if(fillHeight>0) {
             int sourceHeight=Math.max(1,Math.round(78*remaining));
-            graphics.blit(RenderPipelines.GUI_TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/procedures/syringe_fill.png"),
+            graphics.blit(GuiPipeline.TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/procedures/syringe_fill.png"),
                     -9,-40-fillHeight,0f,78-sourceHeight,15,fillHeight,20,sourceHeight,20,78,syringeColor());
         }
         graphics.fill(-15,-SYRINGE_HEIGHT+Math.round((1-remaining)*20)-1,14,-SYRINGE_HEIGHT+Math.round((1-remaining)*20)+1,0xFFEAEAEA);graphics.pose().popMatrix();

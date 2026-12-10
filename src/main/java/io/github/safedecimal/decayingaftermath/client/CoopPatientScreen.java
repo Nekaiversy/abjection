@@ -29,7 +29,9 @@ public final class CoopPatientScreen extends Screen {
     private BodyPart selected=BodyPart.TORSO;
     public CoopPatientScreen(){super(Component.translatable("abjection.coop.care_title",state==null?"":state.name()));}
     public static void register() {
-        net.minecraft.client.gui.screens.MenuScreens.register(CoopInventoryMenu.TYPE,CoopPatientInventoryScreen::new);
+        net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN,
+                net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(CoopInventoryMenu.TYPE),
+                (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<CoopInventoryMenu,CoopPatientInventoryScreen>)CoopPatientInventoryScreen::new);
         ClientPlayNetworking.registerGlobalReceiver(CoopCareNetwork.State.TYPE,(p,c)->c.client().execute(()->{
             if(!p.open()&&(state==null||state.session()!=p.session()))return;
             state=p;staleTicks=0;
@@ -83,8 +85,10 @@ public final class CoopPatientScreen extends Screen {
     }
     private double localX(double x){return (x-ox)/scale;}
     private double localY(double y){return (y-oy)/scale;}
-    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {extractTransparentBackground(g);}
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();extractTransparentBackground(g);}
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();
         if(state==null||minecraft.player==null)return;
         double x=localX(mx),y=localY(my);BodySnapshot body=state.body();
         extractPatientMonitor(g,CoopPatientLayout.forScreen(width,height));

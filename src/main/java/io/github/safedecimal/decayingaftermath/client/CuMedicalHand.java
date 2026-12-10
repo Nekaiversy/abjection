@@ -2,7 +2,7 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.world.entity.player.PlayerModelType;
 
 /** Player skin arm in 2D/3D for minigames and cursor; keeps schematic cuboid fallback in headless unit tests. */
@@ -90,8 +90,8 @@ public final class CuMedicalHand {
         g.pose().translate(x+width/2f,y+HEIGHT/2f);
         g.pose().rotate((float)Math.PI);
         g.pose().translate(-(x+width/2f),-(y+HEIGHT/2f));
-        g.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,(float)u,20f,width,HEIGHT,sourceWidth,sourceHeight,64,64,tint);
-        g.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,(float)u,36f,width,HEIGHT,sourceWidth,sourceHeight,64,64,tint);
+        g.blit(GuiPipeline.TEXTURED,texture,x,y,(float)u,20f,width,HEIGHT,sourceWidth,sourceHeight,64,64,tint);
+        g.blit(GuiPipeline.TEXTURED,texture,x,y,(float)u,36f,width,HEIGHT,sourceWidth,sourceHeight,64,64,tint);
         g.pose().popMatrix();
     }
 

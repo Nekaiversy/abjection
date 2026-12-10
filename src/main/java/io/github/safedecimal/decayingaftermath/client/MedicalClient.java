@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -243,7 +243,7 @@ public final class MedicalClient {
             if (depressionThoughtTicks == 0) {
                 depressionThoughtTicks = dep == io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC ? 20 * 35 : 20 * 75;
                 if (dep == io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC && client.player != null) {
-                    client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE.value(), 0.7f, 0.28f));
+                    client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE, 0.7f, 0.28f));
                 }
                 if (!ThoughtTyper.hasMessage()) {
                     ThoughtTyper.enqueue(Component.translatable("abjection.thought.depression." + dep.id()).getString());
@@ -256,7 +256,7 @@ public final class MedicalClient {
         boolean ptsd = s.ptsd();
         boolean flashback = s.ptsdFlashback();
         if (flashback && !lastPtsdFlashback && client.player != null) {
-            client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE.value(), 0.65f, 0.34f));
+            client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE, 0.65f, 0.34f));
             if (!ThoughtTyper.hasMessage()) {
                 ThoughtTyper.enqueue(Component.translatable("abjection.thought.ptsd." + (ptsdThoughtIndex++ & 3)).getString());
             }
@@ -534,7 +534,7 @@ public final class MedicalClient {
                 if (included && start < 0) start = column;
                 if (!included && start >= 0) {
                     int x0 = x + start * size / sourceSize, x1 = x + column * size / sourceSize;
-                    if (x1 > x0) graphics.blit(RenderPipelines.GUI_TEXTURED, textureId,
+                    if (x1 > x0) graphics.blit(GuiPipeline.TEXTURED, textureId,
                             x0, y0, (float) start, (float) row, x1 - x0, y1 - y0,
                             column - start, 1, sourceSize, sourceSize, color);
                     start = -1;
@@ -545,7 +545,7 @@ public final class MedicalClient {
 
     public static void sound(String name, float volume, float pitch) {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                SoundEvent.createVariableRangeEvent(id(name)), pitch, volume));
+                net.minecraft.core.Holder.direct(SoundEvent.createVariableRangeEvent(id(name))), pitch, volume));
     }
     public static boolean isInventoryOpen(Minecraft client) {
         return client.player != null && (client.gui.screen() instanceof MedicalInventoryScreen
@@ -558,7 +558,7 @@ public final class MedicalClient {
     private static void stop(String name) { Minecraft.getInstance().getSoundManager().stop(id(name), null); }
     static Identifier id(String path) { return Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID,path); }
     static void blit(GuiGraphicsExtractor graphics,String texture,int x,int y,int w,int h,int sw,int sh,int color) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED,id("textures/gui/procedures/"+texture+".png"),x,y,
+        graphics.blit(GuiPipeline.TEXTURED,id("textures/gui/procedures/"+texture+".png"),x,y,
                 0f,0f,w,h,sw,sh,sw,sh,color);
     }
 }

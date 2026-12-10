@@ -12,10 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(InventoryScreen.class)
 public abstract class InventoryMedicalPanelMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void decayingAftermath$renderCornerPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-            float partialTick, CallbackInfo ci) {
+    private void decayingAftermath$renderCornerPanel(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         var panel = MedicalPanelLayout.forScreen(graphics.guiWidth(), graphics.guiHeight());
         MedicalPanelRenderer.extract(graphics, panel);
-        MedicalPanelRenderer.extractTooltip(graphics, panel, mouseX, mouseY);
+        MedicalPanelRenderer.extractTooltip(graphics, panel, graphics.mouseX(), graphics.mouseY());
     }
 }

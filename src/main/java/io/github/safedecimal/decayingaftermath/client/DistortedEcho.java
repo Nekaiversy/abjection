@@ -20,12 +20,12 @@ public final class DistortedEcho implements TickableSoundInstance {
         this.original = original;
         this.level = level;
         this.sound = original.getSound();
-        this.event = new WeighedSoundEvents(original.getIdentifier(), null);
+        this.event = new WeighedSoundEvents(null);
     }
 
     public SoundInstance original() { return original; }
     @Override public Identifier getIdentifier() { return original.getIdentifier(); }
-    @Override public WeighedSoundEvents getOrResolve(SoundManager manager) { return event; }
+    @Override public boolean resolveAndSelectSound(SoundManager manager) { return sound != null; }
     @Override public Sound getSound() { return sound; }
     @Override public WeighedSoundEvents getSoundEvent() { return event; }
     @Override public SoundSource getSource() { return original.getSource(); }

@@ -60,7 +60,7 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & net.
         if ((mask & AmputationRenderState.bit(BodyPart.LEFT_LEG)) != 0) state.showLeftPants = false;
     }
 
-    @Inject(method = "renderRightHand", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submitRightHand", at = @At("HEAD"), cancellable = true)
     private void abjection$hideAmputatedRightHand(PoseStack poseStack, SubmitNodeCollector collector,
             int light, Identifier skinTexture, boolean isRightArm, CallbackInfo ci) {
         if (ClientMedicalState.received() && Minecraft.getInstance().player != null
@@ -69,7 +69,7 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & net.
         }
     }
 
-    @Inject(method = "renderLeftHand", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submitLeftHand", at = @At("HEAD"), cancellable = true)
     private void abjection$hideAmputatedLeftHand(PoseStack poseStack, SubmitNodeCollector collector,
             int light, Identifier skinTexture, boolean isRightArm, CallbackInfo ci) {
         if (ClientMedicalState.received() && Minecraft.getInstance().player != null

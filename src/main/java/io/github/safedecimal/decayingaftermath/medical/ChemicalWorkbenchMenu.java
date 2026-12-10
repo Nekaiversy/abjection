@@ -62,7 +62,7 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
         addDataSlots(data);
 
         // Vessel / sample slot (empty syringe / glass bottle / IV bag, or med sample to analyze)
-        addSlot(new Slot(container, SLOT_VESSEL, 126, 24) {
+        addSlot(new Slot(container, SLOT_VESSEL, 126, 24, Slot.Section.INPUT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return vesselTypeFor(stack) != null || analyzableRecipeIndex(stack) >= 0;
@@ -70,7 +70,7 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
         });
 
         // Output slot
-        addSlot(new Slot(container, SLOT_OUTPUT, 126, 56) {
+        addSlot(new Slot(container, SLOT_OUTPUT, 126, 56, Slot.Section.RESULT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -80,12 +80,12 @@ public final class ChemicalWorkbenchMenu extends AbstractContainerMenu {
         // Player inventory (3x9)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18));
+                addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18, Slot.Section.INVENTORY));
             }
         }
         // Hotbar
         for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(playerInventory, col, 8 + col * 18, 142));
+            addSlot(new Slot(playerInventory, col, 8 + col * 18, 142, Slot.Section.HOTBAR));
         }
     }
 

@@ -1,7 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import static org.junit.jupiter.api.Assertions.*;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +33,7 @@ final class CoopPatientRenderTest {
                                    int x0,int y0,int x1,int y1) {
             draws.add(new Draw(model,texture,x0,y0,x1,y1));
         }
-        @Override public void blit(RenderPipeline pipeline,Identifier texture,int x,int y,float u,float v,
+        @Override public void blit(GuiPipeline pipeline,Identifier texture,int x,int y,float u,float v,
                                    int width,int height,int sourceWidth,int sourceHeight,int textureWidth,int textureHeight,int tint) {
             faces.add(new SkinFace(texture,sourceWidth));
         }

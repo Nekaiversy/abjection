@@ -83,7 +83,7 @@ class UnconsciousPresentationPolicyTest {
 
     private static net.minecraft.client.resources.sounds.SoundInstance sound(String id) {
         return net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
-                        net.minecraft.resources.Identifier.parse(id)), 1, 1);
+                net.minecraft.core.Holder.direct(net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+                        net.minecraft.resources.Identifier.parse(id))), 1, 1);
     }
 }

@@ -6,7 +6,7 @@ import io.github.safedecimal.decayingaftermath.medical.MedicalItems;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -52,7 +52,8 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor g) {
+        int mouseX=g.mouseX(), mouseY=g.mouseY(); float partialTick=g.partialTicks();
         extractTransparentBackground(g);
         updateLayout();
         int x = leftPos, y = topPos;
@@ -227,15 +228,16 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor g) {
+        int mouseX=g.mouseX(), mouseY=g.mouseY();
         g.text(font, title, 8, 6, 0xFF404040, false);
         g.text(font, playerInventoryTitle, 8, imageHeight - 94, 0xFF404040, false);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(g, mouseX, mouseY, partialTick);
-        extractTooltip(g, mouseX, mouseY);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        int mouseX=g.mouseX(), mouseY=g.mouseY(); float partialTick=g.partialTicks();
+        super.extractRenderState(g);
         extractChemicalTooltips(g, mouseX, mouseY);
     }
 
@@ -348,7 +350,8 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
     }
 
     @Override
-    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+    protected boolean hasClickedOutside(double mouseX, double mouseY) {
+        int left=leftPos, top=topPos;
         boolean outsideMain = mouseX < left || mouseY < top || mouseX >= left + imageWidth || mouseY >= top + imageHeight;
         if (!bookOpen) return outsideMain;
         int bx = bookLeft();

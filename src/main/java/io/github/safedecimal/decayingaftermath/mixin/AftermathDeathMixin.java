@@ -26,6 +26,8 @@ public abstract class AftermathDeathMixin {
     }
     @Inject(method="die(Lnet/minecraft/world/damagesource/DamageSource;)V",at=@At("TAIL"))
     private void decayingAftermath$beginAfterlife(DamageSource source,CallbackInfo ci) {
-        ServerAftermathSystem.onDeath((ServerPlayer)(Object)this,source);
+        ServerPlayer player=(ServerPlayer)(Object)this;
+        if (!io.github.safedecimal.decayingaftermath.server.ServerLifeSystem.onDeath(player))
+            ServerAftermathSystem.onDeath(player,source);
     }
 }

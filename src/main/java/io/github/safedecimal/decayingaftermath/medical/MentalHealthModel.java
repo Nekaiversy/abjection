@@ -441,6 +441,11 @@ public final class MentalHealthModel {
         depression = classify(brainHealth);
     }
 
+    /** Low lives keep acute stress elevated without manufacturing new PTSD every second. */
+    public void applyLifePressure(int lives) {
+        if (lives >= 1 && lives <= 3) situationalStress = Math.max(situationalStress, (4-lives)*0.20f);
+    }
+
     public void onFoodConsumed(float moodDelta, float stressDelta, float psychosisDelta) {
         if (!Float.isFinite(moodDelta)) return;
         if (moodDelta > 0) {

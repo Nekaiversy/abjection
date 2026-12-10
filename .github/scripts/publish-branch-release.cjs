@@ -63,7 +63,7 @@ async function publishBranchRelease({ github, core, context, versionText, data }
     }
     throw error;
   }
-  const body = `Source branch: \`${branch}\`\n\nMinecraft 26.3 / Fabric. Development prerelease.\n\nCommit: ${sha}\nSHA-256: ${sha256}`;
+  const body = `Source branch: \`${branch}\`\n\nMinecraft 26.4 / Fabric. Development prerelease.\n\nCommit: ${sha}\nSHA-256: ${sha256}`;
   const { data: release } = await github.rest.repos.createRelease({
     ...repo, tag_name: tag, target_commitish: sha,
     name: `[${branch}] Abjection ${version} (${sha.slice(0, 12)})`, body,

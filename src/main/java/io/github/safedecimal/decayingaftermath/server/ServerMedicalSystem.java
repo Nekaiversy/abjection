@@ -131,6 +131,7 @@ public final class ServerMedicalSystem {
         io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.sync(player, snapshot);
     }
     public static boolean canAct(ServerPlayer player) {
+        if (ServerLifeSystem.exhausted(player)) return false;
         if (ServerAftermathSystem.active(player)) return false;
         if (player.isCreative() || player.isSpectator()) return true;
         BodyModel body = get(player);
