@@ -123,7 +123,7 @@ public final class ServerAftermathSystem {
         LIVE_MOOD.remove(player.getUUID());
         Session session=new Session(UUID.randomUUID().getMostSignificantBits(), player.level().dimension(),
                 player.position(),player.getYRot(),player.getId(),player.gameMode(),depression,
-                player.level().getServer().getWorldData().isHardcore(),
+                player.level().getServer().getWorldData().isHardcore() && !ServerLifeSystem.enabled(player.level().getServer()),
                 AftermathPolicy.checkedSeconds(SurvivalConfig.get().deathAftermathSeconds)*20,true);
         SESSIONS.put(player.getUUID(),session);
         MedicalNetwork.cancelProcedures(player); DefibNetwork.cancelFor(player);

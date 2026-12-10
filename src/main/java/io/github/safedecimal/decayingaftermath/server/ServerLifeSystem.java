@@ -60,6 +60,7 @@ public final class ServerLifeSystem {
     public static boolean exhausted(ServerPlayer p) {
         var d = world(server(p)).data; return d.enabled && d.player(p.getUUID()).remaining == 0;
     }
+    public static boolean enabled(MinecraftServer server) { return world(server).data.enabled; }
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(LifeStatePayload.TYPE,LifeStatePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(LifeChoicePayload.TYPE,LifeChoicePayload.CODEC);
