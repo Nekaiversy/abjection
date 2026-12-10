@@ -2,7 +2,7 @@ package io.github.safedecimal.decayingaftermath.server;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import io.github.safedecimal.decayingaftermath.network.LifeChoicePayload;
 import io.github.safedecimal.decayingaftermath.network.LifeStatePayload;
 import java.nio.file.*;
@@ -95,28 +95,30 @@ public final class ServerLifeSystem {
             w.pending.remove(p.getUUID());
         });
         ServerTickEvents.END_SERVER_TICK.register(ServerLifeSystem::tick);
-        CommandRegistrationCallback.EVENT.register((dispatcher,registry,environment) -> {
-            var root=Commands.literal("modelifes").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                    .executes(ctx -> {
-                        ServerPlayer p=ctx.getSource().getPlayerOrException();World w=world(server(p));
-                        if(w.data.enabled) {ctx.getSource().sendFailure(Component.translatable("abjection.lives.already"));return 0;}
-                        long token=java.util.concurrent.ThreadLocalRandom.current().nextLong(); w.setups.put(p.getUUID(),token);sync(p,1,token);return 1;
-                    });
-            root.then(Commands.literal("off").executes(ctx -> disable(ctx.getSource())));
-            root.then(Commands.literal("status").executes(ctx -> {
-                var d=world(ctx.getSource().getServer()).data;
-                ctx.getSource().sendSuccess(() -> Component.translatable("abjection.lives.status",d.enabled,d.initial),false); return 1;
-            }));
-            for(String action:List.of("set","add","remove","revive")) {
-                root.then(Commands.literal(action)
-                        .then(Commands.argument("count",IntegerArgumentType.integer(action.equals("revive")?1:0,100))
-                                .executes(ctx -> change(ctx.getSource(),List.of(identity(ctx.getSource().getPlayerOrException())),action,IntegerArgumentType.getInteger(ctx,"count"))))
-                        .then(Commands.argument("targets",GameProfileArgument.gameProfile())
-                                .then(Commands.argument("count",IntegerArgumentType.integer(action.equals("revive")?1:0,100))
-                                        .executes(ctx -> change(ctx.getSource(),GameProfileArgument.getGameProfiles(ctx,"targets"),action,IntegerArgumentType.getInteger(ctx,"count"))))));
-            }
-            dispatcher.register(root);
-        });
+        CommandRegistrationCallback.EVENT.register((dispatcher,registry,environment) -> dispatcher.register(buildCommand()));
+    }
+    /** Build without installing lifecycle/network handlers, so startup argument compatibility can be verified. */
+    static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildCommand() {
+        var root=Commands.literal("modelifes").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                .executes(ctx -> {
+                    ServerPlayer p=ctx.getSource().getPlayerOrException();World w=world(server(p));
+                    if(w.data.enabled) {ctx.getSource().sendFailure(Component.translatable("abjection.lives.already"));return 0;}
+                    long token=java.util.concurrent.ThreadLocalRandom.current().nextLong(); w.setups.put(p.getUUID(),token);sync(p,1,token);return 1;
+                });
+        root.then(Commands.literal("off").executes(ctx -> disable(ctx.getSource())));
+        root.then(Commands.literal("status").executes(ctx -> {
+            var d=world(ctx.getSource().getServer()).data;
+            ctx.getSource().sendSuccess(() -> Component.translatable("abjection.lives.status",d.enabled,d.initial),false); return 1;
+        }));
+        for(String action:List.of("set","add","remove","revive")) {
+            root.then(Commands.literal(action)
+                    .then(Commands.argument("count",IntegerArgument.integer(action.equals("revive")?1:0,100))
+                            .executes(ctx -> change(ctx.getSource(),List.of(identity(ctx.getSource().getPlayerOrException())),action,IntegerArgument.getInteger(ctx,"count"))))
+                    .then(Commands.argument("targets",GameProfileArgument.gameProfile())
+                            .then(Commands.argument("count",IntegerArgument.integer(action.equals("revive")?1:0,100))
+                                    .executes(ctx -> change(ctx.getSource(),GameProfileArgument.getGameProfiles(ctx,"targets"),action,IntegerArgument.getInteger(ctx,"count"))))));
+        }
+        return root;
     }
     private static LifeLedger.Entry remember(World w,ServerPlayer p) {
         var e=w.data.player(p.getUUID()); e.name=p.getPlainTextName(); return e;
