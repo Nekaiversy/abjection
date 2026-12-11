@@ -5,7 +5,7 @@ Minecraft 26.4 · Abjection 0.4.87. [Русский](LIVES_RU.md)
 `/modelifes` opens setup for an operator with command permission level 2+.
 After the escalating warnings, choose 1–100 lives (default: 3). Hover to preview
 hearts, click to select, or use the synchronized number field. Click
-Confirm → Are you sure? within five seconds. Escape or “I chickened out” cancels.
+Confirm → Are you sure? within five seconds. Escape or “Cancel” cancels.
 The world is changed only after the final confirmation is accepted by the server.
 
 Life mode applies globally to this world. Every player receives the starting
