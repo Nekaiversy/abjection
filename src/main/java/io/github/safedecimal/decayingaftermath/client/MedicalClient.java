@@ -410,7 +410,14 @@ public final class MedicalClient {
                     256, 256, color(heatAlpha, 0xFFFFFF));
         }
         // This ambience belongs to the world; drawing it over menus turns neutral black UI green.
-        if (client.gui.screen()==null && MedicalPhysiology.isEuphoric(body)) {
+        if (client.gui.screen()==null && BerserkClient.active()) {
+            double breath=.5+.5*Math.sin(clockNanos.getAsLong()/1_000_000_000.0*3.2);
+            int edge=Math.max(3,Math.min(graphics.guiWidth(),graphics.guiHeight())/28);
+            for(int i=0;i<edge;i++){
+                int tint=color((.13+.05*breath)*(1-i/(double)edge),0xE02020);
+                graphics.outline(i,i,graphics.guiWidth()-2*i,graphics.guiHeight()-2*i,tint);
+            }
+        } else if (client.gui.screen()==null && MedicalPhysiology.isEuphoric(body)) {
             double breath = 0.5 + 0.5 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * 1.8);
             double euphoriaAlpha = 0.065 + 0.035 * breath;
             graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), color(euphoriaAlpha, 0x2CE66B));

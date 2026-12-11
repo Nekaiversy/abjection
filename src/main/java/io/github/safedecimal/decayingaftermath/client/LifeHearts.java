@@ -9,6 +9,7 @@ import net.minecraft.resources.Identifier;
 final class LifeHearts {
     private static final Identifier EMPTY=Identifier.withDefaultNamespace("hud/heart/container");
     private static final Identifier FULL=Identifier.withDefaultNamespace("hud/heart/full");
+    private static final Identifier GOLD=Identifier.withDefaultNamespace("hud/heart/absorbing_full");
     private LifeHearts() {}
     static double ease(double t) {t=Math.clamp(t,0,1);return t*t*(3-2*t);}
     static void heart(GuiGraphicsExtractor g,float x,float y,float size,boolean full,float alpha,boolean plus) {
@@ -34,6 +35,22 @@ final class LifeHearts {
                     half==0?0:(int)Math.ceil(size/2),(int)Math.ceil(size/2));
             heart(g,-size/2,-size/2,size,full,opacity,false);
             g.disableScissor();g.pose().popMatrix();
+        }
+    }
+    static void golden(GuiGraphicsExtractor g,float x,float y,float size){
+        g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(size/9,size/9);
+        g.blitSprite(GuiPipeline.TEXTURED,EMPTY,0,0,9,9);
+        g.blitSprite(GuiPipeline.TEXTURED,GOLD,0,0,9,9);g.pose().popMatrix();
+    }
+    /** Separated halves stay suspended and return along the same horizontal path. */
+    static void refused(GuiGraphicsExtractor g,float x,float y,float size,double age){
+        double split=age<.7?ease(age/.7):1-ease((age-1.7)/1.0);
+        if(age>=2.7){golden(g,x,y,size);return;}
+        for(int half=0;half<2;half++){
+            float offset=(half==0?-1:1)*(float)split*size*.7f;
+            g.pose().pushMatrix();g.pose().translate(x+offset,y);
+            g.enableScissor(half==0?0:(int)(size/2),0,half==0?(int)(size/2):(int)Math.ceil(size),(int)Math.ceil(size));
+            heart(g,0,0,size,true,1,false);g.disableScissor();g.pose().popMatrix();
         }
     }
     static void counter(GuiGraphicsExtractor g,float x,float y,int count) {

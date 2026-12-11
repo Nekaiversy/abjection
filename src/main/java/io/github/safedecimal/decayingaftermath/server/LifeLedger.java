@@ -15,6 +15,8 @@ public final class LifeLedger {
     public static final class Entry {
         public int remaining, capacity, returnMode;
         public boolean ownedBan;
+        public boolean refusalUsed;
+        public int berserkTicks, adrenalineCrashTicks;
         public String name = "";
         Entry(int count) { remaining = capacity = count; }
     }
@@ -25,7 +27,9 @@ public final class LifeLedger {
         root.addProperty("revision", revision); var entries = new JsonObject();
         players.forEach((id,e) -> { var n = new JsonObject(); n.addProperty("remaining",e.remaining);
             n.addProperty("capacity",e.capacity); n.addProperty("returnMode",e.returnMode);
-            n.addProperty("ownedBan",e.ownedBan); n.addProperty("name",e.name); entries.add(id.toString(),n); });
+            n.addProperty("ownedBan",e.ownedBan); n.addProperty("name",e.name);
+            n.addProperty("refusalUsed",e.refusalUsed);n.addProperty("berserkTicks",e.berserkTicks);
+            n.addProperty("adrenalineCrashTicks",e.adrenalineCrashTicks);entries.add(id.toString(),n); });
         root.add("players",entries); var releases = new JsonObject();
         released.forEach((id, mode) -> releases.addProperty(id.toString(),mode)); root.add("released",releases);
         return root;
@@ -38,6 +42,9 @@ public final class LifeLedger {
             e.remaining = checked(n.get("remaining").getAsInt(),0,e.capacity);
             e.returnMode = checked(n.get("returnMode").getAsInt(),0,3);
             e.ownedBan = n.get("ownedBan").getAsBoolean(); e.name = n.get("name").getAsString();
+            e.refusalUsed=n.has("refusalUsed")&&n.get("refusalUsed").getAsBoolean();
+            e.berserkTicks=n.has("berserkTicks")?checked(n.get("berserkTicks").getAsInt(),0,18000):0;
+            e.adrenalineCrashTicks=n.has("adrenalineCrashTicks")?checked(n.get("adrenalineCrashTicks").getAsInt(),0,60):0;
             data.players.put(UUID.fromString(pair.getKey()),e);
         });
         if (root.has("released")) root.getAsJsonObject("released").entrySet().forEach(pair ->

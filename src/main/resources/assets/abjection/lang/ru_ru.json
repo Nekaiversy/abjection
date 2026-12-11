@@ -495,5 +495,11 @@
   "abjection.lives.inactive": "Режим жизней выключен. Сначала используй /modelifes.",
   "abjection.lives.disabled": "Режим жизней отключён для всех игроков.",
   "abjection.lives.status": "Режим жизней: %s; начальное количество: %s.",
-  "abjection.lives.changed": "Жизни игрока %s: %s."
+  "abjection.lives.changed": "Жизни игрока %s: %s.",
+  "effect.abjection.berserk_maximum": "BERSERK MAXIMUM",
+  "effect.abjection.berserk_maximum.description": "Ты знаешь что делать. Сделай это.",
+  "abjection.berserk.warning": "Адреналин заканчивается. Найди безопасное место. Осталось 10 секунд.",
+  "abjection.berserk.activate": "BERSERK MAXIMUM активирован для игроков: %s.",
+  "abjection.berserk.reset": "Флаг одноразового берсерка сброшен для игроков: %s.",
+  "abjection.berserk.unavailable": "Нужен живой игрок онлайн с оставшимися жизнями, включённый режим жизней и неиспользованная активация. Для сброса: /modelifes berserk reset."
 }

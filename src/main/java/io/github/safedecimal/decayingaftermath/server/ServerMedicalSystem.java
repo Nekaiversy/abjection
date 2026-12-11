@@ -150,6 +150,7 @@ public final class ServerMedicalSystem {
     }
 
     public static boolean startSleep(ServerPlayer player) {
+        if(ServerLifeSystem.berserkActive(player))return false;
         if (!player.isAlive() || player.isCreative() || player.isSpectator()
                 || ServerAftermathSystem.active(player)
                 || io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.isActive(player)) {
@@ -308,6 +309,7 @@ public final class ServerMedicalSystem {
     }
 
     private static void applyDamageToPart(ServerPlayer player, BodyPart hitPart, DamageSource source, float amount) {
+        if(ServerLifeSystem.berserkActive(player)&&!source.is(DamageTypes.GENERIC_KILL)&&!source.is(DamageTypes.FELL_OUT_OF_WORLD))amount*=.35f;
         BodyModel model = get(player);
         ServerAftermathSystem.rememberMood(player, model.snapshot());
         LAST_SOURCE.put(player, source);
@@ -451,6 +453,8 @@ public final class ServerMedicalSystem {
         boolean wasVoluntarySleeping = model.voluntarySleeping();
         model.irradiate(ServerRadiationSources.dosePerTick(player));
         model.tick(ServerSurvivalEnvironment.sample(player,CARRIED_MASS.getOrDefault(player,0f)));
+        if(ServerLifeSystem.berserkActive(player))model.sustainBerserk();
+        else model.survival().mental().setBerserkMood(false);
         BodySnapshot snapshot = model.snapshot();
         float bodyTemp = snapshot.survival().temperature();
         if (bodyTemp <= 35.5f && !player.isInPowderSnow) {

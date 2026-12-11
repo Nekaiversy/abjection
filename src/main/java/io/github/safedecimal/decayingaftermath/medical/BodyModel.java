@@ -500,6 +500,19 @@ public final class BodyModel {
         return true;
     }
 
+    /** Adrenaline crash uses the normal blackout and sleep presentation/recovery, not death. */
+    public void adrenalineCrash(boolean sleeping) {
+        if(mode==Mode.DEAD)return;
+        survival.exhaustAfterAdrenaline();
+        energy=Math.min(energy,.35f);
+        wakeTicks=stableTicks=0;
+        if(sleeping){mode=Mode.CONSCIOUS;voluntarySleeping=true;voluntarySleepTicks=0;}
+        else {mode=Mode.UNCONSCIOUS;voluntarySleeping=false;}
+    }
+    public void sustainBerserk(){
+        energy=1;survival.sustainAdrenaline();survival.mental().setBerserkMood(true);
+    }
+
     /** Only wakes if voluntarily sleeping; fainted/unconscious states cannot be bypassed with Awake. */
     public boolean wakeVoluntarily() {
         if (!voluntarySleeping || mode != Mode.CONSCIOUS) return false;

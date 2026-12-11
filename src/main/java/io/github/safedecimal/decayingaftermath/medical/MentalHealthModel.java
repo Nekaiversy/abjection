@@ -80,6 +80,10 @@ public final class MentalHealthModel {
         if(Float.isFinite(clearance))drugClearance=Math.clamp(clearance,0,1);
     }
     public float moodReserve() { return moodReserve; }
+    public void setBerserkMood(boolean active) {
+        activeFactors&=~MoodFactors.BERSERK;
+        if(active){adminSetMood(1);activeFactors=MoodFactors.BERSERK;}
+    }
     public float antidepressant() { return antidepressant; }
     public float anxiolytic() { return anxiolytic; }
     public float therapyProgress() { return therapyProgress; }

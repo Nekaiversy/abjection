@@ -495,5 +495,11 @@
   "abjection.lives.inactive": "Life mode is disabled. Use /modelifes first.",
   "abjection.lives.disabled": "Life mode has been disabled for everyone.",
   "abjection.lives.status": "Life mode: %s; starting lives: %s.",
-  "abjection.lives.changed": "Lives for %s: %s."
+  "abjection.lives.changed": "Lives for %s: %s.",
+  "effect.abjection.berserk_maximum": "BERSERK MAXIMUM",
+  "effect.abjection.berserk_maximum.description": "You know what to do, Do this.",
+  "abjection.berserk.warning": "Adrenaline is fading. Find somewhere safe. 10 seconds.",
+  "abjection.berserk.activate": "BERSERK MAXIMUM activated for %s player(s).",
+  "abjection.berserk.reset": "One-use berserk flag reset for %s player(s).",
+  "abjection.berserk.unavailable": "Requires enabled life mode, an online living player with lives remaining, and an unused refusal. Use /modelifes berserk reset first if already used."
 }

@@ -111,6 +111,7 @@ public final class MedicalPanelRenderer {
         double seconds = System.nanoTime() / 1_000_000_000.0;
         for (var readout : CuMedicalGeometry.READOUTS) {
             String value = CuMedicalMonitor.value(body, readout.field(), bpm);
+            if(readout.field().equals("HappinessText")&&!isPatientMonitor(Minecraft.getInstance())&&BerserkClient.active())value=BerserkClient.mood();
             var r = readout.box();
             int x = readout.alignment() == 4 ? r.x()+r.width()-MedicalPanelGlyphs.width(value) : r.x();
             // Native WoundView.FlashText: green normally, red/blinking for critical readouts.
@@ -131,6 +132,7 @@ public final class MedicalPanelRenderer {
         if (field == null) return;
         String title = CuMedicalMonitor.label(field);
         String value = CuMedicalMonitor.tooltipValue(body,field,bpm);
+        if(!patientMonitor&&BerserkClient.active()&&(field.equals("Mood")||field.equals("HappinessText")))value=BerserkClient.mood();
         // Explicit Russian tooltips, including when the game's language is English.
         // Use the native Unicode font, never CU's ASCII-only monitor atlas.
         var font = Minecraft.getInstance().font;

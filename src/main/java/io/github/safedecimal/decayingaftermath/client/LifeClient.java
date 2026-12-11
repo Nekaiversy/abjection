@@ -28,7 +28,7 @@ public final class LifeClient {
         if(p.remaining()<0||p.capacity()<1||p.capacity()>100||p.remaining()>p.capacity())return;
         var client=Minecraft.getInstance();
         if(p.event()==1){client.gui.setScreen(new LifeModeScreen(p.dedicated(),p.revision()));return;}
-        if(p.event()==2 || p.event()==3) {
+        if(p.event()==2 || p.event()==3 || p.event()==5) {
             previous=state==null?p.remaining()+1:state.remaining();
             previousCapacity=state==null?p.capacity():state.capacity();
             animation=p.event();animationStart=System.nanoTime();
@@ -52,6 +52,17 @@ public final class LifeClient {
         boolean zero=state.remaining()==0;
         if(Minecraft.getInstance().gui.hud.isHidden()&&animation==0&&!zero)return;
         int[] corner=corner(g.guiWidth(),g.guiHeight());
+        if(animation==5){
+            double outward=LifeHearts.ease((t-3.4)/.9);
+            float size=(float)(27-17*outward);
+            float x=(float)((g.guiWidth()/2d-13.5)*(1-outward)+corner[0]*outward);
+            float y=(float)((g.guiHeight()/2d-13.5)*(1-outward)+corner[1]*outward);
+            LifeHearts.refused(g,x,y,size,t);
+            if(t>=.75&&t<3.8)g.centeredText(Minecraft.getInstance().font,"But it refused.",g.guiWidth()/2,
+                    Math.min(g.guiHeight()-30,g.guiHeight()/2+37),0xFFFFFFFF);
+            if(t>4.3)animation=0;
+            return;
+        }
         if(animation==0&&!zero){hud(g,corner[0],corner[1],state.remaining(),state.capacity());return;}
         if(animation==2) {
             double mix=LifeHearts.ease((t-.25)/.95);
@@ -113,8 +124,15 @@ public final class LifeClient {
         if(zero&&t>=3.3)terminal(g);
     }
     private static void hud(GuiGraphicsExtractor g,int x,int y,int remaining,int capacity) {
-        if(capacity>10){LifeHearts.counter(g,x,y,remaining);return;}
-        for(int i=0;i<capacity;i++)LifeHearts.heart(g,x+i*11,y,10,i<remaining,1,false);
+        if(capacity>10){
+            LifeHearts.counter(g,x,y,remaining);
+            if(BerserkClient.active())LifeHearts.golden(g,x,y,11);
+            return;
+        }
+        for(int i=0;i<capacity;i++){
+            if(i==0&&remaining>0&&BerserkClient.active())LifeHearts.golden(g,x,y,10);
+            else LifeHearts.heart(g,x+i*11,y,10,i<remaining,1,false);
+        }
     }
     private static void terminal(GuiGraphicsExtractor g) {
         var client=Minecraft.getInstance();String text=Component.translatable(state.banOnZero()?"abjection.lives.banned":"abjection.lives.spectator").getString();

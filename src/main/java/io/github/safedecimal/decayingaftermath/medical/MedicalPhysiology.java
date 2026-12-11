@@ -12,6 +12,7 @@ public final class MedicalPhysiology {
     }
     public static float mood(BodySnapshot b) {
         var s=b.survival();
+        if((s.moodFactors()&MoodFactors.BERSERK)!=0)return 1;
         // Signed mood: +100 .. -100 in the monitor. Combines physical wellbeing with accumulated mental state.
         float wellbeing=1-b.pain()*.6f-(1-b.energy())*.15f-s.fatigue()*.15f
                 -(1-s.nutrition())*.1f-(1-s.hydration())*.1f-s.nausea()*.25f;

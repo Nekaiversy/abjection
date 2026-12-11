@@ -50,6 +50,8 @@ public final class SurvivalModel {
     public float hydration() { return hydration; }
     public float nutrition() { return nutrition; }
     public float fatigue() { return fatigue; }
+    public void exhaustAfterAdrenaline(){fatigue=Math.max(fatigue,.95f);}
+    public void sustainAdrenaline(){fatigue=Math.min(fatigue,.1f);}
     public float temperature(){return temperature;}
     public MentalHealthModel mental() { return mental; }
     public void setMental(MentalHealthModel mental) { this.mental = Objects.requireNonNull(mental); }

@@ -5,7 +5,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-/** Event 0: snapshot, 1: open setup, 2: enabled, 3: death, 4: administrative change. */
+/** Event 0: snapshot, 1: open setup, 2: enabled, 3: death, 4: administrative change, 5: refusal. */
 public record LifeStatePayload(boolean enabled, boolean dedicated, boolean banOnZero,
         int remaining, int capacity, int event, long revision) implements CustomPacketPayload {
     public static final Type<LifeStatePayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "life_state"));

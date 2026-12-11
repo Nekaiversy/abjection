@@ -65,7 +65,8 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         int inventoryLeft=panel.x()+panel.width()+gap;
         scale=panel.scale();
         int canvasWidth=CoopFriendsClient.available()?MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE:CANVAS_W;
-        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-canvasWidth*scale)/2);
+        scale=Math.min(scale,Math.max(1,width-inventoryLeft-2*gap)/(float)(canvasWidth+InventoryEffects.WIDTH));
+        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-(canvasWidth+InventoryEffects.WIDTH)*scale)/2);
         originY=Math.max(gap,(int)((height-CANVAS_H*scale)/2));
         for(int i=0;i<menu.slots.size();i++) {
             var p=MedicalInventoryLayout.slot(i);position(i,p.x(),p.y());
@@ -107,6 +108,8 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         }
         // Medical foreground is extracted once at the end of Gui.extractRenderState.
         MedicalPanelRenderer.extractTooltip(graphics,panel,mouseX,mouseY);
+        int effectsX=originX+Math.round((CoopFriendsClient.available()?270:CANVAS_W)*scale);
+        InventoryEffects.extract(graphics,effectsX,originY,scale,CANVAS_H);
         if(minecraft.gui.screen()==this&&minecraft.isWindowActive()) {
             graphics.nextStratum();
             graphics.pose().pushMatrix();

@@ -25,6 +25,9 @@ import net.minecraft.server.players.UserBanListEntry;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.LevelResource;
+import io.github.safedecimal.decayingaftermath.medical.BerserkEffects;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 
 /** Global, persistent, server-authoritative life mode; integrated/LAN worlds never ban. */
 public final class ServerLifeSystem {
@@ -74,7 +77,7 @@ public final class ServerLifeSystem {
             w.save(); broadcast(ctx.server(),2);
         }));
         ServerLifecycleEvents.SERVER_STARTED.register(ServerLifeSystem::world);
-        ServerLifecycleEvents.SERVER_STOPPED.register(WORLDS::remove);
+        ServerLifecycleEvents.SERVER_STOPPED.register(s->{World w=WORLDS.remove(s);if(w!=null)w.save();});
         ServerPlayerEvents.JOIN.register(p -> {
             World w=world(server(p)); boolean changed=false;
             if(w.data.enabled) {
@@ -86,11 +89,15 @@ public final class ServerLifeSystem {
                 }
                 changed=true;
             }
+            if(w.data.player(p.getUUID()).berserkTicks==0&&p.hasEffect(BerserkEffects.MAXIMUM)){
+                p.removeEffect(BerserkEffects.MAXIMUM);p.removeEffect(MobEffects.NIGHT_VISION);
+            }
             if(changed)w.save(); sync(p,0,w.data.revision);
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((old,p,alive) -> {world(server(p)).deaths.remove(p.getUUID());sync(p,0,world(server(p)).data.revision);});
         ServerPlayerEvents.LEAVE.register(p -> {
             World w=world(server(p));w.setups.remove(p.getUUID());w.deaths.remove(p.getUUID());
+            w.save();
             if(w.data.enabled && exhausted(p) && server(p).isDedicatedServer() && !operator(p)) ban(p,w);
             w.pending.remove(p.getUUID());
         });
@@ -106,6 +113,12 @@ public final class ServerLifeSystem {
                     long token=java.util.concurrent.ThreadLocalRandom.current().nextLong(); w.setups.put(p.getUUID(),token);sync(p,1,token);return 1;
                 });
         root.then(Commands.literal("off").executes(ctx -> disable(ctx.getSource())));
+        for(String action:List.of("activate","reset")){
+            root.then(Commands.literal("berserk").then(Commands.literal(action)
+                    .executes(ctx->berserkCommand(ctx.getSource(),List.of(identity(ctx.getSource().getPlayerOrException())),action))
+                    .then(Commands.argument("targets",GameProfileArgument.gameProfile())
+                            .executes(ctx->berserkCommand(ctx.getSource(),GameProfileArgument.getGameProfiles(ctx,"targets"),action)))));
+        }
         root.then(Commands.literal("status").executes(ctx -> {
             var d=world(ctx.getSource().getServer()).data;
             ctx.getSource().sendSuccess(() -> Component.translatable("abjection.lives.status",d.enabled,d.initial),false); return 1;
@@ -123,11 +136,79 @@ public final class ServerLifeSystem {
     private static LifeLedger.Entry remember(World w,ServerPlayer p) {
         var e=w.data.player(p.getUUID()); e.name=p.getPlainTextName(); return e;
     }
+    public static boolean berserkActive(ServerPlayer p){return world(server(p)).data.player(p.getUUID()).berserkTicks>0;}
+    public static boolean tryRefuseDeath(ServerPlayer p){
+        World w=world(server(p));var e=remember(w,p);
+        if(((ServerBodyOwner)(Object)p).decayingAftermath$isVanillaDead())return false;
+        if(!w.data.enabled||e.remaining!=1||e.refusalUsed||e.berserkTicks>0||p.isCreative()||p.isSpectator())return false;
+        if(!p.getRandom().nextBoolean())return false;
+        activateBerserk(p,w,e);return true;
+    }
+    private static void activateBerserk(ServerPlayer p,World w,LifeLedger.Entry e){
+        e.refusalUsed=true;e.berserkTicks=BerserkEffects.DURATION;e.adrenalineCrashTicks=0;
+        w.pending.remove(p.getUUID());w.deaths.remove(p.getUUID());
+        ServerSuicideSystem.cancel(p);p.closeContainer();p.stopUsingItem();
+        ServerMedicalSystem.healFully(p);
+        p.addEffect(new MobEffectInstance(BerserkEffects.MAXIMUM,e.berserkTicks,0,false,false,true));
+        p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,e.berserkTicks,0,false,false,true));
+        ServerMedicalSystem.get(p).survival().mental().setBerserkMood(true);
+        ServerMedicalSystem.syncNow(p);
+        w.data.revision++;w.save();sync(p,5,w.data.revision);
+    }
+    private static void clearBerserk(ServerPlayer p,LifeLedger.Entry e){
+        boolean wasActive=e.berserkTicks>0||(p!=null&&p.hasEffect(BerserkEffects.MAXIMUM));
+        e.berserkTicks=e.adrenalineCrashTicks=0;
+        if(p!=null){p.removeEffect(BerserkEffects.MAXIMUM);if(wasActive)p.removeEffect(MobEffects.NIGHT_VISION);
+            ServerMedicalSystem.get(p).survival().mental().setBerserkMood(false);ServerMedicalSystem.syncNow(p);}
+    }
+    private static int berserkCommand(CommandSourceStack source,Collection<NameAndId> targets,String action){
+        World w=world(source.getServer());int changed=0;
+        for(var target:targets){
+            var e=w.data.player(target.id());e.name=target.name();var p=source.getServer().getPlayerList().getPlayer(target.id());
+            if(action.equals("reset")){clearBerserk(p,e);e.refusalUsed=false;changed++;}
+            else if(w.data.enabled&&e.remaining>0&&!e.refusalUsed&&p!=null&&p.isAlive()&&!p.isSpectator()&&!ServerAftermathSystem.active(p)){
+                activateBerserk(p,w,e);changed++;
+            }
+        }
+        w.save();int result=changed;
+        if(changed==0)source.sendFailure(Component.translatable("abjection.berserk.unavailable"));
+        else source.sendSuccess(()->Component.translatable("abjection.berserk."+action,result),true);
+        return changed;
+    }
+    private static void tickBerserk(ServerPlayer p,World w,LifeLedger.Entry e){
+        if(e.berserkTicks>0){
+            if(!p.isAlive()||p.isSpectator()||ServerAftermathSystem.active(p)){clearBerserk(p,e);w.save();return;}
+            int remaining=--e.berserkTicks;
+            if(remaining==0){
+                p.removeEffect(BerserkEffects.MAXIMUM);p.removeEffect(MobEffects.NIGHT_VISION);
+                ServerMedicalSystem.get(p).survival().mental().setBerserkMood(false);
+                e.adrenalineCrashTicks=60;p.closeContainer();p.stopUsingItem();
+                ServerMedicalSystem.get(p).adrenalineCrash(false);ServerMedicalSystem.syncNow(p);w.save();
+            } else {
+                var effect=p.getEffect(BerserkEffects.MAXIMUM);
+                if(effect==null||effect.getDuration()<remaining)
+                    p.addEffect(new MobEffectInstance(BerserkEffects.MAXIMUM,remaining,0,false,false,true));
+                var night=p.getEffect(MobEffects.NIGHT_VISION);
+                if(night==null||night.getDuration()<remaining)
+                    p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,remaining,0,false,false,true));
+                ServerMedicalSystem.get(p).sustainBerserk();
+                if(remaining==200)p.sendOverlayMessage(Component.translatable("abjection.berserk.warning"));
+                if(remaining%20==0)w.save();
+            }
+        } else if(e.adrenalineCrashTicks>0){
+            if(!p.isAlive()){e.adrenalineCrashTicks=0;w.save();return;}
+            boolean sleeping=--e.adrenalineCrashTicks==0;
+            ServerMedicalSystem.get(p).adrenalineCrash(sleeping);
+            p.setSprinting(false);p.stopUsingItem();ServerMedicalSystem.syncNow(p);
+            if(sleeping)w.save();
+        }
+    }
     public static boolean onDeath(ServerPlayer p) {
         World w=world(server(p));if(!w.data.enabled||p.isAlive())return false;
         var e=remember(w,p);
         if(!w.deaths.add(p.getUUID()))return e.remaining==0;
         if(e.remaining>0) {
+            if(e.berserkTicks>0||e.adrenalineCrashTicks>0)clearBerserk(p,e);
             e.returnMode=p.gameMode()==GameType.SPECTATOR?0:p.gameMode().getId();
             w.data.lose(p.getUUID());w.data.revision++;w.save();sync(p,3,w.data.revision);
         }
@@ -145,6 +226,7 @@ public final class ServerLifeSystem {
             }
             if(!w.data.enabled)continue;
             var e=w.data.player(p.getUUID());
+            tickBerserk(p,w,e);
             if(e.remaining==0) {
                 if(!p.isAlive()) {p=server.getPlayerList().respawn(p,false,Entity.RemovalReason.KILLED);ServerAftermathSystem.rebindConnection(p);}
                 if(ServerAftermathSystem.active(p))ServerAftermathSystem.reviveNow(p);
@@ -153,7 +235,7 @@ public final class ServerLifeSystem {
                 if(server.isDedicatedServer()&&!operator(p)&&server.overworld().getGameTime()>=w.pending.getOrDefault(p.getUUID(),0L)) {
                     ban(p,w);p.connection.disconnect(Component.translatable("abjection.lives.banned"));
                 }
-            } else if(e.remaining<=3 && server.overworld().getGameTime()%20==0 && p.isAlive() && !p.isSpectator()) {
+            } else if(e.berserkTicks==0&&e.remaining<=3 && server.overworld().getGameTime()%20==0 && p.isAlive() && !p.isSpectator()) {
                 ServerMedicalSystem.get(p).survival().mental().applyLifePressure(e.remaining);
             }
         }
@@ -174,6 +256,7 @@ public final class ServerLifeSystem {
     private static int disable(CommandSourceStack source) {
         MinecraftServer server=source.getServer();World w=world(server);
         w.data.players.forEach((id,e)->{
+            clearBerserk(server.getPlayerList().getPlayer(id),e);e.refusalUsed=false;
             removeOwnedBan(server,id,e);if(e.remaining==0)w.data.released.put(id,e.returnMode);
         });
         w.data.enabled=false;w.data.revision++;w.pending.clear();w.setups.clear();w.save();
@@ -188,6 +271,7 @@ public final class ServerLifeSystem {
         for(NameAndId target:targets) {
             ServerPlayer p=source.getServer().getPlayerList().getPlayer(target.id());
             var e=w.data.player(target.id());e.name=target.name();int before=e.remaining;
+            if(e.berserkTicks>0||e.adrenalineCrashTicks>0)clearBerserk(p,e);
             e.remaining=Math.clamp(switch(action){case "add"->before+count;case "remove"->before-count;default->count;},0,100);
             e.capacity=action.equals("set")||action.equals("revive")?Math.max(1,e.remaining):Math.max(e.capacity,e.remaining);
             if(e.remaining>0) {

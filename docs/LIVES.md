@@ -8,6 +8,34 @@ hearts, click to select, or use the synchronized number field. Click
 Confirm → Are you sure? within five seconds. Escape or “Cancel” cancels.
 The world is changed only after the final confirmation is accepted by the server.
 
+## But it refused
+
+Losing the last life has a 50% chance to refuse death, once per player per life-mode
+session. The heart splits without falling, rejoins in yellow, and displays
+"But it refused." Death, item drops, spectator mode and the life-mode ban are
+prevented on success; the last life remains. Activation performs the same full
+medical reset as `/heal`, removing injuries, bleeding and status effects.
+
+BERSERK MAXIMUM lasts 15 minutes of online game time, with night vision, +8 attack
+damage, double attack speed, +40% movement speed, full knockback resistance and
+65% less incoming medical damage (except explicit kill/void). Energy stays full,
+fatigue is suppressed and physiological mood stays at 100%; the monitor's rising
+over-100 number is cosmetic. A thin red edge replaces the green euphoria overlay.
+New injuries can still occur: this is not invulnerability. Milk cannot reset the
+timer or the used flag. The timer and flag survive reconnects/server restarts.
+
+There is a warning 10 seconds before expiration, then a three-second blackout and
+ordinary recovery sleep. Death during berserk ends it and consumes the last life.
+Turning life mode off clears berserk and resets eligibility; enabling it again
+starts a fresh session. These operator commands also accept offline profiles for
+reset; activation requires an online living player with lives and enabled life mode:
+
+- `/modelifes berserk activate [players]` — force activation, consuming the one use.
+- `/modelifes berserk reset [players]` — stop berserk and clear its used flag.
+
+Omitting players targets yourself. Survival inventory shows active effect icons;
+hover for names, durations and the BERSERK MAXIMUM description.
+
 Life mode applies globally to this world. Every player receives the starting
 number, including players who join later; remaining lives are tracked individually.
 The world saves this in `data/abjection-lives.json`. Reconnecting, replacing the
