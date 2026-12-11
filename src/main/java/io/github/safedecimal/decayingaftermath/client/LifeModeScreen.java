@@ -14,8 +14,7 @@ import java.util.Random;
 /** Deliberately escalating confirmation, followed by a non-pausing life selector. */
 public final class LifeModeScreen extends Screen {
     private static final String KEY="abjection.lives.";
-    private static final int TEXT=0xFFF4ECEE,MUTED=0xFFB8A9B0,ACCENT=0xFFF08092;
-    private static final int PANEL=0xF5111017,BORDER=0xFF49313C;
+    private static final int TEXT=0xFFFFFFFF,MUTED=0xFFAAAAAA,ACCENT=0xFFFF5555;
     private final boolean dedicated;
     private final long revision;
     private final Random random=new Random();
@@ -38,26 +37,7 @@ public final class LifeModeScreen extends Screen {
         if(choosing)buildChooser();else buildWarning();
     }
     private Button button(String key,int x,int y,int w,int h,Runnable run) {
-        return addRenderableWidget(new LifeButton(key,x,y,w,h,run));
-    }
-    private final class LifeButton extends Button {
-        private final boolean primary;
-        private LifeButton(String key,int x,int y,int w,int h,Runnable run){
-            super(x,y,w,h,Component.translatable(KEY+key),b->run.run(),DEFAULT_NARRATION);
-            primary=key.equals("confirm")||key.equals("yes");
-        }
-        @Override protected void extractContents(GuiGraphicsExtractor g){
-            boolean hover=active&&isHighlighted();
-            int edge=!active?0xFF382C34:hover?TEXT:primary?ACCENT:BORDER;
-            int fill=!active?0xFF18151C:hover?0xFF51303D:primary?0xFF38202D:0xFF211A24;
-            g.fill(getX(),getY(),getRight(),getBottom(),fill);
-            g.outline(getX(),getY(),getWidth(),getHeight(),edge);
-            float scale=Math.min(1f,(getWidth()-10f)/Math.max(1,font.width(getMessage())));
-            g.pose().pushMatrix();g.pose().translate(getX()+getWidth()/2f,getY()+(getHeight()-font.lineHeight*scale)/2f);
-            g.pose().scale(scale,scale);
-            g.text(font,getMessage(),-font.width(getMessage())/2,0,!active?MUTED:TEXT,false);
-            g.pose().popMatrix();
-        }
+        return addRenderableWidget(Button.builder(Component.translatable(KEY+key),b->run.run()).bounds(x,y,w,h).build());
     }
     private void buildWarning(){
         clearWidgets();
@@ -88,13 +68,9 @@ public final class LifeModeScreen extends Screen {
     private void buildChooser(){
         clearWidgets();
         int fieldY=py+ph-65;
-        number=addRenderableWidget(new EditBox(font,px+pw/2-45,fieldY+5,90,12,Component.translatable(KEY+"number")));
+        number=addRenderableWidget(new EditBox(font,px+pw/2-45,fieldY,90,20,Component.translatable(KEY+"number")));
         number.setMaxLength(3);
-        number.setBordered(false);
         number.setCentered(true);
-        number.setTextShadow(false);
-        number.setTextColor(TEXT);
-        number.setTextColorUneditable(MUTED);
         number.setValue(Integer.toString(selected));
         number.setResponder(value->{
             if(applyingField)return;
@@ -131,7 +107,7 @@ public final class LifeModeScreen extends Screen {
             confirm.active=!waiting&&valid();
             cancel.active=!waiting;
             number.setEditable(!waiting);
-            number.setTextColor(valid()?TEXT:ACCENT);
+            number.setTextColor(valid()?EditBox.DEFAULT_TEXT_COLOR:ACCENT);
             confirm.setMessage(Component.translatable(KEY+(waiting?"waiting":armedUntil!=0?"sure":timedOut?"timeout":"confirm")));
             if(waiting&&now-sentAt>8_000_000_000L){waiting=false;timedOut=true;}
         }
@@ -158,29 +134,26 @@ public final class LifeModeScreen extends Screen {
     }
     private static boolean inside(double x,double y,double left,double top,double w,double h){return x>=left&&y>=top&&x<left+w&&y<top+h;}
     @Override public void extractBackground(GuiGraphicsExtractor g) {
-        // Own backdrop only: no vanilla gradient, menu texture or menu blur.
-        g.fill(0,0,width,height,0xB309080E);
+        // The chooser floats directly over the world, with no backdrop or dimming.
+        if(!choosing)extractTransparentBackground(g);
     }
     private void panel(GuiGraphicsExtractor g){
-        g.fill(px+3,py+4,px+pw+3,py+ph+4,0x55000000);
-        g.fill(px,py,px+pw,py+ph,PANEL);
-        g.outline(px,py,pw,ph,BORDER);
-        g.fill(px+1,py+1,px+pw-1,py+3,ACCENT);
-        g.fill(px+16,py+36,px+pw-16,py+37,BORDER);
+        g.fill(px,py,px+pw,py+ph,0xFFF2F2F2);g.fill(px+2,py+2,px+pw-2,py+ph-2,0xFFC6C6C6);
+        g.fill(px+pw-2,py+2,px+pw,py+ph,0xFF555555);g.fill(px+2,py+ph-2,px+pw,py+ph,0xFF555555);
     }
     private void centered(GuiGraphicsExtractor g,Component text,int y,int color,float desiredScale){
         float scale=Math.min(desiredScale,(pw-32f)/Math.max(1,font.width(text)));
         g.pose().pushMatrix();g.pose().translate(px+pw/2f,y);g.pose().scale(scale,scale);
-        g.text(font,text,-font.width(text)/2,0,color,false);g.pose().popMatrix();
+        g.text(font,text,-font.width(text)/2,0,color,true);g.pose().popMatrix();
     }
     private void warning(GuiGraphicsExtractor g,int mx,int my,float partial){
-        panel(g);centered(g,Component.translatable(KEY+"warning"),py+15,ACCENT,1.25f);
+        panel(g);g.centeredText(font,Component.translatable(KEY+"warning").getString(),width/2,py+14,0xFF880000);
         String key=stage==0?"explanation":stage==1?"really":stage==2?"dots3":stage==3?"dots4":stage==4?"dots5":dedicated?"final_server":"final_world";
         var lines=font.split(Component.translatable(KEY+key),pw-32);
         // Scale long warnings as a block on small GUI resolutions, leaving a separate button zone.
         float scale=Math.min(1f,(ph-102f)/Math.max(1,lines.size()*11));scale=Math.max(.45f,scale);
         g.pose().pushMatrix();g.pose().translate(width/2f,py+42);g.pose().scale(scale,scale);
-        int y=0;for(var line:lines){g.text(font,line,-font.width(line)/2,y,stage==0?TEXT:ACCENT,false);y+=11;}
+        int y=0;for(var line:lines){g.text(font,line,-font.width(line)/2,y,stage==0?0xFF333333:0xFF880000,false);y+=11;}
         g.pose().popMatrix();super.extractRenderState(g);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
@@ -205,7 +178,7 @@ public final class LifeModeScreen extends Screen {
             }
             return;
         }
-        panel(g);double elapsed=(now-chooserAt)/1e9,dt=Math.min(.1,Math.max(0,now/1e9-lastFrame));lastFrame=now/1e9;
+        double elapsed=(now-chooserAt)/1e9,dt=Math.min(.1,Math.max(0,now/1e9-lastFrame));lastFrame=now/1e9;
         int target=Math.max(10,selected),cols=10,rows=(target+cols-1)/cols;
         float spaceH=Math.max(10,ph-134),cell=Math.min((pw-36f)/cols,spaceH/rows),size=Math.min(23,cell-3);
         for(int i=0;i<100;i++){
@@ -218,7 +191,7 @@ public final class LifeModeScreen extends Screen {
         }
         int hovered=waiting?0:heartAt(mx,my);
         preview=hovered>0?hovered:selected;
-        centered(g,Component.translatable(KEY+"choose",selected),py+15,TEXT,1.2f);
+        centered(g,Component.translatable(KEY+"choose",selected),py+15,TEXT,1f);
         int beat=Math.min(2,(int)(elapsed/.28));
         if(beat>lastBeat){lastBeat=beat;minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASEDRUM,.65f,.9f));}
         g.enableScissor(px+6,py+36,px+pw-6,py+ph-86);
@@ -234,10 +207,7 @@ public final class LifeModeScreen extends Screen {
         }
         g.disableScissor();
         centered(g,Component.translatable(KEY+(hovered>0?"preview":"range"),preview),py+ph-78,MUTED,1f);
-        int fieldX=number.getX()-1,fieldY=number.getY()-5;
-        g.fill(fieldX,fieldY,fieldX+number.getWidth()+2,fieldY+22,0xFF0D0B11);
-        g.outline(fieldX,fieldY,number.getWidth()+2,22,number.isFocused()?ACCENT:BORDER);
-        centered(g,Component.translatable(KEY+(armedUntil!=0?"confirm_hint":"hint")),py+ph-12,armedUntil!=0?ACCENT:MUTED,.8f);
+        centered(g,Component.translatable(KEY+(armedUntil!=0?"confirm_hint":"hint")),py+ph-12,armedUntil!=0?ACCENT:MUTED,1f);
         super.extractRenderState(g);
     }
 }
