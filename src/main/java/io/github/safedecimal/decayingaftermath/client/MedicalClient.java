@@ -121,6 +121,7 @@ public final class MedicalClient {
         }
         // LastStandSequence and blackout fades use unscaled time, even while the game is paused.
         TIMELINE.advance(body, seconds);
+        CrisisScreen.sync(client, TIMELINE.lastStandActive());
         RECOVERY.advance(body, TIMELINE.lastStandActive(), seconds);
         CONSCIOUSNESS_VISION.advance(body, TIMELINE.lastStandActive(), seconds);
         updateDeathMusic(body,seconds);
@@ -331,6 +332,7 @@ public final class MedicalClient {
         pauseHintTicks=0;
         SelfHarmScreen.reset();
         SuicideClient.reset();
+        CrisisScreen.reset();
         depressionThoughtTicks=0; ptsdThoughtTicks=0; ptsdThoughtIndex=0;
         hungerGrowlTicks=120; hungerThoughtIndex=0;
         FOURTH_WALL.reset();
@@ -443,7 +445,9 @@ public final class MedicalClient {
         double alpha = RECOVERY.alpha(secondsSinceTick());
         var ring = RECOVERY.body();
         if (alpha > 0 && ring != null && body.mode() != BodySnapshot.Mode.DEAD && !TIMELINE.lastStandActive()) {
-            var box = ConsciousnessLayout.at(graphics.guiWidth(), graphics.guiHeight());
+            var box = client.gui.screen() instanceof CrisisScreen crisis
+                    ? crisis.ring(graphics.guiWidth(), graphics.guiHeight())
+                    : ConsciousnessLayout.at(graphics.guiWidth(), graphics.guiHeight());
             extractRecoveryRing(graphics, box, ring, alpha);
             if(ring.cardiacArrest()) graphics.centeredText(client.font,
                     Component.translatable("abjection.defib.arrest",(-ring.cardiacTicks()+19)/20).getString(),
@@ -503,6 +507,7 @@ public final class MedicalClient {
         try {
             extractHud(graphics);
             SuicideClient.extractOverlay(graphics);
+            if (screen instanceof CrisisScreen crisis) crisis.extractButton(graphics);
             if(pauseHintTicks>0) {
                 int tint=color(.65*Math.min(1,pauseHintTicks/20d),0xEEEEEE);
                 var lines=client.font.split(Component.translatable("abjection.pause.denied"),Math.max(60,graphics.guiWidth()-24));

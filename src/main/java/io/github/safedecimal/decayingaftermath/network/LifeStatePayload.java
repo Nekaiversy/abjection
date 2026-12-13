@@ -5,9 +5,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-/** Event 0: snapshot, 1: open setup, 2: enabled, 3: death, 4: administrative change, 5: refusal. */
+/** A snapshot is silent even when it re-synchronizes an ongoing animation or effect. */
 public record LifeStatePayload(boolean enabled, boolean dedicated, boolean banOnZero,
         int remaining, int capacity, int event, long revision) implements CustomPacketPayload {
+    public static final int SNAPSHOT = 0, SETUP = 1, ENABLED = 2, LOST = 3, CHANGED = 4,
+            REFUSED = 5, BERSERK_WARNING = 6, BERSERK_END = 7;
     public static final Type<LifeStatePayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "life_state"));
     public static final StreamCodec<RegistryFriendlyByteBuf, LifeStatePayload> CODEC = CustomPacketPayload.codec(
             (p,b) -> { b.writeBoolean(p.enabled); b.writeBoolean(p.dedicated); b.writeBoolean(p.banOnZero);

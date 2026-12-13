@@ -1,6 +1,6 @@
 # Life mode
 
-Minecraft 26.4 · Abjection 0.4.87. [Русский](LIVES_RU.md)
+Minecraft 26.4 · Abjection 0.4.89. [Русский](LIVES_RU.md)
 
 `/modelifes` opens setup for an operator with command permission level 2+.
 After the escalating warnings, choose 1–100 lives (default: 3). Hover to preview
@@ -87,6 +87,29 @@ Only a full `/heal`, `/revivenow` or an actual respawn resets the charge.
 For the 12 seconds of Last Stand, mobs lose sight of the player, stop
 pursuing them and cannot damage or push them. Mobs can target the player
 again when Last Stand ends, even while the adrenaline boost continues.
+
+## Cues and critical injuries
+
+Each life change has a distinct sound. The heart cracks one second into the loss
+animation. Losing the last life leaves a longer echo. The rising chime marks
+setup or a restored life. Berserk builds to the golden heart at 2.7 seconds,
+then has separate cues at ten seconds remaining and on the adrenaline crash.
+Rejoining or respawning does not replay these sounds. The mod includes
+[audio credits](../src/main/resources/ABJECTION-LIFE-AUDIO.txt).
+
+In your inventory and both patient views, a line connects each critical organ
+to a diagnosis above the shoulders. Hover over the organ to highlight its label.
+Ordinary damage percentages show tissue lost. Heart and breathing percentages
+show function remaining.
+
+During cardiac arrest or an active fatal countdown, a translucent **SUICIDE**
+button rises from the bottom of the screen to the center over 12 seconds.
+Click it three times. Wait for **ARE YOU SURE?** and then **CONFIRM DEATH**
+to appear before clicking each new prompt.
+The first click stops its movement. Waiting five seconds between clicks resets
+the confirmation. Escape dismisses it until the next crisis. You can still open
+chat and, while able, the inventory. Treatment that ends the crisis cancels
+even a countdown started from this button. The separate command is unchanged.
 
 ## In-game verification
 

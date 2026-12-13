@@ -37,7 +37,7 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
         extractTransparentBackground(g);
         CoopPatientScreen.extractPatientMonitor(g,CoopPatientLayout.forScreen(width,height));
         g.pose().pushMatrix();g.pose().translate(originX,originY);g.pose().scale(scale,scale);
-        MedicalInventoryAppearance.body(g,CoopPatientScreen.snapshot(),CoopPatientScreen.patientSkin(),selected,localX(mx),localY(my));
+        MedicalInventoryAppearance.body(g,font,CoopPatientScreen.snapshot(),CoopPatientScreen.patientSkin(),selected,localX(mx),localY(my));
         g.fill(266,0,450,249,0xFF090909);g.outline(266,0,184,249,0xFF626262);
         for(Slot slot:menu.slots)if(slot.index<27||slot.index>=36)MedicalInventoryAppearance.slot(g,slot.x,slot.y);
         MedicalInventoryAppearance.hotbar(g);

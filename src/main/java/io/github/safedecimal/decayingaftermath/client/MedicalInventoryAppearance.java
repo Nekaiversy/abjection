@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
@@ -23,8 +24,9 @@ final class MedicalInventoryAppearance {
     }
     static boolean slim(PlayerSkin skin) {return skin!=null&&skin.model()==PlayerModelType.SLIM;}
 
-    static void body(GuiGraphicsExtractor graphics,BodySnapshot body,PlayerSkin skin,BodyPart selected,double mouseX,double mouseY) {
+    static void body(GuiGraphicsExtractor graphics,Font font,BodySnapshot body,PlayerSkin skin,BodyPart selected,double mouseX,double mouseY) {
         body(graphics,body,skin,selected,mouseX,mouseY,CriticalInjury.Flash.at(System.nanoTime()));
+        OrganCallouts.draw(graphics, font, body, MedicalOrganOverlay.hover(body, mouseX, mouseY));
     }
 
     static void body(GuiGraphicsExtractor graphics,BodySnapshot body,PlayerSkin skin,BodyPart selected,

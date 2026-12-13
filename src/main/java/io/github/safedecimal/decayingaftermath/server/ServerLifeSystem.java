@@ -183,7 +183,9 @@ public final class ServerLifeSystem {
                 p.removeEffect(BerserkEffects.MAXIMUM);p.removeEffect(MobEffects.NIGHT_VISION);
                 ServerMedicalSystem.get(p).survival().mental().setBerserkMood(false);
                 e.adrenalineCrashTicks=60;p.closeContainer();p.stopUsingItem();
-                ServerMedicalSystem.get(p).adrenalineCrash(false);ServerMedicalSystem.syncNow(p);w.save();
+                ServerMedicalSystem.get(p).adrenalineCrash(false);ServerMedicalSystem.syncNow(p);
+                sync(p, LifeStatePayload.BERSERK_END, ++w.data.revision);
+                w.save();
             } else {
                 var effect=p.getEffect(BerserkEffects.MAXIMUM);
                 if(effect==null||effect.getDuration()<remaining)
@@ -192,7 +194,10 @@ public final class ServerLifeSystem {
                 if(night==null||night.getDuration()<remaining)
                     p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,remaining,0,false,false,true));
                 ServerMedicalSystem.get(p).sustainBerserk();
-                if(remaining==200)p.sendOverlayMessage(Component.translatable("abjection.berserk.warning"));
+                if(remaining==200) {
+                    p.sendOverlayMessage(Component.translatable("abjection.berserk.warning"));
+                    sync(p, LifeStatePayload.BERSERK_WARNING, ++w.data.revision);
+                }
                 if(remaining%20==0)w.save();
             }
         } else if(e.adrenalineCrashTicks>0){

@@ -92,7 +92,7 @@ public final class CoopPatientScreen extends Screen {
         double x=localX(mx),y=localY(my);BodySnapshot body=state.body();
         extractPatientMonitor(g,CoopPatientLayout.forScreen(width,height));
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
-        MedicalInventoryAppearance.body(g,body,patientSkin(),selected,x,y);
+        MedicalInventoryAppearance.body(g,font,body,patientSkin(),selected,x,y);
         for(int slot=9;slot<45;slot++) {
             var pos=MedicalInventoryLayout.slot(slot);
             if(slot<36)MedicalInventoryAppearance.slot(g,pos.x(),pos.y());
@@ -140,7 +140,8 @@ public final class CoopPatientScreen extends Screen {
         BodyPart part=organ==null?MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->body.part(p).amputated()):organ.part();
         if(part==null)return;
         var details=MedicalInventoryScreen.inspectionTooltip(body,part,organ);
-        g.setTooltipForNextFrame(font,details.stream().flatMap(line->font.split(line,Math.max(80,Math.min(240,width-24))).stream()).toList(),mx,my);
+        var view=CoopPatientLayout.forScreen(width,g.guiHeight());
+        OrganCallouts.tooltip(g,font,body,details,mx,my,width,view.y(),view.scale());
     }
     private void extractHand(GuiGraphicsExtractor g,int mx,int my,boolean holding) {
         if(minecraft.gui.screen()==this&&minecraft.isWindowActive()) {

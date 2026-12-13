@@ -8,9 +8,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 
 public final class LifeClient {
     private static LifeStatePayload state;
@@ -27,17 +25,19 @@ public final class LifeClient {
     private static void receive(LifeStatePayload p) {
         if(p.remaining()<0||p.capacity()<1||p.capacity()>100||p.remaining()>p.capacity())return;
         var client=Minecraft.getInstance();
-        if(p.event()==1){client.gui.setScreen(new LifeModeScreen(p.dedicated(),p.revision()));return;}
-        if(p.event()==2 || p.event()==3 || p.event()==5) {
+        if(p.event()==LifeStatePayload.SETUP){client.gui.setScreen(new LifeModeScreen(p.dedicated(),p.revision()));return;}
+        if(state!=null && p.event()!=LifeStatePayload.SNAPSHOT && p.revision()<=state.revision())return;
+        LifeSound cue = LifeSound.cue(state, p);
+        if(cue != null) cue.play();
+        if(p.event()==LifeStatePayload.ENABLED || p.event()==LifeStatePayload.LOST || p.event()==LifeStatePayload.REFUSED) {
             previous=state==null?p.remaining()+1:state.remaining();
             previousCapacity=state==null?p.capacity():state.capacity();
             animation=p.event();animationStart=System.nanoTime();
-            client.getSoundManager().play(SimpleSoundInstance.forUI(p.event()==2?SoundEvents.SOUL_ESCAPE:net.minecraft.core.Holder.direct(SoundEvents.WARDEN_HEARTBEAT),.7f,.9f));
         }
         state=p;
         if(!p.enabled())animation=0;
-        if(p.event()==4){animation=0;animationStart=0;}
-        if(p.event()==2 && client.gui.screen() instanceof LifeModeScreen)client.gui.setScreen(null);
+        if(p.event()==LifeStatePayload.CHANGED){animation=0;animationStart=0;}
+        if(p.event()==LifeStatePayload.ENABLED && client.gui.screen() instanceof LifeModeScreen)client.gui.setScreen(null);
     }
     static void choose(int count,long revision) {ClientPlayNetworking.send(new LifeChoicePayload(count,revision));}
     static int[] corner(int width,int height) {
@@ -65,7 +65,7 @@ public final class LifeClient {
             float x=(float)((g.guiWidth()/2d-13.5)*(1-outward)+corner[0]*outward);
             float y=(float)((g.guiHeight()/2d-13.5)*(1-outward)+corner[1]*outward);
             LifeHearts.refused(g,x,y,size,t);
-            if(t>=.75&&t<3.8)g.centeredText(Minecraft.getInstance().font,"But it refused.",g.guiWidth()/2,
+            if(t>=.75&&t<3.8)g.centeredText(Minecraft.getInstance().font,Component.translatable("abjection.lives.refused").getString(),g.guiWidth()/2,
                     Math.min(g.guiHeight()-30,g.guiHeight()/2+37),0xFFFFFFFF);
             if(t>4.3)animation=0;
             return;

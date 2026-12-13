@@ -154,7 +154,7 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         BodySnapshot body=ClientMedicalState.snapshot();
         double hoverX=cursorRotation.active()?virtualX(cursorRotation.anchorX()):virtualX(mouseX);
         double hoverY=cursorRotation.active()?virtualY(cursorRotation.anchorY()):virtualY(mouseY);
-        MedicalInventoryAppearance.body(graphics,body,minecraft.player==null?null:minecraft.player.getSkin(),selected,hoverX,hoverY);
+        MedicalInventoryAppearance.body(graphics,font,body,minecraft.player==null?null:minecraft.player.getSkin(),selected,hoverX,hoverY);
         graphics.item(Items.KNOWLEDGE_BOOK.getDefaultInstance(),MedicalInventoryLayout.RECIPE_X,MedicalInventoryLayout.RECIPE_Y);
         boolean canSleep = ClientMedicalState.snapshot().canSleep();
         boolean sleepHover = virtualX(mouseX) >= MedicalInventoryLayout.SLEEP_X
@@ -212,7 +212,8 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,vx,vy,selected,MinecraftBodyRenderer.slim());
         MedicalOrgan organ=MedicalOrganOverlay.hover(body,vx,vy,inspected);
         BodyPart hover=organ==null?partAt(vx,vy):organ.part();
-        if (hover != null) setBodyTooltip(graphics,inspectionTooltip(body,hover,organ),mouseX,mouseY);
+        if (hover != null) OrganCallouts.tooltip(graphics,font,body,inspectionTooltip(body,hover,organ),
+                mouseX,mouseY,width,originY,scale);
     }
 
     static List<Component> inspectionTooltip(BodySnapshot body,BodyPart part,MedicalOrgan organ) {

@@ -166,6 +166,68 @@ class MedicalOrganOverlayTest {
         }
     }
 
+    @Test void calloutsUsePaintedPixelsAndStayClearOfSlotsForEveryCombinationOfOrgans() throws Exception {
+        var model = new BodyModel();
+        var organs = MedicalOrgan.values();
+        var g = Graphics.create();
+        for (int mask=0; mask<(1 << organs.length); mask++) {
+            for (var organ : OrganType.values()) {
+                int bit = 1 << MedicalOrgan.valueOf(organ.name()).ordinal();
+                model.survival().organs().setHealth(organ, (mask & bit) == 0 ? 1f : .24f);
+            }
+            var body = model.snapshot().withBrainHealth((mask & 1 << MedicalOrgan.BRAIN.ordinal()) == 0 ? 1f : .15f);
+            var labels = OrganCallouts.layout(body);
+            assertEquals(Integer.bitCount(mask), labels.size());
+            for (var label : labels) {
+                var pin = label.pin();
+                assertEquals(pin.organ(), MedicalOrganOverlay.hover(body, pin.x()+.5, pin.y()+.5));
+                assertTrue(label.x()>=0 && label.x()+label.width()<=214 && label.y()>=0);
+                assertTrue(label.y()+label.height() < Math.min(52,pin.y()));
+                for (var other : labels) {
+                    if (other == label) continue;
+                    assertTrue(label.x()+label.width() <= other.x() || other.x()+other.width() <= label.x()
+                            || label.y()+label.height() <= other.y() || other.y()+other.height() <= label.y());
+                }
+                g.fills.clear();
+                OrganCallouts.leader(g,label,0xFFFF7975);
+                assertTrue(g.fills.contains(new Fill(pin.x(),pin.y(),pin.x()+1,pin.y()+1,0xFFFFFFFF)));
+                for (var f : g.fills) {
+                    assertTrue(f.x0 < f.x1 && f.y0 < f.y1);
+                    for (int slot : new int[]{5,6,7,8,45}) {
+                        var pos=MedicalInventoryLayout.slot(slot);
+                        if (f.x1>pos.x()-1 && f.x0<pos.x()+17 && f.y1>pos.y()-1 && f.y0<pos.y()+17)
+                            fail("Callout for " + pin.organ() + " covers slot " + slot + " at " + f);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void calloutsReportTheActualConditionAndDisappearAsSoonAsItClears() {
+        var model = new BodyModel();
+        var healthy = model.snapshot();
+        assertTrue(OrganCallouts.layout(healthy).isEmpty());
+        var arrest=OrganCallouts.layout(healthy.withCardiacTicks(-1)).getFirst();
+        assertEquals("arrest",arrest.report().reason());
+        assertEquals(MedicalOrgan.HEART,arrest.pin().organ());
+        model.survival().organs().setHealth(OrganType.HEART,.24f);
+        var weak=OrganCallouts.layout(model.snapshot()).getFirst();
+        assertEquals("heart",weak.report().reason());
+        assertEquals(32,weak.report().percent());
+        model.survival().organs().setHealth(OrganType.HEART,1);
+        model.survival().organs().setHealth(OrganType.LEFT_KIDNEY,.3f);
+        var damage=OrganCallouts.layout(model.snapshot()).getFirst();
+        assertEquals("damage",damage.report().reason());
+        assertEquals(70,damage.report().percent());
+        model.survival().organs().setHealth(OrganType.RIGHT_KIDNEY,.60f);
+        assertEquals("filtration",OrganCallouts.layout(model.snapshot()).getFirst().report().reason());
+        model.survival().organs().setHealth(OrganType.LEFT_KIDNEY,0);
+        assertEquals("destroyed", OrganCallouts.layout(model.snapshot()).getFirst().report().reason());
+        assertTrue(OrganCallouts.layout(healthy).isEmpty());
+        model.reset();
+        assertTrue(OrganCallouts.layout(model.snapshot()).isEmpty());
+    }
+
     @Test void cpuPreviewUsesActualNativeRendererFillCalls() throws Exception {
         var graphics = Graphics.create();
         MedicalOrganOverlay.extract(graphics, new BodyModel().snapshot(), -1, -1,BodyPart.TORSO,false);
