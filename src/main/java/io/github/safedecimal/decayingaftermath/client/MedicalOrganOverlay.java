@@ -125,7 +125,7 @@ public final class MedicalOrganOverlay {
         for (Glyph glyph : GLYPHS) {
             if (glyph.part != inspected || body.part(glyph.part).amputated()) continue;
             boolean critical = CriticalInjury.organ(body,glyph.organ);
-            float condition = glyph.organ.condition(body);
+            float condition = glyph.organ.function(body);
             for (int row = 0; row < glyph.rows.length; row++) {
                 String pixels = glyph.rows[row];
                 for (int column = 0; column < pixels.length(); column++) {

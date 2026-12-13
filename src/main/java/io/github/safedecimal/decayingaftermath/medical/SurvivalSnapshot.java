@@ -109,8 +109,10 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
     /** Digestive sickness, chemical poisoning and radiation sickness; never wound infection. */
     public float nausea() { return Math.clamp(Math.max(gutInfection,Math.max(toxin,radiationGy*.1f)),0,1); }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
+    /** Chest-wide impairment and side-specific damage are distinct, including in legacy saves. */
+    public float ventilation() { return lungFunction * organs.lungFunction(); }
     /** Saline can improve perfusion, but cannot recreate lost erythrocytes. */
-    public float oxygenDelivery() { return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*lungFunction*organs.lungFunction()*organs.cardiacFunction(); }
+    public float oxygenDelivery() { return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*ventilation()*organs.cardiacFunction(); }
     public float thermalStress() { return Math.clamp((Math.abs(temperature-37)-1)/4,0,1); }
     private static float range(float v,float min,float max) {
         if (!Float.isFinite(v)) throw new IllegalArgumentException("Non-finite survival state");

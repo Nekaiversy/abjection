@@ -6,7 +6,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 /** Body-part and survival save data, including migration of older untyped bleeding. */
 public final class SurvivalPersistence {
-    static final int SAVE_VERSION=8;
+    static final int SAVE_VERSION=9;
     private SurvivalPersistence(){ }
     public static void save(ValueOutput node,BodyModel.SavedState state) {
         node.putBoolean("faint_recovered",state.faintRecovered());
@@ -123,6 +123,8 @@ public final class SurvivalPersistence {
                 volSleep,volSleepTicks,chemMask,node.getBooleanOr("lobotomized",false));
     }
     private static void saveOrgans(ValueOutput out,OrganSnapshot state) {
+        out.putFloat("left_puncture",state.punctures().left());
+        out.putFloat("right_puncture",state.punctures().right());
         for(OrganType type:OrganType.values())out.putFloat("health_"+type.name(),state.health(type));
         for(BodyPart part:BodyPart.values()) {
             out.putFloat("muscle_"+part.name(),state.muscleCondition(part));
@@ -141,7 +143,8 @@ public final class SurvivalPersistence {
         }
         return new OrganSnapshot(health,muscles,fatigue,number(in,"stomach_food",0,0,10000),number(in,"stomach_water",0,0,10000),
                 number(in,"intestinal_food",0,0,1),number(in,"intestinal_water",0,0,1),
-                number(in,"blood_glucose",1,0,2),number(in,"glycogen",1,0,1));
+                number(in,"blood_glucose",1,0,2),number(in,"glycogen",1,0,1),
+                new LungInjury(number(in,"left_puncture",0,0,1),number(in,"right_puncture",0,0,1)));
     }
     private static void putFlow(ValueOutput node,String prefix,BleedProfile flow) {
         node.putFloat(prefix+"capillary",flow.capillary());

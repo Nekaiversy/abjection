@@ -5,9 +5,11 @@ import java.util.Objects;
 /** Server authoritative organs and muscles. One tick is 1/20 second of compressed game physiology. */
 public final class OrganModel {
     private final float[] health, muscles, fatigue;
+    private LungInjury punctures;
     private float stomachFood, stomachWater, intestinalFood, intestinalWater, glucose, glycogen;
     public OrganModel() { this(OrganSnapshot.healthy()); }
     public OrganModel(OrganSnapshot state) {
+        punctures = state.punctures();
         health = state.health(); muscles = state.muscleCondition(); fatigue = state.muscleFatigue();
         stomachFood = state.stomachFood(); stomachWater = state.stomachWater();
         intestinalFood = state.intestinalFood(); intestinalWater = state.intestinalWater();
@@ -15,7 +17,7 @@ public final class OrganModel {
     }
     public OrganSnapshot snapshot() {
         return new OrganSnapshot(health, muscles, fatigue, stomachFood, stomachWater,
-                intestinalFood, intestinalWater, glucose, glycogen);
+                intestinalFood, intestinalWater, glucose, glycogen, punctures);
     }
     public float health(OrganType type) { return health[type.ordinal()]; }
     public void setHealth(OrganType type, float value) {
@@ -32,9 +34,11 @@ public final class OrganModel {
         stomachFood = Math.min(10000,stomachFood + food); stomachWater = Math.min(10000,stomachWater + water);
     }
     public float cardiacFunction() { return Math.clamp(health(OrganType.HEART) / .75f, 0, 1); }
-    public float lungFunction() { return (health(OrganType.LEFT_LUNG) + health(OrganType.RIGHT_LUNG)) * .5f; }
+    public float lungFunction() { return punctures.ventilation(health(OrganType.LEFT_LUNG), health(OrganType.RIGHT_LUNG)); }
+    public LungInjury punctures() { return punctures; }
+    void advancePunctures(boolean draining) { punctures = punctures.advance(draining); }
     public float kidneyFunction() { return Math.min(1, health(OrganType.LEFT_KIDNEY) + health(OrganType.RIGHT_KIDNEY)); }
-    public float drugClearance() { return health(OrganType.LIVER) * .7f + kidneyFunction() * .3f; }
+    public float drugClearance() { return MedicalPhysiology.clearance(health(OrganType.LIVER), kidneyFunction()); }
     public float strength() { return snapshot().strength(); }
 
     /** Food traverses stomach and small intestine before entering systemic reserves. */
@@ -55,20 +59,48 @@ public final class OrganModel {
     public record Absorption(float food, float water) { }
 
     public void trauma(BodyPart part, float amount, DamageKind kind) {
+        trauma(part, amount, kind, TorsoRegion.UNKNOWN);
+    }
+    void trauma(BodyPart part, float amount, DamageKind kind, TorsoRegion region) {
         if (!Float.isFinite(amount) || amount <= 0) return;
         int i = part.ordinal();
         float deep = kind == DamageKind.CUT ? .0018f : kind == DamageKind.BURN || kind == DamageKind.FROSTBITE ? .001f : .004f;
         muscles[i] = unit(muscles[i] - amount * deep);
         fatigue[i] = unit(fatigue[i] + amount * .004f);
-        if (part != BodyPart.TORSO || amount < 6 || kind == DamageKind.CUT || kind == DamageKind.FROSTBITE
+        if (part != BodyPart.TORSO) return;
+        if (kind == DamageKind.PUNCTURE) {
+            if (amount >= 4) penetrate(region,amount);
+            return;
+        }
+        if (amount < 6 || kind == DamageKind.CUT || kind == DamageKind.FROSTBITE
                 || kind == DamageKind.BURN || kind == DamageKind.CHEMICAL) return;
-        float injury = (amount - 5) * (kind == DamageKind.PUNCTURE ? .008f : .004f);
+        float injury = (amount - 5) * .004f;
         injure(OrganType.LEFT_LUNG, injury); injure(OrganType.RIGHT_LUNG, injury * .75f);
         injure(OrganType.HEART, injury * .4f); injure(OrganType.LIVER, injury * .7f);
         injure(OrganType.STOMACH, injury * .25f); injure(OrganType.INTESTINES, injury * .3f);
         injure(OrganType.LEFT_KIDNEY, injury * .3f); injure(OrganType.RIGHT_KIDNEY, injury * .3f);
         injure(OrganType.PANCREAS, injury * .2f);
     }
+    private void penetrate(TorsoRegion region,float amount) {
+        float injury = amount - 3;
+        switch (region) {
+            case LEFT_ABDOMEN, RIGHT_ABDOMEN -> {
+                boolean left = region == TorsoRegion.LEFT_ABDOMEN;
+                injure(left ? OrganType.LEFT_KIDNEY : OrganType.RIGHT_KIDNEY, injury * .045f);
+                injure(left ? OrganType.STOMACH : OrganType.LIVER, injury * .040f);
+                injure(OrganType.INTESTINES, injury * .012f);
+            }
+            case LEFT_CHEST, RIGHT_CHEST, UNKNOWN -> {
+                // Without a lateral coordinate, successive events can still affect both lungs.
+                boolean left = region == TorsoRegion.LEFT_CHEST
+                        || region == TorsoRegion.UNKNOWN && punctures.left() <= punctures.right();
+                OrganType lung = left ? OrganType.LEFT_LUNG : OrganType.RIGHT_LUNG;
+                punctures = punctures.puncture(lung, amount);
+                injure(lung, Math.max(0, amount - 5) * .008f);
+            }
+        }
+    }
+
     public void tick(BodyEnvironment environment, float perfusion, float oxygenDelivery, float nutrition,
             float hydration, float toxin, float sepsis, float radiationGy, float temperature) {
         float delivery = unit(oxygenDelivery * perfusion);

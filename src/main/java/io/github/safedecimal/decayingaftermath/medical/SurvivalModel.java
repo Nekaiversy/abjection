@@ -47,6 +47,10 @@ public final class SurvivalModel {
     public float cardiacFunction() { return organs.cardiacFunction(); }
     public float lungFunction() { return organs.lungFunction(); }
     public float drugClearance() { return organs.drugClearance(); }
+    public float gutInfection() { return gutInfection; }
+    float infectionPressure() {
+        return (1 - organs.drugClearance()) * (.5f + .5f * unit(toxin));
+    }
     public float hydration() { return hydration; }
     public float nutrition() { return nutrition; }
     public float fatigue() { return fatigue; }
@@ -59,8 +63,13 @@ public final class SurvivalModel {
     public float systemicStress() {
         return Math.max(Math.min(1,(float)radiationGy*.1f),Math.max(gutInfection*.6f,Math.max(thermalStress(),Math.max(Math.clamp((.2f-hydration)*5,0,1),Math.min(1,toxin*.45f)))));
     }
+    private float redCellCapacity() { return Math.min(1,redCells/.5f); }
     public float oxygenDelivery(float lungFunction) {
-        return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*lungFunction*organs.lungFunction()*organs.cardiacFunction();
+        return oxygenatedFlow(lungFunction * organs.lungFunction());
+    }
+    /** Saturation already reflects ventilation. Include circulation and red cells only once. */
+    float oxygenatedFlow(float saturation) {
+        return Math.min(1,bloodVolume()/.5f)*redCellCapacity()*saturation*organs.cardiacFunction();
     }
     public void tick(BodyEnvironment e,float lostBlood,float sepsis) {
         tick(e,lostBlood,sepsis,1);
@@ -107,7 +116,11 @@ public final class SurvivalModel {
         else if(pendingGerms>0) {
             float germ=Math.min(pendingGerms,.0002f); gutInfection=unit(gutInfection+germ); pendingGerms-=germ;
         }
-        gutInfection=unit(gutInfection-.000003f-.000035f*antibioticAction());
+        // Sustained combined failure overwhelms the gut reserve only after waste has accumulated.
+        float clearance=organs.drugClearance();
+        float failure=unit((.4f-clearance)/.4f)*unit((toxin-.05f)/.15f);
+        float gutGrowth=failure*.000055f+gutInfection*infectionPressure()*.000015f;
+        gutInfection=unit(gutInfection+gutGrowth*(1-antibioticAction())-.000003f-.000035f*antibioticAction());
         // Dehydration reduces plasma, not red-cell mass (hemoconcentration).
         if(hydration<.15f) plasma=unit(plasma-(.15f-hydration)*.00006f);
         if (e.temperatureEnabled()) {
@@ -132,10 +145,10 @@ public final class SurvivalModel {
         }
         float excess=Math.max(0,stimulant-1)+Math.max(0,antibiotic-1.5f)+Math.max(0,coagulant-1)
                 +Math.max(0,mental.antidepressant()-1.5f)+Math.max(0,mental.anxiolytic()-1.4f);
-        float clearance=organs.drugClearance();
         float renalFailure=1-organs.kidneyFunction();
-        toxin=Math.clamp(toxin+excess*.00025f+renalFailure*.000018f
-                +Math.max(0,.3f-organs.health(OrganType.LIVER))*.000025f
+        float hepaticFailure=unit((.6f-organs.health(OrganType.LIVER))/.6f);
+        toxin=Math.clamp(toxin+excess*.00025f+renalFailure*.000026f
+                +hepaticFailure*.000024f+renalFailure*hepaticFailure*.000050f
                 -.00001f*Math.min(1,hydration*2)*clearance,0,3);
         // Failed kidneys cannot conserve water or maintain circulating fluid.
         hydration=unit(hydration-renalFailure*.000008f-Math.max(0,organs.snapshot().bloodGlucose()-1)*.000008f);
@@ -143,7 +156,7 @@ public final class SurvivalModel {
         antibiotic=Math.max(0,antibiotic-.00006f*clearance); stimulant=Math.max(0,stimulant-.00012f*clearance);
         antagonist=Math.max(0,antagonist-.00020f*clearance); coagulant=Math.max(0,coagulant-.00008f*clearance);
         bodyMassKg=Math.clamp(bodyMassKg+(hydration-oldHydration)*2,35,250);
-        organs.tick(e,effectivePerfusion,oxygenAvailability*oxygenDelivery(1),nutrition,hydration,toxin,sepsis,(float)radiationGy,temperature);
+        organs.tick(e,effectivePerfusion,oxygenAvailability*redCellCapacity(),nutrition,hydration,toxin,sepsis,(float)radiationGy,temperature);
         mental.setDrugClearance(clearance);
         mental.tick(e,pain,toxin,Math.clamp(Math.max(gutInfection,Math.max(toxin,(float)radiationGy*.1f)),0,1),
                 brainHealth,fatigue,temperature,Math.max(opiateBurden,stimulant),e.mentalHealthEnabled(),

@@ -92,6 +92,9 @@ public final class MedicalStatusIcons {
     }
     private static int channel(float value) {return (int)(Math.clamp(value,0,1)*255);}
     public static List<Placement> placements(BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box) {
+        return placements(part,box,false);
+    }
+    static List<Placement> placements(BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box,boolean reserveCenter) {
         List<Icon> icons=new ArrayList<>();Icon bleed=bleeding(part),infection=infection(part);
         if(bleed!=null)icons.add(bleed);
         if(part.fractured())icons.add(new Icon("fracture",21,32));
@@ -105,7 +108,28 @@ public final class MedicalStatusIcons {
         List<Placement> result=new ArrayList<>();
         for(int index=0;index<count;index++) {
             int x=cx,y=cy;
-            if(horizontal||vertical) {
+            if (reserveCenter && Math.max(box.width(),box.height()) >= 32) {
+                // Leave the middle twelve pixels for !!! on every frame, even while inspecting.
+                boolean arm = box.width()>box.height();
+                int length = Math.max(box.width(),box.height()), cross = Math.min(box.width(),box.height());
+                int half = (length-12)/2;
+                boolean across = cross >= half;
+                int pairs = (count+1)/2;
+                size = Math.min(size, Math.min(Math.min(cross, half)-2, Math.max(cross, half)/pairs-1));
+                int side = index%2==0 ? -1 : 1;
+                int onSide = (count + (index%2==0 ? 1 : 0))/2;
+                int offset = (2*(index/2)-onSide+1)*(size+1)/2;
+                int along = side*(6+half/2) + (across ? 0 : offset);
+                if (arm) { x+=along; if (across) y+=offset; }
+                else { y+=along; if (across) x+=offset; }
+            } else if (part.amputated() && Math.max(box.width(),box.height()) >= 32) {
+                // Stay inside the strip between the stump and the callout line.
+                boolean arm=box.width()>box.height();
+                int stride=Math.max(box.width(),box.height())/count;
+                size=Math.min(size,Math.min(Math.min(box.width(),box.height()),stride)-2);
+                int offset=(index*2-count+1)*stride/2;
+                if(arm)x+=offset;else y+=offset;
+            } else if(horizontal||vertical) {
                 int offset=(index*2-count+1)*(size+2)/2;
                 if(horizontal)x+=offset;else y+=offset;
             } else {
@@ -125,7 +149,11 @@ public final class MedicalStatusIcons {
         return List.copyOf(result);
     }
     public static void body(GuiGraphicsExtractor graphics, BodySnapshot.PartSnapshot part, MinecraftBodyLayout.Box box) {
-        for(var p:placements(part,box)) {
+        body(graphics,part,box,false);
+    }
+    static void body(GuiGraphicsExtractor graphics, BodySnapshot.PartSnapshot part, MinecraftBodyLayout.Box box,
+            boolean reserveCenter) {
+        for(var p:placements(part,box,reserveCenter)) {
             int color=p.color();
             if(p.icon().name().startsWith("bleeding_")) {
                 float ratio=p.size()/(float)Math.max(p.icon().width(),p.icon().height());
@@ -176,15 +204,13 @@ public final class MedicalStatusIcons {
     }
 
     private static void drawDislocation(GuiGraphicsExtractor graphics,int cx,int cy,int size,int color) {
-        // A joint slipping out of its socket: two bone ends separated by a visible gap.
-        float s=size/21f;
-        int upper=Math.max(1,Math.round(13*s)),lower=Math.max(1,Math.round(11*s));
-        int shaft=Math.max(1,Math.round(5*s));
-        graphics.fill(cx-shaft/2,cy-Math.round(15*s),cx+(shaft+1)/2,cy-Math.round(3*s),color);
-        graphics.fill(cx-Math.round(6*s),cy-Math.round(18*s),cx+Math.round(7*s),cy-Math.round(12*s),color);
-        graphics.fill(cx-shaft/2,cy+Math.round(4*s),cx+(shaft+1)/2,cy+Math.round(15*s),color);
-        graphics.fill(cx-Math.round(5*s),cy+Math.round(12*s),cx+Math.round(6*s),cy+Math.round(18*s),color);
-        graphics.fill(cx-Math.round(upper/2f),cy-Math.round(1*s),cx-Math.round(2*s),cy+Math.round(2*s),color);
-        graphics.fill(cx+Math.round(2*s),cy-Math.round(1*s),cx+Math.round(lower/2f),cy+Math.round(2*s),color);
+        // Offset the two bone ends and leave a visible joint gap inside the allocated square.
+        int top = cy-size/2, bottom = top+size;
+        int thickness = Math.max(1,size/6), width = Math.max(2,size/2);
+        int left = cx-width/2-1, right = cx-width/2+1;
+        graphics.fill(cx-1,top,cx-1+thickness,cy-1,color);
+        graphics.fill(left,cy-1-thickness,left+width,cy-1,color);
+        graphics.fill(cx,cy+1,cx+thickness,bottom,color);
+        graphics.fill(right,cy+1,right+width,cy+1+thickness,color);
     }
 }

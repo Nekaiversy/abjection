@@ -17,6 +17,7 @@ import io.github.safedecimal.decayingaftermath.medical.FluidImpactTrauma;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.ItemMassPolicy;
+import io.github.safedecimal.decayingaftermath.medical.TorsoRegion;
 import io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy;
 import io.github.safedecimal.decayingaftermath.network.Try3dPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -272,7 +273,8 @@ public final class ServerMedicalSystem {
             applyDamage(player, source, rawAmount);
             return rawAmount;
         }
-        BodyPart hitPart = resolvePart(player, source);
+        BodyHit hit = resolveHit(player, source);
+        BodyPart hitPart = hit.part();
         float afterArmor = rawAmount;
         if (!source.is(DamageTypeTags.BYPASSES_ARMOR)) {
             if (source.is(DamageTypeTags.IS_EXPLOSION) || source.is(DamageTypeTags.IS_FIRE)) {
@@ -297,7 +299,7 @@ public final class ServerMedicalSystem {
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
         if (source.getEntity() != null || source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_EXPLOSION))
             io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds.onTrauma(player, mitigated);
-        applyDamageToPart(player, hitPart, source, mitigated);
+        applyDamageToPart(player, hit, source, mitigated);
         return mitigated;
     }
 
@@ -315,10 +317,11 @@ public final class ServerMedicalSystem {
 
     public static void applyDamage(ServerPlayer player, DamageSource source, float amount) {
         if (!Float.isFinite(amount) || amount <= 0) return;
-        applyDamageToPart(player, resolvePart(player, source), source, amount);
+        applyDamageToPart(player, resolveHit(player, source), source, amount);
     }
 
-    private static void applyDamageToPart(ServerPlayer player, BodyPart hitPart, DamageSource source, float amount) {
+    private static void applyDamageToPart(ServerPlayer player, BodyHit hit, DamageSource source, float amount) {
+        BodyPart hitPart = hit.part();
         if(ServerLifeSystem.berserkActive(player)&&!source.is(DamageTypes.GENERIC_KILL)&&!source.is(DamageTypes.FELL_OUT_OF_WORLD))amount*=.35f;
         BodyModel model = get(player);
         ServerAftermathSystem.rememberMood(player, model.snapshot());
@@ -351,9 +354,9 @@ public final class ServerMedicalSystem {
         } else if (source.is(DamageTypeTags.IS_PROJECTILE)) {
             boolean embedded = source.getDirectEntity() instanceof AbstractArrow
                     && !(source.getDirectEntity() instanceof ThrownTrident);
-            model.projectile(hitPart, amount, embedded);
+            model.projectile(hitPart, amount, embedded, hit.region());
         } else {
-            applyMobOrPhysicalHit(model, hitPart, source, amount);
+            applyMobOrPhysicalHit(model, hit, source, amount);
         }
         if (model.snapshot().mode() == Mode.DEAD) tryBodyTotem(player, source);
         BodySnapshot afterHit = get(player).snapshot();
@@ -364,11 +367,12 @@ public final class ServerMedicalSystem {
         syncBody(player, afterHit);
     }
 
-    private static void applyMobOrPhysicalHit(BodyModel model, BodyPart hitPart, DamageSource source, float amount) {
+    private static void applyMobOrPhysicalHit(BodyModel model, BodyHit hit, DamageSource source, float amount) {
+        BodyPart hitPart = hit.part();
         Entity attacker = source.getEntity();
         String mobId = attacker == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()).getPath();
         if (mobId.equals("cave_spider") || mobId.equals("bee") || mobId.equals("pufferfish")) {
-            model.damage(hitPart, amount, DamageKind.PUNCTURE);
+            model.damage(hitPart, amount, DamageKind.PUNCTURE, hit.region());
             model.poison(0.20f);
             model.contaminateWound(hitPart, 0.10f);
             return;
@@ -697,39 +701,43 @@ public final class ServerMedicalSystem {
         return true;
     }
 
-    private static BodyPart resolvePart(ServerPlayer player, DamageSource source) {
-        if (source.is(DamageTypeTags.DAMAGES_HELMET)) return BodyPart.HEAD;
+    private record BodyHit(BodyPart part, TorsoRegion region) {
+        BodyHit(BodyPart part) { this(part, TorsoRegion.UNKNOWN); }
+    }
+
+    private static BodyHit resolveHit(ServerPlayer player, DamageSource source) {
+        if (source.is(DamageTypeTags.DAMAGES_HELMET)) return new BodyHit(BodyPart.HEAD);
         Entity direct = source.getDirectEntity(); AABB box = player.getBoundingBox(); Vec3 hit = null;
         if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null)
             hit = box.inflate(.15).clip(direct.oldPosition(), direct.position()).orElse(direct.position());
         Entity attacker = source.getEntity();
         if (hit == null && attacker != null) {
             if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(get(player).snapshot())) {
-                return BodyPart.values()[player.getRandom().nextInt(BodyPart.values().length)];
+                return new BodyHit(BodyPart.values()[player.getRandom().nextInt(BodyPart.values().length)]);
             }
             if (attacker.getBbHeight() < 1.15f) {
                 int r = player.getRandom().nextInt(4);
-                return r == 0 ? BodyPart.TORSO : (r <= 2 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG);
+                return new BodyHit(r == 0 ? BodyPart.TORSO : (r <= 2 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG));
             }
             Vec3 eye = attacker.getEyePosition();
             hit = box.clip(eye, eye.add(attacker.getLookAngle().scale(6))).orElse(null);
             if (hit == null) hit = new Vec3(attacker.getX(), Math.clamp(eye.y, box.minY, box.maxY), attacker.getZ());
         }
-        if (hit == null) return BodyPart.TORSO;
+        if (hit == null) return new BodyHit(BodyPart.TORSO);
         double relativeHeight = Math.clamp((hit.y - box.minY) / Math.max(.01, box.maxY - box.minY), 0, 1);
         double yaw = Math.toRadians(player.getYRot());
         double side = (hit.x - player.getX()) * Math.cos(yaw) + (hit.z - player.getZ()) * Math.sin(yaw);
-        if (relativeHeight > .80) return BodyPart.HEAD;
-        if (relativeHeight < .42) return side >= 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG;
+        if (relativeHeight > .80) return new BodyHit(BodyPart.HEAD);
+        if (relativeHeight < .42) return new BodyHit(side >= 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG);
         if (Math.abs(side) > (box.maxX - box.minX) * .30)
-            return side >= 0 ? BodyPart.LEFT_ARM : BodyPart.RIGHT_ARM;
+            return new BodyHit(side >= 0 ? BodyPart.LEFT_ARM : BodyPart.RIGHT_ARM);
         if (attacker != null && !source.is(DamageTypeTags.IS_PROJECTILE)) {
             int roll = player.getRandom().nextInt(10);
-            if (roll < 2) return BodyPart.LEFT_ARM;
-            if (roll < 4) return BodyPart.RIGHT_ARM;
-            if (roll == 4 && attacker.getBbHeight() >= 2.2f) return BodyPart.HEAD;
+            if (roll < 2) return new BodyHit(BodyPart.LEFT_ARM);
+            if (roll < 4) return new BodyHit(BodyPart.RIGHT_ARM);
+            if (roll == 4 && attacker.getBbHeight() >= 2.2f) return new BodyHit(BodyPart.HEAD);
         }
-        return BodyPart.TORSO;
+        return new BodyHit(BodyPart.TORSO, TorsoRegion.fromHit(relativeHeight,side));
     }
 
     public static void save(ServerPlayer player, ValueOutput output) {

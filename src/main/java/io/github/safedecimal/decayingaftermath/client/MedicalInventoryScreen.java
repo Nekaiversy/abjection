@@ -212,7 +212,8 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,vx,vy,selected,MinecraftBodyRenderer.slim());
         MedicalOrgan organ=MedicalOrganOverlay.hover(body,vx,vy,inspected);
         BodyPart hover=organ==null?partAt(vx,vy):organ.part();
-        if (hover != null) OrganCallouts.tooltip(graphics,font,body,inspectionTooltip(body,hover,organ),
+        var details=hover==null ? PartCallouts.tooltip(body,vx,vy) : inspectionTooltip(body,hover,organ);
+        if (!details.isEmpty()) OrganCallouts.tooltip(graphics,font,body,details,
                 mouseX,mouseY,width,originY,scale);
     }
 

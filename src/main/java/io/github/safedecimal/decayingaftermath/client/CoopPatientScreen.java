@@ -138,8 +138,8 @@ public final class CoopPatientScreen extends Screen {
         var inspected=MedicalOrganOverlay.inspectedPart(body,x,y,selected,MedicalInventoryAppearance.slim(patientSkin()));
         var organ=MedicalOrganOverlay.hover(body,x,y,inspected);
         BodyPart part=organ==null?MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->body.part(p).amputated()):organ.part();
-        if(part==null)return;
-        var details=MedicalInventoryScreen.inspectionTooltip(body,part,organ);
+        var details=part==null ? PartCallouts.tooltip(body,x,y) : MedicalInventoryScreen.inspectionTooltip(body,part,organ);
+        if(details.isEmpty())return;
         var view=CoopPatientLayout.forScreen(width,g.guiHeight());
         OrganCallouts.tooltip(g,font,body,details,mx,my,width,view.y(),view.scale());
     }

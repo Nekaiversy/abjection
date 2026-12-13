@@ -97,10 +97,20 @@ then has separate cues at ten seconds remaining and on the adrenaline crash.
 Rejoining or respawning does not replay these sounds. The mod includes
 [audio credits](../src/main/resources/ABJECTION-LIFE-AUDIO.txt).
 
-In your inventory and both patient views, a line connects each critical organ
-to a diagnosis above the shoulders. Hover over the organ to highlight its label.
-Ordinary damage percentages show tissue lost. Heart and breathing percentages
-show function remaining.
+In your inventory and both patient views, lines identify injured organs and
+body parts, including minor wounds. Amber marks ordinary problems. Red marks
+critical problems. If a part has several injuries, critical ones come first.
+Hover over a label marked **+N** to see the full list. Damage percentages show
+tissue lost, while heart and breathing percentages show function remaining.
+
+On a flashing body part, all three **!!!** stay visible above the status icons.
+The white highlight advances from left to right every 0.2 seconds. Wound icons
+remain visible when you inspect the muscles or organs.
+
+At 10% remaining organ function, muscle condition or tissue integrity, the
+label border and its own **!!!** alternate between red and white every half
+second. Cardiac arrest, extreme bleeding, burns, infection and oxygen loss
+can also trigger this alert. The most urgent problem appears first.
 
 During cardiac arrest or an active fatal countdown, a translucent **SUICIDE**
 button rises from the bottom of the screen to the center over 12 seconds.
@@ -110,6 +120,28 @@ The first click stops its movement. Waiting five seconds between clicks resets
 the confirmation. Escape dismisses it until the next crisis. You can still open
 chat and, while able, the inventory. Treatment that ends the crisis cancels
 even a countdown started from this button. The separate command is unchanged.
+
+## Breathing and filtration
+
+Penetrating chest injuries can puncture either lung independently. Abdominal
+injuries can affect the kidneys, liver, stomach and intestines. Each lung
+label shows its remaining function. The torso reports overall ventilation and
+low oxygen saturation. With one functioning lung, sprinting becomes difficult
+and movement drains oxygen and stamina faster. When both lungs stop working,
+the remaining oxygen reserve runs down.
+
+Use a **chest drain** on the torso in the medical inventory. Breathing returns
+gradually. Tissue damage, bleeding and foreign objects still need separate care.
+The drain expires when the collapse has cleared.
+
+One healthy kidney can compensate for the other. When the liver or both kidneys
+fail, toxins accumulate, drugs last longer and wound infections progress faster.
+Prolonged severe impairment can also cause a gut infection. Hover over the liver
+or a kidney to check overall clearance and kidney filtration. These values are
+specific to the game.
+
+Existing saves retain their previous chest condition. Update the mod on both
+the server and the clients to sync the new examination data.
 
 ## In-game verification
 

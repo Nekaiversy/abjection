@@ -1,5 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,22 +38,37 @@ final class OrganCallouts {
         }
 
         String detail() {
-            return Component.translatable("abjection.callout." + reason, percent).getString();
+            return Component.translatable("abjection.callout." + reason, displayValue()).getString();
+        }
+
+        String displayValue() {
+            return percent == 0 && (reason.equals("damage") || reason.equals("brain") || reason.equals("gut"))
+                    ? "<1" : Integer.toString(percent);
         }
     }
     record Label(Pin pin, Report report, int x, int y, int width, int height, int lane) {
         boolean right() { return x > pin.x; }
+        boolean contains(double mx, double my) {
+            return mx >= x && mx < x + width && my >= y && my < y + height;
+        }
     }
 
     private static Report report(Pin pin, BodySnapshot body) {
         MedicalOrgan organ = pin.organ;
         String title = organ == MedicalOrgan.PANCREAS ? "abjection.callout.pancreas" : organ.titleKey();
+        if (organ.puncture(body) > 0) return new Report(title, "puncture", Math.round(100*organ.function(body)));
+        if (organ == MedicalOrgan.INTESTINES && body.survival().gutInfection() > 0
+                && (organ.condition(body) > CriticalInjury.CRITICAL || body.survival().gutInfection() >= .95f))
+            return new Report(title, "gut", Math.round(100*body.survival().gutInfection()));
         if (organ == MedicalOrgan.HEART) {
             if (body.cardiacArrest()) return new Report(title, "arrest", 0);
-            return new Report(title, "heart", Math.round(100 * body.survival().organs().cardiacFunction()));
+            if (body.racingHeart() && !CriticalInjury.extremeOrgan(body,organ)) return new Report(title, "rhythm", Math.round(body.bpm()));
+            float pump = body.survival().organs().cardiacFunction();
+            if (pump < 1) return new Report(title, "heart", Math.round(100 * pump));
         }
         float condition = organ.condition(body);
         if (condition == 0) return new Report(title, "destroyed", 100);
+        if (!CriticalInjury.organ(body,organ)) return new Report(title, "damage", Math.round((1-condition)*100));
         String reason = switch (organ) {
             case BRAIN -> "brain";
             case LIVER -> "clearance";
@@ -66,51 +82,45 @@ final class OrganCallouts {
         return new Report(title, reason, Math.round((1-condition)*100));
     }
 
+    private static boolean affected(BodySnapshot body, MedicalOrgan organ) {
+        return organ.condition(body) < 1 || organ.puncture(body) > 0
+                || organ == MedicalOrgan.HEART && (body.cardiacArrest() || body.racingHeart())
+                || organ == MedicalOrgan.INTESTINES && body.survival().gutInfection() > 0;
+    }
+
     static List<Label> layout(BodySnapshot body) {
         var labels = new ArrayList<Label>();
-        column(labels, body, LEFT, false);
-        column(labels, body, RIGHT, true);
+        column(labels, body, LEFT, false, !PartCallouts.issues(body,BodyPart.HEAD).isEmpty());
+        column(labels, body, RIGHT, true, false);
         return labels;
     }
 
-    private static void column(List<Label> labels, BodySnapshot body, List<Pin> pins, boolean right) {
-        boolean breathing = !right && body.survival().lungFunction() <= CriticalInjury.CRITICAL
-                && !CriticalInjury.organ(body, MedicalOrgan.LEFT_LUNG)
-                && !CriticalInjury.organ(body, MedicalOrgan.RIGHT_LUNG);
-        int count = 0;
+    private static void column(List<Label> labels, BodySnapshot body, List<Pin> pins, boolean right, boolean head) {
+        int count = head ? 1 : 0;
         for (Pin pin : pins) {
-            if (CriticalInjury.organ(body, pin.organ) || breathing && pin.organ == MedicalOrgan.RIGHT_LUNG) count++;
+            if (affected(body, pin.organ)) count++;
         }
         if (count == 0) return;
         int slot = Math.min(24, 50 / count);
-        int index = 0;
+        int index = head ? 1 : 0;
         for (Pin pin : pins) {
-            Report report;
-            if (breathing && pin.organ == MedicalOrgan.RIGHT_LUNG) {
-                // Joint breathing deficit, with neither lung individually damaged. Point at the airway.
-                pin = new Pin(null, 109, 57);
-                report = new Report("abjection.callout.lungs", "lung",
-                        Math.round(body.survival().lungFunction() * body.survival().organs().lungFunction() * 100));
-            } else if (CriticalInjury.organ(body, pin.organ)) report = report(pin, body);
-            else continue;
+            if (!affected(body, pin.organ)) continue;
             int y = count == 1 && pin.y > 50 ? 19 : 1 + index * slot;
-            int inset = count >= 4 ? 3 : 0;
-            labels.add(new Label(pin, report, right ? 140+inset : 1, y, (right ? 73 : 80)-inset, slot-1, index++));
+            int inset = count == 6 ? 6 : count >= 4 ? 3 : 0;
+            labels.add(new Label(pin, report(pin,body), right ? 140+inset : 1, y, (right ? 73 : 80)-inset, slot-1, index++));
         }
     }
 
-    static void draw(GuiGraphicsExtractor g, Font font, BodySnapshot body, MedicalOrgan hover) {
-        var labels = layout(body);
-        boolean highlighted = hover != null && CriticalInjury.organ(body, hover);
+    static void draw(GuiGraphicsExtractor g, Font font, BodySnapshot body, List<Label> labels,
+            MedicalOrgan hover, double mx, double my, CriticalInjury.Flash flash) {
         for (Label label : labels) {
-            boolean focus = highlighted && hover == label.pin.organ;
-            int accent = focus ? 0xFFFFE0B4 : highlighted ? 0xFFD76969 : 0xFFFF8580;
-            leader(g, label, accent);
+            boolean focus = hover == label.pin.organ || label.contains(mx,my);
+            boolean critical = CriticalInjury.organ(body,label.pin.organ);
+            boolean extreme = CriticalInjury.extremeOrgan(body,label.pin.organ);
+            int accent = focus ? 0xFFFFE0B4 : critical ? 0xFFFF8580 : 0xFFE9AF6D;
+            leader(g, label, extreme ? flash.color() : accent);
             int x = label.x, y = label.y, w = label.width, h = label.height;
-            g.fill(x, y, x+w, y+h, 0xEC180F16);
-            g.outline(x, y, w, h, focus ? accent : 0xFF955058);
-            int edge = label.right() ? x : x+w-2;
-            g.fill(edge, y, edge+2, y+h, accent);
+            w = frame(g,x,y,w,h,label.right(),focus,critical,accent,extreme ? flash : null);
             String name = Component.translatable(label.report.title).getString();
             if (h >= 15) {
                 String detail = label.report.detail();
@@ -121,15 +131,39 @@ final class OrganCallouts {
                 // Keep all organs visible even for five simultaneous injuries in one column.
                 String value = switch (label.report.reason) {
                     case "arrest" -> Component.translatable("abjection.callout.no_pulse").getString();
-                    case "heart", "lung" -> label.report.percent + "%";
-                    default -> "−" + label.report.percent + "%";
+                    case "heart" -> label.report.percent + "%";
+                    case "rhythm" -> Component.translatable("abjection.callout.unstable").getString();
+                    case "puncture" -> Component.translatable("abjection.callout.puncture_short").getString();
+                    case "gut" -> Component.translatable("abjection.callout.infection",label.report.displayValue()).getString();
+                    default -> "−" + label.report.displayValue() + "%";
                 };
-                text(g, font, name + " " + value, x+3, y+1, w-6, h-2, 0xFFFFB9AC);
+                text(g, font, name + " " + value, x+3, y+1, w-6, h-2, accent);
             }
         }
     }
 
-    private static void text(GuiGraphicsExtractor g, Font font, String line, int x, int y, int w, int h, int color) {
+    /** Return the width left for text. The alert has a dedicated strip even in a seven-pixel row. */
+    static int frame(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean right,
+            boolean focus, boolean critical, int accent, CriticalInjury.Flash alert) {
+        int background = critical ? 0xEC180F16 : 0xEC1C1612;
+        if (alert != null) background = alert.color() == CriticalInjury.RED ? 0xFA42121C : 0xFA302832;
+        g.fill(x, y, x+w, y+h, background);
+        int border = alert != null ? alert.color() : focus ? accent : critical ? 0xFF955058 : 0xFF947246;
+        g.outline(x, y, w, h, border);
+        int edge = right ? x : x+w-2;
+        g.fill(edge, y, edge+2, y+h, alert == null ? accent : border);
+        if (alert == null) return w;
+        int height = Math.min(8,h-2), top = y + (h-height)/2;
+        int dot = height >= 7 ? 2 : 1;
+        for (int i=0;i<3;i++) {
+            int left = x+w-11+i*3;
+            g.fill(left,top,left+2,top+height-dot-1,border);
+            g.fill(left,top+height-dot,left+2,top+height,border);
+        }
+        return w-10;
+    }
+
+    static void text(GuiGraphicsExtractor g, Font font, String line, int x, int y, int w, int h, int color) {
         float scale = Math.min(1, Math.min(w / (float) Math.max(1, font.width(line)), h / 8f));
         g.pose().pushMatrix();
         g.pose().translate(x, y + (h - 8 * scale) / 2);
@@ -178,11 +212,11 @@ final class OrganCallouts {
     static void tooltip(GuiGraphicsExtractor g, Font font, BodySnapshot body, List<Component> details,
             int mx, int my, int width, int originY, float scale) {
         var lines = details.stream().flatMap(line -> font.split(line, Math.max(80, Math.min(240, width-24))).stream()).toList();
-        if (layout(body).isEmpty()) {
+        if (layout(body).isEmpty() && !PartCallouts.any(body)) {
             g.setTooltipForNextFrame(font, lines, mx, my);
             return;
         }
-        int below = originY + (int)Math.ceil(103*scale) + 6;
+        int below = originY + (int)Math.ceil(128*scale) + 6;
         g.setTooltipForNextFrame(font, lines, (sw,sh,px,py,tw,th) -> new Vector2i(
                 Math.clamp(px+12+tw <= sw-6 ? px+12 : px-12-tw, 6, Math.max(6, sw-tw-6)),
                 Math.clamp(Math.max(below, py+12), 6, Math.max(6, sh-th-6))), mx, my, false);

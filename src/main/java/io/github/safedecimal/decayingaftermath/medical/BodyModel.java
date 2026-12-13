@@ -133,8 +133,13 @@ public final class BodyModel {
     }
 
     public void damage(BodyPart part, float amount, DamageKind kind) {
+        damage(part, amount, kind, TorsoRegion.UNKNOWN);
+    }
+
+    public void damage(BodyPart part, float amount, DamageKind kind, TorsoRegion region) {
         Objects.requireNonNull(part, "part");
         Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(region, "region");
         if (mode == Mode.DEAD || !Float.isFinite(amount) || amount <= 0) return;
         amount = Math.min(amount, 1000);
         int i = part.ordinal();
@@ -148,7 +153,7 @@ public final class BodyModel {
             return;
         }
         integrity[i] = unit(integrity[i] - amount * kind.tissue);
-        survival.organs().trauma(part,amount,kind);
+        survival.organs().trauma(part,amount,kind,region);
         survival.organs().constrainMuscle(part,integrity[i]);
         // Scalp cuts are not brain injury; catastrophic/Last Standing entry keeps its mechanism.
         if(part==BodyPart.HEAD&&integrity[i]>.22f
@@ -165,7 +170,7 @@ public final class BodyModel {
             internalBleeding[i]=unit(internalBleeding[i]+(amount-6)*.006f);
         if (kind==DamageKind.PUNCTURE && amount>=4) {
             foreignBodies[i]=true;
-            if (part==BodyPart.TORSO) { internalBleeding[i]=unit(internalBleeding[i]+amount*.004f); lungCollapse=unit(lungCollapse+amount*.03f); }
+            if (part==BodyPart.TORSO) internalBleeding[i]=unit(internalBleeding[i]+amount*.004f);
         }
         // A new hit can disturb a dressing but does not silently remove an applied tourniquet.
         BleedProfile wound = BleedProfile.fromImpact(kind, amount);
@@ -373,8 +378,11 @@ public final class BodyModel {
         reduceOxygen(clamped * (headSubmerged ? 0.012f : 0.0045f));
     }
     public void projectile(BodyPart part,float amount,boolean embedded) {
+        projectile(part, amount, embedded, TorsoRegion.UNKNOWN);
+    }
+    public void projectile(BodyPart part,float amount,boolean embedded,TorsoRegion region) {
         boolean existing=foreignBodies[Objects.requireNonNull(part).ordinal()];
-        damage(part,amount,DamageKind.PUNCTURE);
+        damage(part,amount,DamageKind.PUNCTURE,region);
         if(!embedded)foreignBodies[part.ordinal()]=existing;
     }
 
@@ -442,7 +450,7 @@ public final class BodyModel {
                 survival.treat(treatment,amount); blood=survival.bloodVolume();
             }
             case ICE_PACK -> coolingTicks[i]=Math.min(2400,coolingTicks[i]+Math.round(amount*1200));
-            case CHEST_DRAIN -> chestDrain=true;
+            case CHEST_DRAIN -> chestDrain=lungCollapse>0 || survival.organs().punctures().active();
             case REMOVE_FOREIGN_BODY -> foreignBodies[i]=false;
             case LOBOTOMY -> {
                 if (amount < 1) return false;
@@ -660,6 +668,11 @@ public final class BodyModel {
             survival.organs().constrainMuscle(part,integrity[i]);
             survival.organs().ischemia(part,tourniquet[i]&&tourniquetTicks[i]>1200,amputated[i]);
         }
+        survival.organs().advancePunctures(chestDrain);
+        if (chestDrain) {
+            lungCollapse=Math.max(0,lungCollapse-.0006f);
+            chestDrain=lungCollapse>0 || survival.organs().punctures().active();
+        }
         survival.setOxygenAvailability(oxygen);
         survival.tick(effectiveEnv,MedicalPhysiology.bloodLossPerTick(totalBleedFlow),sepsis(),
                 cardiacTicks<0?0:Math.clamp(blood/.5f,0,1),mode==Mode.LAST_STANDING,
@@ -669,25 +682,24 @@ public final class BodyModel {
             if(amputated[part.ordinal()])survival.organs().setMuscle(part,0,1);
         }
         blood=survival.bloodVolume();
-        if(chestDrain) lungCollapse=Math.max(0,lungCollapse-.0006f);
         drug = Math.max(0, drug - .0002f*survival.drugClearance());
         float activeDrug=survival.effectiveOpiate(drug);
         float depression = Math.clamp((activeDrug - .7f) / .6f, 0, 1.8f);
-        float breathRecovery = effectiveEnv.breathable() ? .0008f * (1 - Math.min(1, depression))*(1-lungCollapse)*survival.lungFunction() : 0;
-        oxygen = unit(oxygen + (cardiacTicks < 0 ? 0 : breathRecovery) - depression * .0012f
-                - Math.max(0, .35f - blood) * .0015f - sepsis() * .00015f
-                - (1-(1-lungCollapse)*survival.lungFunction())*.0005f - (effectiveEnv.breathable()?0:.0008f));
+        float ventilation = (1-lungCollapse)*survival.lungFunction();
+        float exchange = MedicalPhysiology.breathDelta(effectiveEnv, oxygen, ventilation, depression, cardiacTicks<0);
+        oxygen = unit(oxygen + exchange - depression * .0012f
+                - Math.max(0, .35f - blood) * .0015f - sepsis() * .00015f);
         if (moving && oxygen < .7f) oxygen = unit(oxygen - (sprinting ? .00018f : .00006f));
         boolean exertion = moving && mode != Mode.UNCONSCIOUS;
-        float recovery = exertion || cardiacTicks < 0 ? 0 : .0007f * oxygen * survival.oxygenDelivery(1-lungCollapse)
+        float recovery = exertion || cardiacTicks < 0 ? 0 : .0007f * survival.oxygenatedFlow(Math.min(oxygen,ventilation))
                 * Math.min(1,survival.hydration()*2)*Math.min(1,survival.nutrition()*2)*(1-survival.fatigue()*.7f);
         if (voluntarySleeping && cardiacTicks >= 0) recovery = Math.max(recovery, .00085f);
         float load=1+Math.max(0,effectiveEnv.encumbrance()-.5f)*.6f;
-        energy = unit(energy + recovery - (exertion ? sprinting ? .0012f : .00035f : 0)*load
+        energy = unit(energy + recovery - (exertion ? sprinting ? .0012f : .00035f : 0)*load*(2-ventilation)
                 - Math.max(0,activeDrug-.3f)*.00012f - sepsis()*.00018f - survival.systemicStress()*.00018f);
         if(survival.nutrition()<.08f) energy=unit(energy-.0001f);
         if(mode!=Mode.LAST_STANDING&&mode!=Mode.DYING) {
-            float delivery=cardiacTicks<0?(cprSupportTicks>0?.30f*oxygen*Math.clamp(blood/.5f,0,1):0):oxygen*survival.oxygenDelivery(1-lungCollapse)*Math.clamp(blood/.5f,0,1);
+            float delivery=cardiacTicks<0?(cprSupportTicks>0?.30f*oxygen*Math.clamp(blood/.5f,0,1):0):survival.oxygenatedFlow(oxygen);
             brainHealth=BrainPhysiology.advance(brainHealth,delivery,survival.nutrition(),survival.hydration(),
                     survival.systemicStress(),!moving||effectiveEnv.sleeping());
         }
@@ -842,7 +854,7 @@ public final class BodyModel {
     public boolean cprCompression() {
         if(mode==Mode.DEAD||cardiacTicks>=0)return false;
         cprSupportTicks=12;
-        if(lastEnvironment.breathable())oxygen=Math.max(oxygen,Math.min(.55f,oxygen+.008f));
+        if(lastEnvironment.breathable())oxygen=Math.max(oxygen,Math.min(.55f,oxygen+.008f*(1-lungCollapse)*survival.lungFunction()));
         return true;
     }
 
@@ -923,7 +935,9 @@ public final class BodyModel {
         boolean treated = disinfectionTicks[i] > 0;
         if (infection[i] == 0 && (treated || !canIncubate(i)
                 || infectionAgeTicks[i] < WoundInfection.INCUBATION_TICKS)) return 0;
-        return WoundInfection.localDelta(treated, foreignBodies[i]) - .000075f * survival.antibioticAction();
+        float change = WoundInfection.localDelta(treated, foreignBodies[i]);
+        if (change > 0) change *= 1 + survival.infectionPressure();
+        return change - .000075f * survival.antibioticAction();
     }
 
     public BodySnapshot snapshot() {
@@ -991,6 +1005,7 @@ public final class BodyModel {
         recovered.lobotomized = lobotomized;
         recovered.setDiscoveredChemRecipes(this.discoveredChemRecipes);
         recovered.survival = SurvivalModel.restore(survival.save(totalInternalBleeding(), 1 - lungCollapse));
+        recovered.chestDrain = chestDrain && recovered.survival.organs().punctures().active();
         recovered.survival.mental().onNearDeath(0.25f);
         recovered.blood = Math.max(.5f, old.blood());
         recovered.reconcileBlood();
@@ -1061,8 +1076,9 @@ public final class BodyModel {
             model.dislocated[i]=false;model.dislocationHealing[i]=0;
             model.fractured[i]=false;model.boneHealing[i]=0;
         }
-        model.lungCollapse=wounds.lungCollapse(); model.chestDrain=wounds.chestDrain();
+        model.lungCollapse=wounds.lungCollapse();
         model.survival=SurvivalModel.restore(state.survivalState());
+        model.chestDrain=wounds.chestDrain() && (model.lungCollapse>0 || model.survival.organs().punctures().active());
         model.blood=model.survival.bloodVolume();
         model.validateDyingState();
         return model;
@@ -1288,7 +1304,8 @@ public final class BodyModel {
     private float totalBleeding() { float sum = 0; for (var profile : bleeding) sum += profile.flow();return sum+totalInternalBleeding(); }
     private float totalInternalBleeding(){float sum=0;for(float value:internalBleeding)sum+=value;return sum;}
     private float sepsis() {
-        float sum=0,maximum=0;for(float value:infection){sum+=value;maximum=Math.max(maximum,value);}
+        float sum=survival.gutInfection(),maximum=sum;
+        for(float value:infection){sum+=value;maximum=Math.max(maximum,value);}
         return MedicalPhysiology.sepsis(sum,maximum);
     }
     private float limbPain(int i) { return anestheticTicks[i] > 0 ? 0 : localPain[i]; }
@@ -1296,9 +1313,10 @@ public final class BodyModel {
         if (mode == Mode.DEAD || cardiacTicks < 0) return 0;
         float reserves = Math.min(Math.min(unit(oxygen / .8f), unit(blood / .6f)), unit(vitalIntegrity() / .35f));
         float neural=mode==Mode.LAST_STANDING||mode==Mode.DYING?1:Math.min(brainHealth,lobotomized?.84f:1);
+        // Breathing changes the oxygen reserve over time. An abrupt puncture must not erase it.
         return unit(neural * reserves * (1 - effectivePain() * .35f)
                 * (1 - Math.min(1, survival.effectiveOpiate(drug)) * .45f) * (1 - sepsis() * .4f)
-                * Math.max(.1f,survival.oxygenDelivery(1-lungCollapse))*(1-survival.systemicStress()*.45f));
+                * Math.max(.1f,survival.oxygenatedFlow(1))*(1-survival.systemicStress()*.45f));
     }
     private float effectivePain() {
         float sum = 0, maximum = 0;

@@ -25,11 +25,10 @@ final class MedicalInventoryAppearance {
     static boolean slim(PlayerSkin skin) {return skin!=null&&skin.model()==PlayerModelType.SLIM;}
 
     static void body(GuiGraphicsExtractor graphics,Font font,BodySnapshot body,PlayerSkin skin,BodyPart selected,double mouseX,double mouseY) {
-        body(graphics,body,skin,selected,mouseX,mouseY,CriticalInjury.Flash.at(System.nanoTime()));
-        OrganCallouts.draw(graphics, font, body, MedicalOrganOverlay.hover(body, mouseX, mouseY));
+        body(graphics,font,body,skin,selected,mouseX,mouseY,CriticalInjury.Flash.at(System.nanoTime()));
     }
 
-    static void body(GuiGraphicsExtractor graphics,BodySnapshot body,PlayerSkin skin,BodyPart selected,
+    static void body(GuiGraphicsExtractor graphics,Font font,BodySnapshot body,PlayerSkin skin,BodyPart selected,
             double mouseX,double mouseY,CriticalInjury.Flash flash) {
         boolean slim=slim(skin);
         for(BodyPart part:BodyPart.values()) {
@@ -64,10 +63,35 @@ final class MedicalInventoryAppearance {
                 int color=condition.bandageSoak()>=.15f||condition.bleeding()>.002f?0xCCF08A8E:0xCCE8E5DC;
                 graphics.fill(b.x(),b.y()+b.height()/3,b.x()+b.width(),b.y()+b.height()*2/3,color);
             }
-            if (!critical) MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFFFFFFFF:0xFFB8B8B8);
-            // The center is shared by the warning and wound icons. Keep the cutaway unobstructed on inspection.
-            if (!inspecting && (!critical || !flash.marker())) MedicalStatusIcons.body(graphics,condition,b);
-            if (critical) CriticalInjury.draw(graphics,b,flash,inspecting);
+            if (critical) CriticalInjury.outline(graphics,b,flash,inspecting);
+            else MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFFFFFFFF:0xFFB8B8B8);
         }
+        if (font != null) {
+            var organs = OrganCallouts.layout(body);
+            var parts = PartCallouts.layout(body,organs);
+            OrganCallouts.draw(graphics,font,body,organs,MedicalOrganOverlay.hover(body,mouseX,mouseY,inspected),mouseX,mouseY,flash);
+            PartCallouts.draw(graphics,font,body,parts,slim,mouseX,mouseY,flash);
+        }
+        // Leaders run across the shoulders. Paint every status icon above them, then add !!! last.
+        for (BodyPart part : BodyPart.values()) {
+            var condition=body.part(part);
+            var box=MinecraftBodyLayout.visibleBox(part,slim,condition.amputated());
+            boolean critical=CriticalInjury.part(body,part);
+            var icons=condition.amputated() ? stumpIcons(part,slim,box) : box;
+            MedicalStatusIcons.body(graphics,condition,icons,critical && !condition.amputated());
+            if (critical) CriticalInjury.marks(graphics,box,flash);
+        }
+    }
+
+    /** Keep the tiny stump free for the warning. Its missing limb leaves a clear strip for status icons. */
+    static MinecraftBodyLayout.Box stumpIcons(BodyPart part, boolean slim, MinecraftBodyLayout.Box stump) {
+        var full = MinecraftBodyLayout.box(part,slim);
+        if (part.isArm()) {
+            int x = part == BodyPart.RIGHT_ARM ? full.x() : stump.x()+stump.width()+2;
+            return new MinecraftBodyLayout.Box(x,full.y(),full.width()-stump.width()-2,full.height());
+        }
+        if (part.isLeg()) return new MinecraftBodyLayout.Box(full.x(),stump.y()+stump.height()+2,
+                full.width(),full.height()-stump.height()-2);
+        return full;
     }
 }

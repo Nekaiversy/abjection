@@ -15,6 +15,8 @@ public final class MedicalSituationSoundState {
         if (body.mode() == BodySnapshot.Mode.DYING) return new Volumes(0, 0, 0, 1);
         float pain = body.pain() > .6f ? Math.clamp((body.pain() - .6f) / .25f * .8f + .2f, 0, 1) : 0;
         float exhausted = body.energy() < .5f ? Math.clamp(1 - body.energy() * 2, 0, 1) : 0;
+        if (body.survival().ventilation() < .65f && body.survival().ventilation() > 0)
+            exhausted = Math.max(exhausted, 1 - body.survival().ventilation());
         float tired = body.energy() < .25f ? Math.clamp(1 - body.energy() * 4, 0, 1) : 0;
         boolean deteriorating=body.mode()!=BodySnapshot.Mode.LAST_STANDING
                 &&(body.mode()==BodySnapshot.Mode.UNCONSCIOUS||body.cardiacArrest()||body.oxygen()<.65f||body.blood()<.4f

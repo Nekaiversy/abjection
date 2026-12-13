@@ -24,6 +24,8 @@ class MedicalOrganOverlayTest {
     private record Fill(int x0, int y0, int x1, int y1, int color) {}
     private static final class Graphics extends GuiGraphicsExtractor {
         List<Fill> fills;
+        List<String> icons;
+        int fillsAtLastIcon;
         private Graphics() { super(null, null, 0, 0); }
         static Graphics create() throws Exception {
             // Test-only constructor bypass: the renderer uses fills, with no live client or GPU.
@@ -31,10 +33,52 @@ class MedicalOrganOverlayTest {
             access.setAccessible(true);
             var graphics = (Graphics) ((Unsafe) access.get(null)).allocateInstance(Graphics.class);
             graphics.fills = new ArrayList<>();
+            graphics.icons = new ArrayList<>();
             return graphics;
+        }
+        @Override public void blit(net.minecraft.client.gui.GuiPipeline pipeline, net.minecraft.resources.Identifier id,
+                int x, int y, float u, float v, int w, int h, int sw, int sh, int tw, int th, int color) {
+            icons.add(id.getPath()+"@"+x+","+y+","+w+","+h);
+            fillsAtLastIcon = fills.size();
         }
         @Override public void fill(int x0, int y0, int x1, int y1, int color) {
             fills.add(new Fill(x0, y0, x1, y1, color));
+        }
+        @Override public void outline(int x,int y,int w,int h,int color) {
+            fill(x,y,x+w,y+1,color);
+            fill(x,y+h-1,x+w,y+h,color);
+            fill(x,y,x+1,y+h,color);
+            fill(x+w-1,y,x+w,y+h,color);
+        }
+    }
+
+    @Test void extremeFramesReserveSpaceForAllThreeMarksInEveryRowSizeAndFlashWithoutGaps() throws Exception {
+        for (int height : new int[]{7,9,11,15,18,23,27}) for (boolean right:new boolean[]{true,false}) {
+            int x=1,y=4,w=66;
+            for (boolean focused:new boolean[]{false,true}) {
+                var ordinary=Graphics.create();
+                assertEquals(w,OrganCallouts.frame(ordinary,x,y,w,height,right,focused,true,0xFFFF8580,null));
+                assertEquals(6,ordinary.fills.size());
+                for (int ms=0;ms<3000;ms+=50) {
+                    var g=Graphics.create();
+                    var flash=CriticalInjury.Flash.at(ms*1_000_000L);
+                    int textWidth=OrganCallouts.frame(g,x,y,w,height,right,focused,true,0xFFFF8580,flash);
+                    int color = ms/500%2==0 ? CriticalInjury.RED : CriticalInjury.WHITE;
+                    assertTrue(g.fills.contains(new Fill(x,y,x+w,y+1,color)));
+                    assertEquals(12,g.fills.size());
+                    for (int i=0;i<3;i++) {
+                        var bar=g.fills.get(6+i*2);
+                        var dot=g.fills.get(7+i*2);
+                        assertEquals(color,bar.color);
+                        assertEquals(color,dot.color);
+                        assertEquals(x+w-11+3*i,bar.x0);
+                        assertEquals(bar.x0,dot.x0);
+                        assertTrue(bar.y0>y && bar.y1>bar.y0 && dot.y0>bar.y1 && dot.y1<y+height);
+                        assertTrue(bar.x0>=x+textWidth-2 && dot.x1<=x+w-2);
+                        assertTrue(bar.x1-bar.x0==2 && dot.x1-dot.x0==2);
+                    }
+                }
+            }
         }
     }
 
@@ -125,23 +169,107 @@ class MedicalOrganOverlayTest {
             for (boolean stump : new boolean[]{true,false}) {
                 var box = MinecraftBodyLayout.visibleBox(part,slim,stump);
                 int cx = box.x()+box.width()/2, cy = box.y()+box.height()/2;
-                for (int phase : new int[]{0, 320, 500, 820, 1000}) {
+                for (int phase : new int[]{0, 199, 200, 319, 320, 399, 400, 499, 500, 599, 600, 820, 1000, 1199, 1200}) {
                     var g = Graphics.create();
                     var flash = CriticalInjury.Flash.at(phase*1_000_000L);
-                    CriticalInjury.draw(g,box,flash,false);
+                    CriticalInjury.outline(g,box,flash,false);
+                    CriticalInjury.marks(g,box,flash);
                     int color = phase >= 500 && phase < 1000 ? CriticalInjury.WHITE : CriticalInjury.RED;
                     assertTrue(g.fills.contains(new Fill(box.x(),box.y(),box.x()+box.width(),box.y()+1,color)));
                     for (var f : g.fills) {
                         assertTrue(box.contains(f.x0, f.y0) && box.contains(f.x1-1,f.y1-1));
                     }
-                    for (int x : new int[]{cx-5,cx-1,cx+3}) {
-                        boolean visible = phase % 500 == 0;
-                        assertEquals(visible, g.fills.contains(new Fill(x,cy-4,x+2,cy+1,color)));
-                        assertEquals(visible, g.fills.contains(new Fill(x,cy+2,x+2,cy+4,color)));
+                    assertEquals(phase/200%3,flash.lit());
+                    for (int i=0;i<3;i++) {
+                        int x=cx-5+4*i,mark=flash.markColor(i);
+                        assertTrue((mark>>>24)>0);
+                        assertEquals(i==phase/200%3,mark==CriticalInjury.WHITE);
+                        assertTrue(g.fills.contains(new Fill(x,cy-4,x+2,cy+1,mark)));
+                        assertTrue(g.fills.contains(new Fill(x,cy+2,x+2,cy+4,mark)));
                     }
                 }
             }
         }
+    }
+
+    @Test void woundIconsAreStableUnderEveryMarkAndOnInspection() throws Exception {
+        var part=BodyPart.RIGHT_ARM;
+        var model=new BodyModel();
+        model.survival().organs().setMuscle(part,.2f,0);
+        model.adminSetPart(part,"infection",.88f);
+        model.adminSetPart(part,"bleeding",.7f);
+        model.adminSetFracture(part,true);
+        model.treat(part,TreatmentKind.ANTISEPTIC,1);
+        var body=model.snapshot();
+        List<String> baseline=null;
+        for (int ms=0;ms<3000;ms+=50) {
+            var flash=CriticalInjury.Flash.at(ms*1_000_000L);
+            for(int hover:new int[]{-1,70}) {
+                var g=Graphics.create();
+                MedicalInventoryAppearance.body(g,null,body,null,null,hover,60,flash);
+                assertEquals(5,g.icons.size()); // droplet, vessel type, fracture, infection, antiseptic
+                if (baseline==null) baseline=List.copyOf(g.icons);
+                assertEquals(baseline,g.icons);
+                var top=g.fills.subList(g.fillsAtLastIcon,g.fills.size());
+                for(int i=0;i<3;i++) {
+                    int x=65+i*4;
+                    assertTrue(top.contains(new Fill(x,56,x+2,61,flash.markColor(i))));
+                    assertTrue(top.contains(new Fill(x,62,x+2,64,flash.markColor(i))));
+                }
+                assertTrue(top.stream().noneMatch(f -> f.x1-f.x0>2),"no opaque marker backdrop");
+            }
+        }
+    }
+
+    @Test void labelsAndLeadersAvoidEquipmentAndControlsWithEveryPartAndOrganInjured() throws Exception {
+        for (boolean stump:new boolean[]{false,true}) for (boolean slim:new boolean[]{false,true}) {
+            var model=new BodyModel();
+            for(var part:BodyPart.values()) {
+                if (part.isLimb() && stump) model.amputate(part);
+                else model.adminSetPart(part,"burn",.9f);
+            }
+            for(var type:OrganType.values())model.survival().organs().setHealth(type,.2f);
+            var body=model.snapshot().withBrainHealth(.15f);
+            var organs=OrganCallouts.layout(body);
+            var parts=PartCallouts.layout(body,organs);
+            assertEquals(10,organs.size());
+            assertEquals(6,parts.size());
+            var panels=new ArrayList<Fill>();
+            var graphics=Graphics.create();
+            for(var label:organs) {
+                panels.add(new Fill(label.x(),label.y(),label.x()+label.width(),label.y()+label.height(),0));
+                OrganCallouts.leader(graphics,label,0xFFFF8580);
+            }
+            for(var label:parts) {
+                var box=MinecraftBodyLayout.visibleBox(label.part(),slim,body.part(label.part()).amputated());
+                assertTrue(label.critical());
+                panels.add(new Fill(label.x(),label.y(),label.x()+label.width(),label.y()+label.height(),0));
+                int begin=graphics.fills.size();
+                PartCallouts.leader(graphics,label,box,0xFFFF8580);
+                var path=graphics.fills.subList(begin,graphics.fills.size());
+                var pin=path.getLast();
+                assertEquals(0xFFFFFFFF,pin.color);
+                assertTrue(box.contains(pin.x0,pin.y0));
+                assertTrue(path.stream().anyMatch(f -> overlaps(f,panels.getLast())),label.part().name());
+            }
+            for(var panel:panels)for(var other:panels)if(panel!=other) assertFalse(overlaps(panel,other));
+            graphics.fills.addAll(panels);
+            for(var f:graphics.fills) {
+                assertTrue(f.x0>=0 && f.x1<=224 && f.y0>=0 && f.y1<=148 && f.x0<f.x1 && f.y0<f.y1);
+                for(int slot=0;slot<=45;slot++) {
+                    var p=MedicalInventoryLayout.slot(slot);
+                    if (overlaps(f,new Fill(p.x()-1,p.y()-1,p.x()+17,p.y()+17,0)))
+                        fail("Slot " + slot + " covered by " + f);
+                }
+                assertFalse(overlaps(f,new Fill(178,130,256,152,0)));
+                assertFalse(overlaps(f,new Fill(0,128,92,151,0)));
+                assertFalse(overlaps(f,new Fill(215,19,260,29,0)));
+            }
+        }
+    }
+
+    private static boolean overlaps(Fill a,Fill b) {
+        return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
     }
 
     @Test void cutawayFlashesOnlyTheDamagedOrgansAndMusclesIncludingUnderDressings() throws Exception {
@@ -153,14 +281,14 @@ class MedicalOrganOverlayTest {
         var body = model.snapshot();
         for (int color : new int[]{CriticalInjury.RED, CriticalInjury.WHITE}) {
             var g = Graphics.create();
-            var flash = new CriticalInjury.Flash(color,false);
-            MedicalInventoryAppearance.body(g,body,null,null,112,65,flash);
+            var flash = new CriticalInjury.Flash(color,0);
+            MedicalInventoryAppearance.body(g,null,body,null,null,112,65,flash);
             assertTrue(g.fills.contains(new Fill(111,60,112,61,color)), "damaged heart");
             assertFalse(g.fills.contains(new Fill(100,55,101,56,color)), "healthy right lung");
             assertTrue(g.fills.contains(new Fill(46,52,94,53,color)), "right arm outline");
             assertFalse(g.fills.contains(new Fill(126,52,174,53,color)), "healthy left arm");
             var arm = Graphics.create();
-            MedicalInventoryAppearance.body(arm,body,null,null,66,59,flash);
+            MedicalInventoryAppearance.body(arm,null,body,null,null,66,59,flash);
             assertTrue(arm.fills.stream().anyMatch(f -> f.color==color && f.x0==66 && f.y0==55));
             assertFalse(arm.fills.stream().anyMatch(f -> f.x0==46 && f.color==0xCCE8E5DC));
         }
@@ -220,9 +348,17 @@ class MedicalOrganOverlayTest {
         assertEquals("damage",damage.report().reason());
         assertEquals(70,damage.report().percent());
         model.survival().organs().setHealth(OrganType.RIGHT_KIDNEY,.60f);
-        assertEquals("filtration",OrganCallouts.layout(model.snapshot()).getFirst().report().reason());
+        var kidneys = OrganCallouts.layout(model.snapshot());
+        assertEquals(2,kidneys.size());
+        var right = kidneys.stream().filter(l -> l.pin().organ() == MedicalOrgan.RIGHT_KIDNEY).findFirst().orElseThrow();
+        assertEquals("damage",right.report().reason());
+        assertEquals(40,right.report().percent());
+        var left = kidneys.stream().filter(l -> l.pin().organ() == MedicalOrgan.LEFT_KIDNEY).findFirst().orElseThrow();
+        assertEquals("filtration",left.report().reason());
+        assertEquals(70,left.report().percent());
         model.survival().organs().setHealth(OrganType.LEFT_KIDNEY,0);
-        assertEquals("destroyed", OrganCallouts.layout(model.snapshot()).getFirst().report().reason());
+        assertEquals("destroyed", OrganCallouts.layout(model.snapshot()).stream()
+                .filter(l -> l.pin().organ() == MedicalOrgan.LEFT_KIDNEY).findFirst().orElseThrow().report().reason());
         assertTrue(OrganCallouts.layout(healthy).isEmpty());
         model.reset();
         assertTrue(OrganCallouts.layout(model.snapshot()).isEmpty());
