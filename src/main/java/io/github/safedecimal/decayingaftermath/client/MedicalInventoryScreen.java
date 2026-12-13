@@ -211,18 +211,16 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         }
         BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,vx,vy,selected,MinecraftBodyRenderer.slim());
         MedicalOrgan organ=MedicalOrganOverlay.hover(body,vx,vy,inspected);
-        if(organ!=null) {
-            var details=new ArrayList<>(organ.tooltip(body));
-            details.addAll(bodyTooltip(organ.part(),body.part(organ.part())));
-            setBodyTooltip(graphics,details,mouseX,mouseY);
-            return;
-        }
-        BodyPart hover=partAt(vx,vy);
-        if(hover!=null) {
-            var details=new ArrayList<>(muscleTooltip(hover,body));
-            details.addAll(bodyTooltip(hover,body.part(hover)));
-            setBodyTooltip(graphics,details,mouseX,mouseY);
-        }
+        BodyPart hover=organ==null?partAt(vx,vy):organ.part();
+        if (hover != null) setBodyTooltip(graphics,inspectionTooltip(body,hover,organ),mouseX,mouseY);
+    }
+
+    static List<Component> inspectionTooltip(BodySnapshot body,BodyPart part,MedicalOrgan organ) {
+        var details = new ArrayList<Component>();
+        CriticalInjury.warnings(details,body,part,CriticalInjury.Flash.at(System.nanoTime()).color());
+        details.addAll(organ != null ? organ.tooltip(body) : muscleTooltip(part,body));
+        details.addAll(bodyTooltip(part,body.part(part)));
+        return details;
     }
 
     private void setBodyTooltip(GuiGraphicsExtractor graphics,List<Component> details,int mouseX,int mouseY) {

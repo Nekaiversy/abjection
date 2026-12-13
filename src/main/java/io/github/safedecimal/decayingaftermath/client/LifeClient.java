@@ -44,12 +44,19 @@ public final class LifeClient {
         int hudWidth=state==null?110:state.capacity()>10?55:state.capacity()*11;
         return XaeroLifeHud.corner(width,height,hudWidth);
     }
+    static boolean finishedSpectatorNotice(boolean banOnZero, int animation, double seconds) {
+        return !banOnZero && (animation != 3 || seconds >= 7.5);
+    }
     public static void extract(GuiGraphicsExtractor g) {
         if(state==null||!state.enabled()||Minecraft.getInstance().player==null)return;
         double t=(System.nanoTime()-animationStart)/1e9;
         if(animation==3&&state.remaining()>0&&t>4.2)animation=0;
         if(animation==2&&t>1.3)animation=0;
         boolean zero=state.remaining()==0;
+        if (zero && finishedSpectatorNotice(state.banOnZero(),animation,t)) {
+            animation=0;
+            return;
+        }
         if(Minecraft.getInstance().gui.hud.isHidden()&&animation==0&&!zero)return;
         int[] corner=corner(g.guiWidth(),g.guiHeight());
         if(animation==5){

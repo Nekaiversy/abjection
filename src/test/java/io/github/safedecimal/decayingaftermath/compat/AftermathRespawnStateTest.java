@@ -32,6 +32,20 @@ class AftermathRespawnStateTest {
     @Test void copyFromDoesNotPreserveADeadMedicalBody() throws Exception {
         assertTrue(source("server/ServerMedicalSystem.java").contains("alive && get(oldPlayer).mode()!=Mode.DEAD"));
     }
+    @Test void exhaustedSpectatorsCanFlyWithoutRegainingActionsOrEscapingTheDeathCamera() throws Exception {
+        var system = source("server/ServerMedicalSystem.java");
+        assertTrue(system.contains("player.isSpectator() ? !ServerAftermathSystem.active(player) : canAct(player)"));
+        assertTrue(system.contains("if (ServerLifeSystem.exhausted(player)) return false;"));
+        var mixin = source("mixin/UnconsciousPacketMixin.java");
+        for (var packet : new String[]{"handleMovePlayer", "handlePlayerInput", "handleInteract", "handleUseItemOn"}) {
+            int start = mixin.indexOf("\"" + packet + "\"");
+            assertTrue(start >= 0);
+            int end = mixin.indexOf("@Inject",start);
+            var handler = mixin.substring(start,end < 0 ? mixin.length() : end);
+            boolean movement = packet.equals("handleMovePlayer") || packet.equals("handlePlayerInput");
+            assertTrue(handler.contains(movement ? "ServerMedicalSystem.canMove(player)" : "ServerMedicalSystem.canAct(player)"));
+        }
+    }
     @Test void leavingSceneRestoresCameraOwnershipAndDoesNotLockOnStaleHealth() throws Exception {
         String code=source("client/AftermathClient.java");
         assertTrue(code.contains("client.setCameraEntity(client.player)"));

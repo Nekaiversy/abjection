@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import io.github.safedecimal.decayingaftermath.medical.MedicalDeathPolicy;
 import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -447,6 +448,17 @@ public final class MedicalClient {
             if(ring.cardiacArrest()) graphics.centeredText(client.font,
                     Component.translatable("abjection.defib.arrest",(-ring.cardiacTicks()+19)/20).getString(),
                     graphics.guiWidth()/2,Math.max(3,box.y()-13),color(Math.max(4d / 255, alpha), 0xF19486));
+            else if (ring.mode() == BodySnapshot.Mode.DYING) {
+                String reason = switch (MedicalDeathPolicy.crisis(ring)) {
+                    case HEAD -> "abjection.crisis.head";
+                    case TORSO -> "abjection.crisis.torso";
+                    case OXYGEN -> "abjection.crisis.oxygen";
+                    case BLOOD -> "abjection.crisis.blood";
+                    case NONE -> null;
+                };
+                if (reason != null) graphics.centeredText(client.font, Component.translatable(reason).getString(),
+                        graphics.guiWidth()/2, Math.max(3,box.y()-13), color(alpha, 0xFF9999));
+            }
             // Blackout feedback belongs to the world HUD, not to an inventory screen.
             if (alpha>0) {
                 for (int column = 0; column < CONSCIOUSNESS_ECG.width(); column++) {

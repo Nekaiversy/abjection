@@ -3,6 +3,8 @@ package io.github.safedecimal.decayingaftermath.client;
 import io.github.safedecimal.decayingaftermath.medical.BodyModel;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import io.github.safedecimal.decayingaftermath.medical.OrganType;
+import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import java.awt.Color;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -116,6 +118,52 @@ class MedicalOrganOverlayTest {
         assertEquals(MedicalOrgan.LEFT_LUNG, MedicalOrganOverlay.hover(body, 120.5, 60.5));
         assertEquals(MedicalOrgan.RIGHT_KIDNEY, MedicalOrganOverlay.hover(body, 99.5, 83.5));
         assertEquals(MedicalOrgan.LEFT_KIDNEY, MedicalOrganOverlay.hover(body, 123.5, 83.5));
+    }
+
+    @Test void threeFlashingExclamationMarksAreCenteredEvenOnSlimArmsAndStumps() throws Exception {
+        for (boolean slim : new boolean[]{true,false}) for (BodyPart part : BodyPart.values()) {
+            for (boolean stump : new boolean[]{true,false}) {
+                var box = MinecraftBodyLayout.visibleBox(part,slim,stump);
+                int cx = box.x()+box.width()/2, cy = box.y()+box.height()/2;
+                for (int phase : new int[]{0, 320, 500, 820, 1000}) {
+                    var g = Graphics.create();
+                    var flash = CriticalInjury.Flash.at(phase*1_000_000L);
+                    CriticalInjury.draw(g,box,flash,false);
+                    int color = phase >= 500 && phase < 1000 ? CriticalInjury.WHITE : CriticalInjury.RED;
+                    assertTrue(g.fills.contains(new Fill(box.x(),box.y(),box.x()+box.width(),box.y()+1,color)));
+                    for (var f : g.fills) {
+                        assertTrue(box.contains(f.x0, f.y0) && box.contains(f.x1-1,f.y1-1));
+                    }
+                    for (int x : new int[]{cx-5,cx-1,cx+3}) {
+                        boolean visible = phase % 500 == 0;
+                        assertEquals(visible, g.fills.contains(new Fill(x,cy-4,x+2,cy+1,color)));
+                        assertEquals(visible, g.fills.contains(new Fill(x,cy+2,x+2,cy+4,color)));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void cutawayFlashesOnlyTheDamagedOrgansAndMusclesIncludingUnderDressings() throws Exception {
+        var model = new BodyModel();
+        model.survival().organs().setHealth(OrganType.HEART,.18f);
+        model.survival().organs().setMuscle(BodyPart.RIGHT_ARM,.2f,0);
+        model.treat(BodyPart.TORSO,TreatmentKind.BANDAGE,1);
+        model.treat(BodyPart.RIGHT_ARM,TreatmentKind.BANDAGE,1);
+        var body = model.snapshot();
+        for (int color : new int[]{CriticalInjury.RED, CriticalInjury.WHITE}) {
+            var g = Graphics.create();
+            var flash = new CriticalInjury.Flash(color,false);
+            MedicalInventoryAppearance.body(g,body,null,null,112,65,flash);
+            assertTrue(g.fills.contains(new Fill(111,60,112,61,color)), "damaged heart");
+            assertFalse(g.fills.contains(new Fill(100,55,101,56,color)), "healthy right lung");
+            assertTrue(g.fills.contains(new Fill(46,52,94,53,color)), "right arm outline");
+            assertFalse(g.fills.contains(new Fill(126,52,174,53,color)), "healthy left arm");
+            var arm = Graphics.create();
+            MedicalInventoryAppearance.body(arm,body,null,null,66,59,flash);
+            assertTrue(arm.fills.stream().anyMatch(f -> f.color==color && f.x0==66 && f.y0==55));
+            assertFalse(arm.fills.stream().anyMatch(f -> f.x0==46 && f.color==0xCCE8E5DC));
+        }
     }
 
     @Test void cpuPreviewUsesActualNativeRendererFillCalls() throws Exception {

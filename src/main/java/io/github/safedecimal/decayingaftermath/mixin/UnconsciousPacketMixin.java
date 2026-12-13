@@ -33,14 +33,21 @@ public abstract class UnconsciousPacketMixin {
             target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)
     private void decayingAftermath$blockUnconsciousMovement(CallbackInfo ci) {
-        if (!ServerMedicalSystem.canAct(player)) {
+        if (!ServerMedicalSystem.canMove(player)) {
             // Correct the client as well as refusing its movement, so a modified client cannot walk while unconscious.
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
             ci.cancel();
         }
     }
 
-    @Inject(method = {"handleInteract", "handlePlayerAction", "handleUseItem", "handleUseItemOn", "handlePlayerInput"},
+    @Inject(method = "handlePlayerInput", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+            shift = At.Shift.AFTER), cancellable = true)
+    private void abjection$blockUnconsciousInput(CallbackInfo ci) {
+        if (!ServerMedicalSystem.canMove(player)) ci.cancel();
+    }
+
+    @Inject(method = {"handleInteract", "handlePlayerAction", "handleUseItem", "handleUseItemOn"},
             at = @At(value = "INVOKE",
             target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)

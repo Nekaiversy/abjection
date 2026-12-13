@@ -956,6 +956,12 @@ public final class BodyModel {
 
     /** Snapshot-only restore is conservative; use SavedState to preserve all treatment timers. */
     public static BodyModel restore(BodySnapshot snapshot) {
+        BodyModel model = fromSnapshot(snapshot);
+        model.validateDyingState();
+        return model;
+    }
+
+    private static BodyModel fromSnapshot(BodySnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         BodyModel model = new BodyModel();
         model.loadSnapshot(snapshot);
@@ -1022,7 +1028,7 @@ public final class BodyModel {
 
     public static BodyModel restoreState(SavedState state) {
         Objects.requireNonNull(state, "state");
-        BodyModel model = restore(state.snapshot());
+        BodyModel model = fromSnapshot(state.snapshot());
         model.setDiscoveredChemRecipes(state.discoveredChemRecipes());
         model.lobotomized = state.lobotomized();
         copyTimers(state.careTicks(), model.careTicks);
@@ -1058,6 +1064,7 @@ public final class BodyModel {
         model.lungCollapse=wounds.lungCollapse(); model.chestDrain=wounds.chestDrain();
         model.survival=SurvivalModel.restore(state.survivalState());
         model.blood=model.survival.bloodVolume();
+        model.validateDyingState();
         return model;
     }
 
@@ -1183,10 +1190,22 @@ public final class BodyModel {
         faintRecovered = true;
     }
 
+    private boolean inCrisis() {
+        return MedicalDeathPolicy.crisis(integrity[BodyPart.HEAD.ordinal()], integrity[BodyPart.TORSO.ordinal()],
+                blood, oxygen, blood <= .16f ? totalBleeding() : 0) != MedicalDeathPolicy.Crisis.NONE;
+    }
+
+    /** A saved partial timer belongs only to the same, still active crisis. Check after restoring all wounds. */
+    private void validateDyingState() {
+        if (mode == Mode.DYING) {
+            if (!inCrisis()) evaluate(false);
+            else if (dyingTicks < 0) dyingTicks = DYING_TICKS;
+        } else if (mode != Mode.DEAD) dyingTicks = -1;
+    }
+
     private void evaluate(boolean elapsedTick) {
         if (mode == Mode.DEAD || cardiacTicks < 0) return;
-        boolean extreme = vitalIntegrity() <= .08f || oxygen <= .15f || blood <= .04f
-                || blood <= .16f && totalBleeding() > .001f;
+        boolean extreme = inCrisis();
         if (mode == Mode.LAST_STANDING) {
             if (inLavaNow) {
                 // Molten rock negates any adrenaline reprieve while still immersed.
@@ -1198,12 +1217,12 @@ public final class BodyModel {
             mode = Mode.CONSCIOUS; // Intro expiry is not death or loss of the restored reserves.
         }
         if (mode == Mode.DYING) {
-            if (!extreme && !inLavaNow) {
-                if (elapsedTick) dyingTicks = Math.min(DYING_TICKS, dyingTicks + 12);
-                if (dyingTicks < DYING_TICKS) return;
-                if (WakeRecovery.canStandEarly(snapshot())) finishFaintRecovery();
-                else { mode = Mode.UNCONSCIOUS; wakeTicks = 0; }
+            if (!extreme) {
+                // Re-evaluate normal fainting with real brain function. A healthy rescue needs no second blackout.
                 dyingTicks = -1;
+                mode = Mode.CONSCIOUS;
+                wakeTicks = 0;
+                faintRecovered = false;
             } else {
                 if (inLavaNow) {
                     if (elapsedTick) dyingTicks -= 15;
@@ -1218,13 +1237,13 @@ public final class BodyModel {
         if (extreme) {
             if (inLavaNow) {
                 lastStandingSpent = true;
-                if (dyingTicks < 0) dyingTicks = 40;
+                dyingTicks = 40;
                 mode = Mode.DYING; wakeTicks = stableTicks = 0;
                 if (vitalIntegrity() <= .04f || oxygen <= .08f) kill();
                 return;
             }
             if (lastStandingSpent) {
-                if (dyingTicks < 0) dyingTicks = DYING_TICKS;
+                dyingTicks = DYING_TICKS;
                 mode = Mode.DYING; wakeTicks = stableTicks = 0;
                 return;
             }

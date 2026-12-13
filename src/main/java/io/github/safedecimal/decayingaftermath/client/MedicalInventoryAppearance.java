@@ -24,6 +24,11 @@ final class MedicalInventoryAppearance {
     static boolean slim(PlayerSkin skin) {return skin!=null&&skin.model()==PlayerModelType.SLIM;}
 
     static void body(GuiGraphicsExtractor graphics,BodySnapshot body,PlayerSkin skin,BodyPart selected,double mouseX,double mouseY) {
+        body(graphics,body,skin,selected,mouseX,mouseY,CriticalInjury.Flash.at(System.nanoTime()));
+    }
+
+    static void body(GuiGraphicsExtractor graphics,BodySnapshot body,PlayerSkin skin,BodyPart selected,
+            double mouseX,double mouseY,CriticalInjury.Flash flash) {
         boolean slim=slim(skin);
         for(BodyPart part:BodyPart.values()) {
             var condition=body.part(part);
@@ -47,16 +52,20 @@ final class MedicalInventoryAppearance {
             }
         }
         BodyPart inspected=MedicalOrganOverlay.inspectedPart(body,mouseX,mouseY,selected,slim);
-        MedicalOrganOverlay.extract(graphics,body,mouseX,mouseY,inspected,slim);
+        MedicalOrganOverlay.extract(graphics,body,mouseX,mouseY,inspected,slim,flash.color());
         for(BodyPart part:BodyPart.values()) {
             var condition=body.part(part);
             var b=MinecraftBodyLayout.visibleBox(part,slim,condition.amputated());
-            if(!condition.amputated()&&condition.bandaged()) {
+            boolean critical = CriticalInjury.part(body,part);
+            boolean inspecting = critical && part == inspected && !condition.amputated();
+            if(!inspecting && !condition.amputated() && condition.bandaged()) {
                 int color=condition.bandageSoak()>=.15f||condition.bleeding()>.002f?0xCCF08A8E:0xCCE8E5DC;
                 graphics.fill(b.x(),b.y()+b.height()/3,b.x()+b.width(),b.y()+b.height()*2/3,color);
             }
-            MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFFFFFFFF:0xFFB8B8B8);
-            MedicalStatusIcons.body(graphics,condition,b);
+            if (!critical) MinecraftBodyRenderer.outline(graphics,b,selected==part?0xFFFFFFFF:0xFFB8B8B8);
+            // The center is shared by the warning and wound icons. Keep the cutaway unobstructed on inspection.
+            if (!inspecting && (!critical || !flash.marker())) MedicalStatusIcons.body(graphics,condition,b);
+            if (critical) CriticalInjury.draw(graphics,b,flash,inspecting);
         }
     }
 }

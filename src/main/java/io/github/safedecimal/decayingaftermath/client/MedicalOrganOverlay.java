@@ -107,10 +107,15 @@ public final class MedicalOrganOverlay {
 
     public static void extract(GuiGraphicsExtractor graphics, BodySnapshot body, double hoverX, double hoverY,
             BodyPart inspected, boolean slim) {
+        extract(graphics,body,hoverX,hoverY,inspected,slim,CriticalInjury.Flash.at(System.nanoTime()).color());
+    }
+
+    static void extract(GuiGraphicsExtractor graphics, BodySnapshot body, double hoverX, double hoverY,
+            BodyPart inspected, boolean slim, int flash) {
         if (inspected == null || body.part(inspected).amputated()) return;
         MedicalOrgan hovered = hover(body, hoverX, hoverY, inspected);
         extractCutaway(graphics, body, inspected);
-        extractMuscles(graphics, body, inspected, slim);
+        extractMuscles(graphics, body, inspected, slim, CriticalInjury.muscle(body, inspected) ? flash : 0);
         // Trachea remains within the chest. Its branches lead into the two lung silhouettes.
         if (inspected == BodyPart.TORSO) {
             graphics.fill(109, 53, 111, 59, 0xFFD0B59F);
@@ -119,11 +124,15 @@ public final class MedicalOrganOverlay {
         }
         for (Glyph glyph : GLYPHS) {
             if (glyph.part != inspected || body.part(glyph.part).amputated()) continue;
+            boolean critical = CriticalInjury.organ(body,glyph.organ);
+            float condition = glyph.organ.condition(body);
             for (int row = 0; row < glyph.rows.length; row++) {
                 String pixels = glyph.rows[row];
                 for (int column = 0; column < pixels.length(); column++) {
-                    int color = glyph.palette.color(pixels.charAt(column), hovered == glyph.organ);
-                    if (color != 0 && hovered != glyph.organ) color = organColor(color,glyph.organ.condition(body));
+                    char pixel = pixels.charAt(column);
+                    int color = glyph.palette.color(pixel, hovered == glyph.organ);
+                    if (critical && (pixel == 'o' || pixel == 'h')) color = flash;
+                    else if (color != 0 && hovered != glyph.organ) color = organColor(color,condition);
                     if (color != 0) graphics.fill(glyph.x + column, glyph.y + row,
                             glyph.x + column + 1, glyph.y + row + 1, color);
                 }
@@ -166,39 +175,40 @@ public final class MedicalOrganOverlay {
     }
 
     /** Pixel muscle bundles follow the native body's long axes, below skin dressings and wounds. */
-    private static void extractMuscles(GuiGraphicsExtractor graphics, BodySnapshot body, BodyPart part, boolean slim) {
+    private static void extractMuscles(GuiGraphicsExtractor graphics, BodySnapshot body, BodyPart part, boolean slim, int flash) {
         var b = MinecraftBodyLayout.box(part, slim);
         float condition = body.survival().organs().muscleCondition(part);
         float fatigue = body.survival().organs().muscleFatigue(part);
         if (part.isArm()) {
             graphics.fill(b.x()+2,b.y()+2,b.x()+b.width()-2,b.y()+b.height()-2,0xDD38262B);
             int middle = b.y()+b.height()/2;
-            muscleBundle(graphics,b.x()+3,b.y()+3,b.width()-6,middle-b.y()-3,true,condition,fatigue);
-            muscleBundle(graphics,b.x()+5,middle+1,b.width()-10,b.y()+b.height()-middle-3,true,condition,fatigue);
+            muscleBundle(graphics,b.x()+3,b.y()+3,b.width()-6,middle-b.y()-3,true,condition,fatigue,flash);
+            muscleBundle(graphics,b.x()+5,middle+1,b.width()-10,b.y()+b.height()-middle-3,true,condition,fatigue,flash);
         } else if (part.isLeg()) {
             graphics.fill(b.x()+2,b.y()+2,b.x()+b.width()-2,b.y()+b.height()-2,0xDD38262B);
-            muscleBundle(graphics,b.x()+3,b.y()+3,5,25,false,condition,fatigue);
-            muscleBundle(graphics,b.x()+9,b.y()+4,4,23,false,condition,fatigue);
+            muscleBundle(graphics,b.x()+3,b.y()+3,5,25,false,condition,fatigue,flash);
+            muscleBundle(graphics,b.x()+9,b.y()+4,4,23,false,condition,fatigue,flash);
             graphics.fill(b.x()+5,b.y()+28,b.x()+11,b.y()+31,0xFFE3C7AC);
-            muscleBundle(graphics,b.x()+4,b.y()+32,8,12,false,condition,fatigue);
+            muscleBundle(graphics,b.x()+4,b.y()+32,8,12,false,condition,fatigue,flash);
         } else if (part == BodyPart.HEAD) {
-            muscleBundle(graphics,96,29,3,13,false,condition,fatigue);
-            muscleBundle(graphics,121,29,3,13,false,condition,fatigue);
-            muscleBundle(graphics,100,45,8,5,true,condition,fatigue);
-            muscleBundle(graphics,112,45,8,5,true,condition,fatigue);
+            muscleBundle(graphics,96,29,3,13,false,condition,fatigue,flash);
+            muscleBundle(graphics,121,29,3,13,false,condition,fatigue,flash);
+            muscleBundle(graphics,100,45,8,5,true,condition,fatigue,flash);
+            muscleBundle(graphics,112,45,8,5,true,condition,fatigue,flash);
         } else {
-            muscleBundle(graphics,95,56,4,38,false,condition,fatigue);
-            muscleBundle(graphics,121,56,4,38,false,condition,fatigue);
-            muscleBundle(graphics,98,53,24,5,true,condition,fatigue);
+            muscleBundle(graphics,95,56,4,38,false,condition,fatigue,flash);
+            muscleBundle(graphics,121,56,4,38,false,condition,fatigue,flash);
+            muscleBundle(graphics,98,53,24,5,true,condition,fatigue,flash);
         }
     }
 
     private static void muscleBundle(GuiGraphicsExtractor graphics,int x,int y,int width,int height,
-            boolean horizontal,float condition,float fatigue) {
+            boolean horizontal,float condition,float fatigue,int flash) {
         if (width <= 0 || height <= 0) return;
         int length=horizontal?width:height,cross=horizontal?height:width;
         int flesh=muscleColor(0xFFAD4E51,condition,fatigue),light=muscleColor(0xFFE38A7B,condition,fatigue);
         int shadow=muscleColor(0xFF6D303E,condition,fatigue);
+        if (flash != 0) shadow = flash;
         for(int along=0;along<length;along++) {
             int inset=along<2||along>=length-2?Math.min(1,(cross-1)/2):0;
             for(int across=inset;across<cross-inset;across++) {

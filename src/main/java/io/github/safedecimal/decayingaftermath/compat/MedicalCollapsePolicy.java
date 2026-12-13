@@ -20,9 +20,10 @@ public final class MedicalCollapsePolicy {
         return p == Posture.COLLAPSED || p == Posture.SLEEPING;
     }
 
-    /** True only when collapsed into a medical ragdoll (never while sleeping or standing). */
+    /** Last Stand hides a player from mobs without forcing a ragdoll or prolonging the protection into the boost. */
     public static boolean ignorableByHostiles(BodySnapshot snapshot, boolean alive, boolean sleeping, boolean exempt) {
-        return posture(snapshot, alive, sleeping, exempt) == Posture.COLLAPSED;
+        return alive && !sleeping && !exempt && snapshot != null
+                && (snapshot.mode() == Mode.LAST_STANDING || cannotWalk(snapshot));
     }
 
     public static Posture posture(BodySnapshot snapshot, boolean alive, boolean sleeping, boolean exempt) {

@@ -45,7 +45,7 @@ medical treatment do not. At 3/2/1 lives, acute stress stays at least 20/40/60%.
 
 At zero lives:
 
-- Singleplayer and LAN: permanent spectator.
+- In singleplayer and LAN worlds, eliminated players remain spectators and can fly freely.
 - Dedicated servers: non-operators are permanently banned after the animation;
   operators remain spectators. Disconnecting during the animation also applies
   the ban and preserves elimination.
@@ -83,6 +83,10 @@ unrelated administrator bans are preserved.
 Last Stand is available once per life. Stable recovery, adrenaline expiry,
 ordinary care, dimension changes and reconnecting do not recharge it.
 Only a full `/heal`, `/revivenow` or an actual respawn resets the charge.
+
+For the 12 seconds of Last Stand, mobs lose sight of the player, stop
+pursuing them and cannot damage or push them. Mobs can target the player
+again when Last Stand ends, even while the adrenaline boost continues.
 
 ## In-game verification
 

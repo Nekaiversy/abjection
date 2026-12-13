@@ -3,7 +3,6 @@ package io.github.safedecimal.decayingaftermath.client;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.*;
-import java.util.ArrayList;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -140,9 +139,7 @@ public final class CoopPatientScreen extends Screen {
         var organ=MedicalOrganOverlay.hover(body,x,y,inspected);
         BodyPart part=organ==null?MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->body.part(p).amputated()):organ.part();
         if(part==null)return;
-        var details=new ArrayList<Component>();
-        if(organ!=null)details.addAll(organ.tooltip(body));else details.addAll(MedicalInventoryScreen.muscleTooltip(part,body));
-        details.addAll(MedicalInventoryScreen.bodyTooltip(part,body.part(part)));
+        var details=MedicalInventoryScreen.inspectionTooltip(body,part,organ);
         g.setTooltipForNextFrame(font,details.stream().flatMap(line->font.split(line,Math.max(80,Math.min(240,width-24))).stream()).toList(),mx,my);
     }
     private void extractHand(GuiGraphicsExtractor g,int mx,int my,boolean holding) {
