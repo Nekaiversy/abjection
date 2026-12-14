@@ -32,7 +32,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PlayerBodyMixin {
     @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
     private void decayingAftermath$noUnconsciousAttack(Entity target, CallbackInfo ci) {
-        if ((Object) this instanceof ServerPlayer player && !ServerMedicalSystem.canAct(player)) ci.cancel();
+        if ((Object) this instanceof ServerPlayer player && (!ServerMedicalSystem.canAct(player)
+                || !ServerMedicalSystem.canGrip(player,net.minecraft.world.InteractionHand.MAIN_HAND))) ci.cancel();
     }
 
     @Inject(method = "canBeSeenAsEnemy", at = @At("HEAD"), cancellable = true)

@@ -9,6 +9,9 @@ import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalDamageContext;
 import io.github.safedecimal.decayingaftermath.medical.BodyModel;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.LimbState;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.PartSnapshot;
@@ -136,6 +139,11 @@ public final class ServerMedicalSystem {
     /** A permanent spectator can fly even with zero lives. Only the temporary death camera holds them still. */
     public static boolean canMove(ServerPlayer player) {
         return player.isSpectator() ? !ServerAftermathSystem.active(player) : canAct(player);
+    }
+
+    public static boolean canGrip(ServerPlayer player, InteractionHand hand) {
+        return player.isCreative() || player.isSpectator() || get(player).canGrip(
+                LimbState.arm(player.getMainArm()==HumanoidArm.LEFT,hand==InteractionHand.OFF_HAND));
     }
 
     public static boolean canAct(ServerPlayer player) {
@@ -354,7 +362,7 @@ public final class ServerMedicalSystem {
         } else if (source.is(DamageTypeTags.IS_PROJECTILE)) {
             boolean embedded = source.getDirectEntity() instanceof AbstractArrow
                     && !(source.getDirectEntity() instanceof ThrownTrident);
-            model.projectile(hitPart, amount, embedded, hit.region());
+            model.projectile(hitPart, amount, embedded, hit.region(), hit.site());
         } else {
             applyMobOrPhysicalHit(model, hit, source, amount);
         }
@@ -372,7 +380,7 @@ public final class ServerMedicalSystem {
         Entity attacker = source.getEntity();
         String mobId = attacker == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()).getPath();
         if (mobId.equals("cave_spider") || mobId.equals("bee") || mobId.equals("pufferfish")) {
-            model.damage(hitPart, amount, DamageKind.PUNCTURE, hit.region());
+            model.damage(hitPart, amount, DamageKind.PUNCTURE, hit.region(), hit.site());
             model.poison(0.20f);
             model.contaminateWound(hitPart, 0.10f);
             return;
@@ -380,14 +388,14 @@ public final class ServerMedicalSystem {
         if (mobId.equals("zombie") || mobId.equals("husk") || mobId.equals("drowned")
                 || mobId.equals("zombie_villager") || mobId.equals("zombified_piglin")
                 || mobId.equals("spider") || mobId.equals("silverfish") || mobId.equals("phantom")) {
-            model.damage(hitPart, amount, DamageKind.CUT);
+            model.damage(hitPart, amount, DamageKind.CUT,hit.region(),hit.site());
             model.contaminateWound(hitPart, 0.14f);
             return;
         }
         if (mobId.equals("iron_golem") || mobId.equals("warden") || mobId.equals("ravager")
                 || mobId.equals("hoglin") || mobId.equals("zoglin") || mobId.equals("slime")
                 || mobId.equals("magma_cube") || mobId.equals("goat") || mobId.equals("polar_bear")) {
-            model.damage(hitPart, amount * 1.15f, DamageKind.BLUNT);
+            model.damage(hitPart, amount * 1.15f, DamageKind.BLUNT,hit.region(),hit.site());
             return;
         }
         boolean cutting = attacker instanceof LivingEntity living
@@ -395,7 +403,7 @@ public final class ServerMedicalSystem {
                 || mobId.equals("vindicator") || mobId.equals("piglin_brute")
                 || mobId.equals("wither_skeleton") || mobId.equals("wolf")
                 || source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH);
-        model.damage(hitPart, amount, cutting ? DamageKind.CUT : DamageKind.BLUNT);
+        model.damage(hitPart, amount, cutting ? DamageKind.CUT : DamageKind.BLUNT,hit.region(),hit.site());
     }
 
     private static EquipmentSlot[] armorSlotsForPart(BodyPart part) {
@@ -449,6 +457,7 @@ public final class ServerMedicalSystem {
             return;
         }
         if (player.isRemoved() || owner(player).decayingAftermath$isVanillaDead()) return;
+        if (player.isUsingItem() && !canGrip(player,player.getUsedItemHand())) player.stopUsingItem();
         trackFluidFallAndLava(player, model);
         if (model.mode() == Mode.DEAD) {
             DamageSource source = LAST_SOURCE.getOrDefault(player, player.damageSources().generic());
@@ -655,7 +664,7 @@ public final class ServerMedicalSystem {
         double arms = active ? (limbPenalty(snapshot.part(BodyPart.LEFT_ARM))
                 + limbPenalty(snapshot.part(BodyPart.RIGHT_ARM))) * .5 : 0;
         if(active)arms=Math.max(arms,SurvivalMovementPolicy.armMusclePenalty(snapshot));
-        if (active && snapshot.part(BodyPart.RIGHT_ARM).amputated()) {
+        if (active && !canGrip(player, InteractionHand.MAIN_HAND)) {
             arms = Math.max(arms, 0.85);
         }
         transientPenalty(player, Attributes.MOVEMENT_SPEED, LEG_SPEED, immobilized ? 1.0 : Math.min(.85, legs));
@@ -701,7 +710,9 @@ public final class ServerMedicalSystem {
         return true;
     }
 
-    private record BodyHit(BodyPart part, TorsoRegion region) {
+    private record BodyHit(BodyPart part, TorsoRegion region, int site) {
+        BodyHit(BodyPart part,TorsoRegion region) { this(part,region,LimbState.JOINT); }
+        BodyHit(BodyPart part,double height) { this(part,TorsoRegion.UNKNOWN,LimbState.site(part,height)); }
         BodyHit(BodyPart part) { this(part, TorsoRegion.UNKNOWN); }
     }
 
@@ -728,13 +739,13 @@ public final class ServerMedicalSystem {
         double yaw = Math.toRadians(player.getYRot());
         double side = (hit.x - player.getX()) * Math.cos(yaw) + (hit.z - player.getZ()) * Math.sin(yaw);
         if (relativeHeight > .80) return new BodyHit(BodyPart.HEAD);
-        if (relativeHeight < .42) return new BodyHit(side >= 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG);
+        if (relativeHeight < .42) return new BodyHit(side >= 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG,relativeHeight);
         if (Math.abs(side) > (box.maxX - box.minX) * .30)
-            return new BodyHit(side >= 0 ? BodyPart.LEFT_ARM : BodyPart.RIGHT_ARM);
+            return new BodyHit(side >= 0 ? BodyPart.LEFT_ARM : BodyPart.RIGHT_ARM,relativeHeight);
         if (attacker != null && !source.is(DamageTypeTags.IS_PROJECTILE)) {
             int roll = player.getRandom().nextInt(10);
-            if (roll < 2) return new BodyHit(BodyPart.LEFT_ARM);
-            if (roll < 4) return new BodyHit(BodyPart.RIGHT_ARM);
+            if (roll < 2) return new BodyHit(BodyPart.LEFT_ARM,relativeHeight);
+            if (roll < 4) return new BodyHit(BodyPart.RIGHT_ARM,relativeHeight);
             if (roll == 4 && attacker.getBbHeight() >= 2.2f) return new BodyHit(BodyPart.HEAD);
         }
         return new BodyHit(BodyPart.TORSO, TorsoRegion.fromHit(relativeHeight,side));

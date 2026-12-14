@@ -72,7 +72,7 @@ public final class MedicalCollapsePolicy {
     }
 
     private static boolean legIncapacitated(PartSnapshot leg) {
-        return leg.amputated() || leg.integrity() <= 0.25f
+        return leg.limb().retained()<3 || leg.integrity() <= 0.25f
                 || ((leg.fractured()||leg.dislocated())&&!leg.splinted()) || leg.anesthetized();
     }
 }

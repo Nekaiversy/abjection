@@ -37,5 +37,7 @@ class I18nResourceTest {
         var ru=language("ru_ru");
         for(String suffix:new String[]{"wrap","syringe","potion","splint_align","splint_straps","tourniquet_fit","tourniquet_tighten"})
             assertTrue(ru.get("abjection.procedure.guide."+suffix).getAsString().matches(".*[А-Яа-яЁё].*"));
+        for(String level:new String[]{"0","1","2"})
+            assertTrue(ru.has("abjection.procedure.amputation_level."+level));
     }
 }

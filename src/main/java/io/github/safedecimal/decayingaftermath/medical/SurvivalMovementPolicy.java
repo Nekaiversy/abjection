@@ -56,6 +56,7 @@ public final class SurvivalMovementPolicy {
 
     private static double limbPenalty(PartSnapshot limb, boolean includeTissueDamage) {
         if (limb.amputated()) return .90;
+        if (limb.limb().partial()) return limb.limb().retained()==1 ? .8 : .6;
         return (includeTissueDamage ? (1 - limb.integrity()) * .5 : 0)
                 + ((limb.fractured()||limb.dislocated()) ? limb.splinted() ? .12 : .45 : 0)
                 + (limb.anesthetized() ? .8 : 0);

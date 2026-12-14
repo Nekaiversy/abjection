@@ -157,8 +157,11 @@ public final class MedicalNetwork {
                         ||now-session.start<MedicalSupplyPolicy.ticksPerFill(kind)) {
                     endProcedure(player);return;
                 }
-                if(body.amputate(part)) {
-                    io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
+                int keep=Math.round(request.amount()*10);
+                if(keep<0||keep>2||Math.abs(request.amount()-keep/10f)>.0001f
+                        ||keep>=body.snapshot().part(part).limb().retained()) {endProcedure(player);return;}
+                if(body.amputate(part,keep)) {
+                    if(keep==0)io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
                     MedicalInjurySounds.play(patient, MedicalInjurySounds.AMPUTATION, .9f, .95f);
                     MedicalInjurySounds.onTrauma(patient, 12);
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {

@@ -34,8 +34,11 @@
     "GameRendererAccessor",
     "MoodSkyMixin",
     "AftermathRedactionMixin",
+    "GripInputMixin",
     "InjuredPoseMixin",
     "AvatarRendererMixin",
+    "R15FirstPersonHandsMixin",
+    "R15PlayerModelMixin",
     "ClientHealthMixin",
     "GuiPointerAccessor"
   ],

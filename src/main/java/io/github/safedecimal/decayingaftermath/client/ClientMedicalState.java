@@ -35,7 +35,10 @@ public final class ClientMedicalState {
     }
     public static void beginProcedure(int slot,BodyPart part,TreatmentKind kind) { send(MedicalActionPayload.BEGIN,slot,part,kind,0); }
     public static void sendTreatment(int slot,BodyPart part,TreatmentKind kind,float amount) { send(MedicalActionPayload.APPLY,slot,part,kind,amount); }
-    public static void finishProcedure(int slot,BodyPart part,TreatmentKind kind) { send(MedicalActionPayload.FINISH,slot,part,kind,0); }
+    public static void finishProcedure(int slot,BodyPart part,TreatmentKind kind) { finishProcedure(slot,part,kind,0); }
+    public static void finishProcedure(int slot,BodyPart part,TreatmentKind kind,int keep) {
+        send(MedicalActionPayload.FINISH,slot,part,kind,keep/10f);
+    }
     public static void removeTourniquet(BodyPart part){send(MedicalActionPayload.REMOVE_TOURNIQUET,0,part,TreatmentKind.TOURNIQUET,0);}
     public static void removeSplint(BodyPart part){send(MedicalActionPayload.REMOVE_SPLINT,0,part,TreatmentKind.SPLINT,0);}
     /** Self-defibrillation from an inventory slot dragged onto the torso. */

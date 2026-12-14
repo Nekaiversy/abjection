@@ -51,6 +51,7 @@ public final class BodyModel {
     private final boolean[] coldInjuries = new boolean[PARTS];
     private final boolean[] openWounds = new boolean[PARTS], foreignBodies = new boolean[PARTS];
     private final int[] boneHealing = new int[PARTS], dislocationHealing = new int[PARTS], coolingTicks = new int[PARTS];
+    private final LimbState[] limbs = new LimbState[PARTS];
     private final boolean[] amputated = new boolean[PARTS];
     private final float[] bandageSoak = new float[PARTS];
     private float lungCollapse;
@@ -88,7 +89,7 @@ public final class BodyModel {
         Arrays.fill(foreignBodies,false); Arrays.fill(boneHealing,0); Arrays.fill(dislocationHealing,0); Arrays.fill(coolingTicks,0);
         Arrays.fill(suppressedBleeding,BleedProfile.NONE);
         Arrays.fill(coldInjuries,false);
-        Arrays.fill(amputated,false);
+        Arrays.fill(amputated,false); Arrays.fill(limbs,LimbState.HEALTHY);
         Arrays.fill(bandageSoak,0f);
         lungCollapse=0; chestDrain=false; survival=new SurvivalModel();
         blood = oxygen = energy = 1; drug = 0; bpm = 72; mode = Mode.CONSCIOUS;
@@ -137,12 +138,17 @@ public final class BodyModel {
     }
 
     public void damage(BodyPart part, float amount, DamageKind kind, TorsoRegion region) {
+        damage(part,amount,kind,region,LimbState.UNKNOWN);
+    }
+
+    public void damage(BodyPart part, float amount, DamageKind kind, TorsoRegion region, int site) {
         Objects.requireNonNull(part, "part");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(region, "region");
         if (mode == Mode.DEAD || !Float.isFinite(amount) || amount <= 0) return;
         amount = Math.min(amount, 1000);
         int i = part.ordinal();
+        if(part.isLimb()&&limbs[i].retained()>0&&!limbs[i].containsSite(site)) return;
         if (amputated[i]) {
             localPain[i] = unit(localPain[i] + amount * kind.pain * 0.6f);
             BleedProfile stump = BleedProfile.fromImpact(kind, amount * 0.5f);
@@ -181,6 +187,10 @@ public final class BodyModel {
         }
         boolean breaksBone=kind.fractures&&part.isLimb()&&(amount>=8||amount>=4&&integrity[i]<=.45f);
         if (breaksBone) {
+            var old=limbs[i];
+            int hit=new LimbState(old.retained(),site).fractures();
+            if(hit==0) hit=old.retained()==1 ? LimbState.UPPER : LimbState.LOWER;
+            limbs[i]=new LimbState(old.retained(),old.fractures()|hit);
             fractured[i]=true;boneHealing[i]=0;
             dislocated[i]=false;dislocationHealing[i]=0;
         } else if(kind.dislocates&&part.isLimb()&&amount>=DISLOCATION_DAMAGE_THRESHOLD&&!fractured[i]) {
@@ -249,7 +259,7 @@ public final class BodyModel {
         Objects.requireNonNull(part);
         int i = part.ordinal();
         switch (field) {
-            case "integrity" -> integrity[i] = unit(value);
+            case "integrity" -> integrity[i] = Math.min(unit(value),part.isLimb()?limbs[i].length()/12f:1f);
             case "pain" -> localPain[i] = unit(value);
             case "bleeding" -> {
                 float v = unit(value);
@@ -264,8 +274,15 @@ public final class BodyModel {
     }
 
     public void adminSetFracture(BodyPart part, boolean value) {
-        if (!part.isLimb()) return;
-        int i = part.ordinal();
+        adminSetFracture(part,value,LimbState.JOINT);
+    }
+
+    public void adminSetFracture(BodyPart part, boolean value, int site) {
+        int i=part.ordinal();
+        if (!part.isLimb() || amputated[i]) return;
+        LimbState updated=new LimbState(limbs[i].retained(),value ? limbs[i].fractures()|site : 0);
+        if (value && updated.fractures()==0) return;
+        limbs[i]=updated;
         fractured[i] = value;
         if (!value) boneHealing[i] = 0;
         if(value) {dislocated[i]=false;dislocationHealing[i]=0;}
@@ -381,8 +398,11 @@ public final class BodyModel {
         projectile(part, amount, embedded, TorsoRegion.UNKNOWN);
     }
     public void projectile(BodyPart part,float amount,boolean embedded,TorsoRegion region) {
+        projectile(part,amount,embedded,region,LimbState.UNKNOWN);
+    }
+    public void projectile(BodyPart part,float amount,boolean embedded,TorsoRegion region,int site) {
         boolean existing=foreignBodies[Objects.requireNonNull(part).ordinal()];
-        damage(part,amount,DamageKind.PUNCTURE,region);
+        damage(part,amount,DamageKind.PUNCTURE,region,site);
         if(!embedded)foreignBodies[part.ordinal()]=existing;
     }
 
@@ -634,12 +654,15 @@ public final class BodyModel {
                 // This is the selected potion treatment, never hunger/natural regeneration.
                 if(perfused)integrity[i] = unit(integrity[i] + .00012f);
             }
+            if (BodyPart.values()[i].isLimb())
+                integrity[i] = Math.min(integrity[i], limbs[i].length() / 12f);
             if (fractured[i] && cardiacTicks >= 0 && !tourniquet[i] && oxygen > .45f && blood > .25f
                     && survival.nutrition() > .10f && survival.oxygenDelivery(1 - lungCollapse) > .35f
                     && infection[i] < .65f) {
                 boneHealing[i] += splinted[i] ? SPLINTED_BONE_HEAL_RATE : UNSPLINTED_BONE_HEAL_RATE;
                 if (boneHealing[i] >= BONE_HEAL_TARGET) {
                     fractured[i] = false;
+                    limbs[i] = new LimbState(limbs[i].retained(),0);
                     boneHealing[i] = 0;
                 }
             }
@@ -804,13 +827,20 @@ public final class BodyModel {
 
     /** Amputates a limb (never head or torso): clears limb infection, leaves a bleeding stump. */
     public boolean amputate(BodyPart part) {
-        Objects.requireNonNull(part);
-        if (mode == Mode.DEAD || !part.isLimb()) return false;
-        int i = part.ordinal();
-        if (amputated[i]) return false;
-        amputated[i] = true;
-        integrity[i] = 0f;
-        fractured[i] = false;
+        return amputate(part,0);
+    }
+
+    public boolean canGrip(BodyPart arm) {
+        return arm.isArm() && limbs[arm.ordinal()].canGrip();
+    }
+
+    public boolean amputate(BodyPart part,int keep) {
+        int i=part.ordinal();
+        if (mode == Mode.DEAD || !part.isLimb() || keep<0 || keep>=limbs[i].retained()) return false;
+        limbs[i]=new LimbState(keep,limbs[i].fractures());
+        amputated[i] = keep==0;
+        integrity[i] = Math.min(integrity[i],limbs[i].length()/12f);
+        fractured[i] = limbs[i].fractures()!=0;
         dislocated[i] = false;
         splinted[i] = false;
         tourniquet[i] = false;
@@ -949,7 +979,7 @@ public final class BodyModel {
                     anestheticTicks[i] > 40, bandageSlowAmount[i],burns[i],internalBleeding[i],openWounds[i],
                     foreignBodies[i],fractured[i]?Math.clamp((float)boneHealing[i]/BONE_HEAL_TARGET,0,1):1,coldInjuries[i],
                     disinfectionTicks[i], infectionDelta(i), amputated[i], bandageSoak[i],dislocated[i],
-                    dislocated[i]?1f-Math.clamp((float)dislocationHealing[i]/DISLOCATION_HEAL_TARGET,0,1):0f);
+                    dislocated[i]?1f-Math.clamp((float)dislocationHealing[i]/DISLOCATION_HEAL_TARGET,0,1):0f,limbs[i]);
             totalIntegrity += integrity[i];
         }
         float condition = Math.min(Math.min(vitalIntegrity() * 1.15f, blood * 1.15f),
@@ -995,7 +1025,7 @@ public final class BodyModel {
             BleedProfile reduced = p.externalBleeding().scale(.25f);
             parts[part.ordinal()] = new PartSnapshot(part.isVital() ? Math.max(.35f, p.integrity()) : p.integrity(),
                     reduced.total(), p.pain() * .5f, p.fractured(), p.bandaged(), p.splinted(), p.tourniquet(),
-                    p.infection(), p.disinfected(), p.anesthetized()).withExternalBleeding(reduced);
+                    p.infection(), p.disinfected(), p.anesthetized()).withExternalBleeding(reduced).withLimb(p.limb());
             parts[part.ordinal()] = parts[part.ordinal()].withDislocation(p.dislocated(),p.dislocationRecovery());
         }
         BodyModel recovered = restore(new BodySnapshot(.25f, Math.max(.5f, old.blood()), Math.max(.6f, old.oxygen()),
@@ -1074,7 +1104,7 @@ public final class BodyModel {
         System.arraycopy(wounds.bandageSoak(),0,model.bandageSoak,0,PARTS);
         for(int i=0;i<PARTS;i++)if(model.amputated[i]) {
             model.dislocated[i]=false;model.dislocationHealing[i]=0;
-            model.fractured[i]=false;model.boneHealing[i]=0;
+            model.fractured[i]=false;model.boneHealing[i]=0;model.limbs[i]=LimbState.ABSENT;
         }
         model.lungCollapse=wounds.lungCollapse();
         model.survival=SurvivalModel.restore(state.survivalState());
@@ -1171,7 +1201,8 @@ public final class BodyModel {
         dyingTicks = mode == Mode.DYING ? Math.round(state.consciousnessProgress() * DYING_TICKS) : -1;
         for (BodyPart part : BodyPart.values()) {
             int i = part.ordinal(); PartSnapshot value = state.part(part);
-            integrity[i] = value.integrity(); bleeding[i] = value.tourniquet() ? BleedProfile.NONE : value.externalBleeding(); localPain[i] = value.pain();
+            integrity[i] = part.isLimb()?Math.min(value.integrity(),value.limb().length()/12f):value.integrity();
+            bleeding[i] = value.tourniquet() ? BleedProfile.NONE : value.externalBleeding(); localPain[i] = value.pain();
             fractured[i] = value.fractured(); bandaged[i] = value.bandaged(); splinted[i] = value.splinted();
             dislocated[i] = value.dislocated()&&!value.fractured()&&!value.amputated();
             tourniquet[i] = value.tourniquet();
@@ -1182,7 +1213,7 @@ public final class BodyModel {
             dislocationHealing[i] = dislocated[i]
                     ? Math.round((1f-value.dislocationRecovery()) * DISLOCATION_HEAL_TARGET) : 0;
             coldInjuries[i]=value.coldInjury();
-            amputated[i]=value.amputated();
+            amputated[i]=value.amputated(); limbs[i]=value.limb();
             bandageSoak[i]=value.bandageSoak();
             bandageSlowAmount[i] = value.bandageCare();
             disinfectionTicks[i] = value.disinfectionTicks();

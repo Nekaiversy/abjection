@@ -6,7 +6,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 /** Body-part and survival save data, including migration of older untyped bleeding. */
 public final class SurvivalPersistence {
-    static final int SAVE_VERSION=9;
+    static final int SAVE_VERSION=10;
     private SurvivalPersistence(){ }
     public static void save(ValueOutput node,BodyModel.SavedState state) {
         node.putBoolean("faint_recovered",state.faintRecovered());
@@ -58,6 +58,7 @@ public final class SurvivalPersistence {
             putFlow(p,"tourniquet_",suppressed[i]);
             p.putBoolean("cold_injury",cold[i]);
             p.putBoolean("amputated",amp[i]);
+            p.putInt("segments",limb.limb().packed());
             p.putFloat("bandage_soak",soak[i]);
         }
     }
@@ -82,6 +83,12 @@ public final class SurvivalPersistence {
             if(version>=4)parts[i]=parts[i].withExternalBleeding(readFlow(p,"bleed_",parts[i].externalBleeding()));
             cold[i]=p.getBooleanOr("cold_injury",false);
             amp[i]=part.isLimb()&&p.getBooleanOr("amputated",false);
+            if(part.isLimb()) {
+                int bits=p.getIntOr("segments",-1);
+                LimbState state=amp[i] ? LimbState.ABSENT : bits>=0 && bits<=63 && (bits&3)!=0
+                        ? LimbState.unpack(bits) : LimbState.legacy(false,parts[i].fractured());
+                parts[i]=parts[i].withLimb(state);
+            }
             soak[i]=number(p,"bandage_soak",0,0,1);
             boolean dislocated=part.isLimb()&&!amp[i]&&!parts[i].fractured()&&p.getBooleanOr("dislocated",false);
             parts[i]=parts[i].withDislocation(dislocated,dislocated

@@ -14,6 +14,7 @@ final class CoopCarePayloadTest {
     private static RegistryFriendlyByteBuf buffer(){return new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);}
     @Test void patientSnapshotKeepsPrivateBodyDataInItsOwnTypedMessage() {
         var body=new BodyModel();body.damage(BodyPart.RIGHT_LEG,2,DamageKind.CUT);
+        assertTrue(body.amputate(BodyPart.LEFT_ARM,2));
         body.damage(BodyPart.TORSO,6,DamageKind.PUNCTURE,TorsoRegion.RIGHT_CHEST);
         var snapshot=body.snapshot().withBloodGroup(BloodGroup.values()[0]);
         var message=new CoopCareNetwork.State(725,51,"Patient",CoopPermission.BANDAGE.bit(),snapshot,true);
@@ -22,9 +23,10 @@ final class CoopCarePayloadTest {
             CoopCareNetwork.State.CODEC.encode(b,message);var copy=CoopCareNetwork.State.CODEC.decode(b);
             assertEquals(message.session(),copy.session());assertEquals(message.entityId(),copy.entityId());
             assertEquals(message.name(),copy.name());assertEquals(message.permissions(),copy.permissions());assertTrue(copy.open());
-            assertEquals("coop_patient_v3",CoopCareNetwork.State.TYPE.id().getPath());
+            assertEquals("coop_patient_v4",CoopCareNetwork.State.TYPE.id().getPath());
             assertEquals(snapshot.survival(),copy.body().survival());
             assertTrue(copy.body().survival().organs().punctures().right()>0);
+            assertEquals(new LimbState(2,0),copy.body().part(BodyPart.LEFT_ARM).limb());
             for(BodyPart part:BodyPart.values())assertEquals(snapshot.part(part),copy.body().part(part));
             assertEquals(snapshot.bloodGroup(),copy.body().bloodGroup());assertEquals(snapshot.cardiacTicks(),copy.body().cardiacTicks());
             assertEquals(0,b.readableBytes());

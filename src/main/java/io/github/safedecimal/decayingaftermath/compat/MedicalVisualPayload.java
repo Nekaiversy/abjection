@@ -11,6 +11,11 @@ import net.minecraft.resources.Identifier;
 public record MedicalVisualPayload(int entityId, UUID playerId, float bleeding, boolean dead,
         java.util.List<Float> partBleeding, int ragdollSerial, int posture,
         java.util.List<Integer> partFlags) implements CustomPacketPayload {
+    public static io.github.safedecimal.decayingaftermath.medical.LimbState limb(int flags) {
+        if ((flags & FLAG_AMPUTATED)!=0) return io.github.safedecimal.decayingaftermath.medical.LimbState.ABSENT;
+        return flags>>>9==0 ? io.github.safedecimal.decayingaftermath.medical.LimbState.HEALTHY
+                : io.github.safedecimal.decayingaftermath.medical.LimbState.unpack(flags>>>9);
+    }
     public static final int FLAG_OPEN_WOUND = 1 << 0;
     public static final int FLAG_BLEEDING = 1 << 1;
     public static final int FLAG_BURN = 1 << 2;

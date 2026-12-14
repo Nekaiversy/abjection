@@ -223,6 +223,18 @@ public final class MedicalCommands {
                                 return part.name() + " перелом: " + v;
                             }))));
         }
+        for (BodyPart part : BodyPart.values()) {
+            if (!part.isLimb()) continue;
+            for (int site : new int[]{LimbState.UPPER,LimbState.JOINT,LimbState.LOWER,LimbState.END}) {
+                String side=part==BodyPart.LEFT_ARM || part==BodyPart.LEFT_LEG ? "left_" : "right_";
+                String key=LimbState.locationKey(part,site);
+                String label=side+key.substring(key.lastIndexOf('.')+1);
+                fracCmd.then(Commands.literal(label).executes(ctx -> updateBody(ctx.getSource(), (p,b) -> {
+                    b.adminSetFracture(part,true,site);
+                    return label+" = "+((b.snapshot().part(part).limb().fractures() & site)!=0);
+                })));
+            }
+        }
         set.then(fracCmd);
 
         var splintCmd = Commands.literal("splint");
