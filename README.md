@@ -1,6 +1,6 @@
 # Abjection
 
-Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
+Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
 
 [Русская версия](README_RU.md)
 
@@ -29,14 +29,14 @@ Global life mode, `/modelifes` and operator commands: [rules and controls](docs/
 Co-op friends, queued requests, and 33 separate inventory and treatment permissions:
 [controls and consent rules (Russian)](docs/COOP.md).
 
-- Minecraft 26.4
+- Minecraft 26.4.1
 - Fabric Loader 0.20.1 or newer
-- Fabric API for Minecraft 26.4
+- Fabric API for Minecraft 26.4.1
 - Java 25
 
 The client and server should use the same mod version.
 
-The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integrations were verified for Minecraft 26.3. Those old ports are not automatically enabled on 26.4; integration requires separately verified compatible versions. Abjection itself does not require them. Injury sound events use Minecraft audio and can be replaced in a resource pack.
+The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integrations were verified for Minecraft 26.3. Those old ports are not automatically enabled on 26.4.1; integration requires separately verified compatible versions. Abjection itself does not require them. Injury sound events use Minecraft audio and can be replaced in a resource pack.
 
 ## Build
 
