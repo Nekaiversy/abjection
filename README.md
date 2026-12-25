@@ -12,7 +12,7 @@ Global life mode, `/modelifes` and operator commands: [rules and controls](docs/
 ## Features
 
 - **Voices and breathing.** Exertion, low oxygen and injuries trigger spatial voice cues. The voice follows the player's UUID, with a female voice available in sound settings. The field of view follows the breathing cycle.
-- **Combat confidence.** Defeating hostile mobs temporarily improves mood. Night victories in darkness gradually overcome nyctophobia. Injuries slow progress, which persists across deaths.
+- **Combat confidence.** Defeating hostile mobs temporarily improves mood. Night victories in darkness gradually overcome nyctophobia. Light and enclosed rooms with no monsters inside prevent darkness stress. Walls, windows and closed doors keep monsters outside from causing fear. Injuries slow progress, which persists across deaths.
 - **Medical hand.** Cursor position controls hand tilt. Shift and the mouse wheel adjust wrist rotation in the inventory and during treatment.
 - **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).
 - **Interactive treatment procedures**: bandaging, pressure dressings, splints, tourniquets, antiseptic sprays, local anesthetics, tweezers extraction, chest drains, blood/saline bags, syringes, and AED / manual defibrillators.

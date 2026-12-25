@@ -610,7 +610,7 @@ public final class BodyModel {
                         environment.lightLevel(), environment.daylightSurface(), environment.nearCampfire(),
                         environment.undergroundCave(), environment.naturalGreenery(), environment.hostileMobsNearby(),
                         environment.jukeboxMood(), environment.sleepDeprivedTicks(), environment.mentalHealthEnabled(),
-                        environment.nearLavaOrFire(), environment.highAltitude())
+                        environment.nearLavaOrFire(), environment.highAltitude(), false, environment.protectedFromDarkness())
                 : environment;
         sprinting = effectiveEnv.sprinting();
         moving = effectiveEnv.moving();

@@ -6,7 +6,24 @@ public record BodyEnvironment(float ambientTemperature, float insulation, boolea
         boolean metabolismEnabled, boolean temperatureEnabled,
         int lightLevel, boolean daylightSurface, boolean nearCampfire, boolean undergroundCave,
         boolean naturalGreenery, int hostileMobsNearby, float jukeboxMood, int sleepDeprivedTicks,
-        boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude, boolean jumping) {
+        boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude, boolean jumping,
+        boolean protectedFromDarkness) {
+    public boolean exposedToDarkness() {
+        return lightLevel <= 4 && !daylightSurface && !nearCampfire && !protectedFromDarkness;
+    }
+
+    public BodyEnvironment(float ambientTemperature, float insulation, boolean wet, boolean breathable,
+            boolean sleeping, boolean sprinting, boolean moving, float carriedMass, float carryingCapacity,
+            boolean metabolismEnabled, boolean temperatureEnabled,
+            int lightLevel, boolean daylightSurface, boolean nearCampfire, boolean undergroundCave,
+            boolean naturalGreenery, int hostileMobsNearby, float jukeboxMood, int sleepDeprivedTicks,
+            boolean mentalHealthEnabled, boolean nearLavaOrFire, boolean highAltitude, boolean jumping) {
+        this(ambientTemperature,insulation,wet,breathable,sleeping,sprinting,moving,carriedMass,carryingCapacity,
+                metabolismEnabled,temperatureEnabled,lightLevel,daylightSurface,nearCampfire,undergroundCave,
+                naturalGreenery,hostileMobsNearby,jukeboxMood,sleepDeprivedTicks,mentalHealthEnabled,
+                nearLavaOrFire,highAltitude,jumping,false);
+    }
+
     public BodyEnvironment(float ambientTemperature, float insulation, boolean wet, boolean breathable,
             boolean sleeping, boolean sprinting, boolean moving, float carriedMass, float carryingCapacity,
             boolean metabolismEnabled, boolean temperatureEnabled,

@@ -16,6 +16,7 @@
       "io.github.safedecimal.decayingaftermath.client.SurvivalFeedbackClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MedicalHandClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.ShelterClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.RecoveryTraumaClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MedicalGuiClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.AmputationClientGameTest",

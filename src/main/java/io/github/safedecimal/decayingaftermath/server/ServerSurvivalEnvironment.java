@@ -50,7 +50,10 @@ public final class ServerSurvivalEnvironment {
 
         // Mental health environmental probes (sampled safely on server)
         BlockPos eyePos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
-        int lightLevel = level.getMaxLocalRawBrightness(eyePos);
+        int lightLevel = Math.max(level.getMaxLocalRawBrightness(eyePos), level.getMaxLocalRawBrightness(pos));
+        // Dim block light (e.g. a candle) is reassuring even below the night-sky threshold.
+        boolean blockLight = level.getBrightness(LightLayer.BLOCK, eyePos) > 0
+                || level.getBrightness(LightLayer.BLOCK, pos) > 0;
         int skyLight = level.getBrightness(LightLayer.SKY, eyePos);
         boolean hasSky = level.canSeeSky(eyePos) || skyLight >= 12;
         boolean overworld = Level.OVERWORLD.equals(level.dimension());
@@ -101,10 +104,13 @@ public final class ServerSurvivalEnvironment {
         }
 
         AABB mobBox = player.getBoundingBox().inflate(12.0);
+        var room = config.mentalHealth ? ShelterProbe.room(player, eyePos) : null;
         int hostileMobs = 0;
         for (Mob mob : level.getEntitiesOfClass(Mob.class, mobBox)) {
             if (!mob.isAlive()) continue;
             if (mob instanceof Enemy || mob.getTarget() == player) {
+                if (room != null && !room.contains(mob.blockPosition())
+                        && !room.contains(BlockPos.containing(mob.getEyePosition()))) continue;
                 hostileMobs++;
                 if (hostileMobs >= 4) break;
             }
@@ -126,6 +132,7 @@ public final class ServerSurvivalEnvironment {
                         ||player.position().subtract(player.oldPosition()).horizontalDistance()>.01),
                 config.encumbrance&&!player.isCreative()&&!player.isSpectator()?mass:0,capacity,config.metabolism,config.temperature,
                 lightLevel,daylightSurface,nearCampfire,undergroundCave,naturalGreenery,
-                hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth,nearLavaOrFire,highAltitude,jumping);
+                hostileMobs,jukeboxMood,timeSinceRest,config.mentalHealth,nearLavaOrFire,highAltitude,jumping,
+                blockLight || (room != null && hostileMobs == 0));
     }
 }
