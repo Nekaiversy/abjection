@@ -169,7 +169,7 @@ public final class DefibScreen extends Screen {
         extractTransparentBackground(g);
         if(!aborted)cursor.hide(minecraft.getWindow().handle());else cursor.restore();
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
-        sprite(g,"base_minigamescreen",0,0,1048,1048,256,256,0xFFFFFFFF);
+        if(!New3dSystem.enabled())sprite(g,"base_minigamescreen",0,0,1048,1048,256,256,0xFFFFFFFF);
         if(New3dSystem.enabled()) {
             Minigame3dRenderer.draw3dDefibChest(g, (float)(128+hand.x()*.25), (float)(128-hand.y()*.25),patientSkin());
             g.nextStratum();

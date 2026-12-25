@@ -4,6 +4,8 @@
   "package": "io.github.safedecimal.decayingaftermath.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "BackpackSlotsMixin",
+    "BackpackSlotsMixin$Pickup",
     "PlayerBodyMixin",
     "PlayerBodyMixin$Health",
     "LastStandTargetMixin",

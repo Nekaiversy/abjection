@@ -30,17 +30,21 @@ public final class CriticalPauseHealClientGameTest implements FabricClientGameTe
             context.getInput().pressKey(o->o.keyChat);context.waitForScreen(ChatScreen.class);
             copy(context.takeScreenshot("critical-chat-overlay"),"chat-overlay.png");
             world.getServer().runOnServer(s->{
-                var p=s.getPlayerList().getPlayers().getFirst();var dispatcher=s.getCommands().getDispatcher();
+                var p=s.getPlayerList().getPlayers().getFirst();var commands=s.getCommands();
                 var denied=p.createCommandSourceStack().withPermission(PermissionSet.NO_PERMISSIONS);
-                if(dispatcher.getRoot().getChild("heal").getRequirement().test(denied))throw new AssertionError("Non-admin can discover /heal");
-                try {dispatcher.execute("heal",denied);throw new AssertionError("Non-admin executed /heal");}
+                var parsed=commands.parseBox().parse("heal",net.minecraft.commands.ParseContext.of(denied));
+                if(!parsed.isEmpty())throw new AssertionError("Non-admin can discover /heal");
+                try {parsed.unpack();throw new AssertionError("Non-admin executed /heal");}
                 catch(com.mojang.brigadier.exceptions.CommandSyntaxException expected) {}
                 var dirty=ServerMedicalSystem.get(p);dirty.damage(BodyPart.LEFT_ARM,8,DamageKind.BURN);
                 dirty.treat(BodyPart.LEFT_ARM,TreatmentKind.FENTANYL,1);dirty.poison(1);dirty.irradiate(2);
                 p.addEffect(new MobEffectInstance(MobEffects.POISON,600));p.setRemainingFireTicks(200);p.setTicksFrozen(100);
                 p.getFoodData().setFoodLevel(5);p.getFoodData().setSaturation(0);
-                try {if(dispatcher.execute("heal",p.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER))!=1)throw new AssertionError("Admin heal failed");}
-                catch(com.mojang.brigadier.exceptions.CommandSyntaxException e){throw new AssertionError(e);}
+                var result=new java.util.concurrent.atomic.AtomicInteger();
+                var admin=p.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER)
+                        .withCallback((success,value)->result.set(success?value:0));
+                commands.performPrefixedCommand(admin,"heal");
+                if(result.get()!=1)throw new AssertionError("Admin heal failed");
                 var b=ServerMedicalSystem.get(p).snapshot();
                 if(b.mode()!=BodySnapshot.Mode.CONSCIOUS||b.blood()!=1||b.oxygen()!=1||b.brainHealth()!=1||b.energy()!=1||b.drug()!=0||b.pain()!=0||b.survival().toxin()!=0||b.survival().radiationGy()!=0)throw new AssertionError("Medical state not clean");
                 for(var part:b.parts())if(part.integrity()!=1||part.bleeding()!=0||part.infection()!=0||part.burn()!=0||part.fractured()||part.foreignBody()||part.tourniquet())throw new AssertionError("Wound state not clean");

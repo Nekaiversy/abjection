@@ -9,6 +9,19 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / F
 
 Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
 
+## Backpack and controls
+
+Survival players start with a backpack worn separately from chest armor. It unlocks 27 slots in addition to the nine hotbar positions. Death drops the loaded pack even with `keepInventory` enabled. Recover it or craft another with leather in both outer columns and string, an iron nugget and string down the middle.
+
+- Press **E** and hover over a body part or organ. Scroll down for the rear view and up for the front.
+- **Left click** the pack to toggle storage. **Right click** to remove it into a free hotbar position. Use the pack in hand or drag it from the hotbar onto the torso to equip it.
+- Drag armor onto the body. Right click a body part to remove equipment. Use the arms for the offhand. Crafting and sleep are to the left of the hotbar.
+- Drag supplies or tools onto the body. Wrap clockwise. Scroll to aim the spray and right click when the target is green. Align the blade with the guide and hold left click while sawing back and forth. Shift + scroll changes the joint before the first cut.
+- At or above 150% of current carrying capacity, the pack has a 0.25% chance to tear each second and spill its contents.
+- `/enableoldinventory` restores the previous layout with storage locked until a pack is worn. `/disableoldinventory` restores the 3D view. `/enable2dsystem` toggles the legacy procedures.
+
+Run the dedicated client regression in a generated test world with `./gradlew --no-configuration-cache -PbackpackClientTest runClientGameTest`.
+
 ## Features
 
 - **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).

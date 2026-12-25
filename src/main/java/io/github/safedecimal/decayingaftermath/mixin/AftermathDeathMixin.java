@@ -28,6 +28,12 @@ public abstract class AftermathDeathMixin {
             ServerMedicalSystem.mirrorHealth(player);MedicalNetwork.sync(player,body);ci.cancel();
         }
     }
+    // Only reached after death vetoes, before vanilla drops or keepInventory.
+    @Inject(method="die", at=@At(value="INVOKE", target="Lnet/minecraft/server/level/ServerPlayer;removeEntitiesOnShoulder()V"))
+    private void abjection$dropPack(DamageSource source, CallbackInfo ci) {
+        io.github.safedecimal.decayingaftermath.server.ServerBackpackSystem.dropOnDeath((ServerPlayer)(Object)this);
+    }
+
     @Inject(method="die(Lnet/minecraft/world/damagesource/DamageSource;)V",at=@At("TAIL"))
     private void decayingAftermath$beginAfterlife(DamageSource source,CallbackInfo ci) {
         ServerPlayer player=(ServerPlayer)(Object)this;

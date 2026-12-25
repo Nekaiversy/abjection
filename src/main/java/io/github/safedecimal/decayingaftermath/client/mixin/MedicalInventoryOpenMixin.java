@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client.mixin;
 
 import io.github.safedecimal.decayingaftermath.client.MedicalClient;
 import io.github.safedecimal.decayingaftermath.client.MedicalInventoryScreen;
+import io.github.safedecimal.decayingaftermath.client.BackpackClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
@@ -24,7 +25,8 @@ public abstract class MedicalInventoryOpenMixin {
         // Let Gui.setScreen initialize the replacement itself, without re-entering it from AFTER_INIT.
         if (incoming != null && incoming.getClass() == InventoryScreen.class
                 && player != null && !player.hasInfiniteMaterials()) {
-            return new MedicalInventoryScreen(player);
+            return BackpackClient.oldInventory() ? new MedicalInventoryScreen(player)
+                    : new io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen(player);
         }
         return incoming;
     }

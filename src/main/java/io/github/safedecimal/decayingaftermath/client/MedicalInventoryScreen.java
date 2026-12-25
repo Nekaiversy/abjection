@@ -24,14 +24,14 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.display.RecipeDisplay;
 
 /** Real InventoryMenu slots around a front-view cubic Minecraft player using their skin. */
-public final class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu> implements RecipeUpdateListener {
+public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu> implements RecipeUpdateListener {
     private static final int CANVAS_W=MedicalInventoryLayout.WIDTH, CANVAS_H=MedicalInventoryLayout.HEIGHT;
     private static final float CURSOR_SCALE=.28f;
     private static final Identifier SLEEP_BACK = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button_back.png");
     private static final Identifier SLEEP_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button.png");
     private static final Identifier FRIENDS_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/add_friend.png");
     private int[][] originalPositions;
-    private final CraftingRecipeBookComponent recipeBook;
+    protected final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
     private final HandAxisRotation cursorRotation=new HandAxisRotation();
     private float scale=1;
@@ -149,6 +149,10 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         for(Slot slot:menu.slots) if(slot.index<36||slot.index>=45)
             graphics.blit(GuiPipeline.TEXTURED,INVENTORY_LOCATION,
                     slot.x-1,slot.y-1,7f,83f,18,18,256,256);
+        if (!BackpackClient.equipped()) {
+            graphics.fill(29,163,191,217,0xEF252728);
+            graphics.centeredText(font,Component.translatable("abjection.backpack.required").getString(),110,186,0xFFDFD3BD);
+        }
         graphics.blitSprite(GuiPipeline.TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
         BodySnapshot body=ClientMedicalState.snapshot();
@@ -408,6 +412,11 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         if(!menu.getCarried().isEmpty()||source.isEmpty()||source.getCount()!=dragged.getCount()
                 ||!ItemStack.isSameItemSameComponents(source,dragged)
                 ||ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS) clearMedicalCarry();
+    }
+    protected final boolean startProcedure(BodyPart part, Slot sourceSlot) {
+        pendingSlot=sourceSlot.index;
+        dragged=sourceSlot.getItem().copy();
+        return startProcedure(part);
     }
     private boolean startProcedure(BodyPart part) {
         if(MedicalItems.isDefibrillator(dragged)) {

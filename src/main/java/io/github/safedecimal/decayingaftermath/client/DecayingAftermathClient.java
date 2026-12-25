@@ -23,6 +23,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         SelfHarmScreen.register();
         SuicideClient.register();
         New3dSystem.register();
+        net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new InventoryScene());
         ClientMedicalVisuals.register();
         io.github.safedecimal.decayingaftermath.compat.RagdollImpactSounds.register();
         MedicalClient.register();

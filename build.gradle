@@ -32,8 +32,9 @@ test {
 }
 
 // Opt-in real Minecraft/GPU regression; never starts a client during normal CI build.
+def backpackClientTest = providers.gradleProperty('backpackClientTest').isPresent()
 def coopClientTest = providers.gradleProperty('coopClientTest').isPresent()
-if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest) {
+if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest || backpackClientTest) {
     fabricApi.configureTests {
         createSourceSet = true
         modId = 'decaying_aftermath_guitest'
@@ -42,18 +43,21 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest)
         eula = true
         clearRunDirectory = false
     }
-    // Keep the full medical suite as the default, with a reproducible focused co-op run.
+    // Filter the client entry points for focused runs.
     def testManifest = layout.buildDirectory.file('resources/gametest/fabric.mod.json')
     tasks.named('processGametestResources') {
         inputs.property('coopClientTest', coopClientTest)
+        inputs.property('backpackClientTest', backpackClientTest)
         doLast {
-            if (coopClientTest) {
+            if (backpackClientTest || coopClientTest) {
                 def manifest = testManifest.get().asFile
                 def data = new groovy.json.JsonSlurper().parse(manifest)
                 data.entrypoints['fabric-client-gametest'] = data.entrypoints['fabric-client-gametest'].findAll {
-                    it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
+                    backpackClientTest ? it.endsWith('.BackpackClientGameTest') : it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
                 }
-                data.entrypoints['fabric-client-gametest'].add('io.github.safedecimal.decayingaftermath.client.CoopRegressionClientGameTest')
+                if (!backpackClientTest) {
+                    data.entrypoints['fabric-client-gametest'].add('io.github.safedecimal.decayingaftermath.client.CoopRegressionClientGameTest')
+                }
                 manifest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data)) + '\n'
             }
         }

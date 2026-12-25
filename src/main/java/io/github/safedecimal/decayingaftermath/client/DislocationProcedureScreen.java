@@ -163,6 +163,12 @@ public final class DislocationProcedureScreen extends Screen {
     }
 
     private static void drawBone(GuiGraphicsExtractor graphics, double x, double y, int color) {
+        if (New3dSystem.enabled() && color==0xFFFFFFFF) {
+            var group=new InventoryScene.Group();
+            group.model(ProcedureModels.BONE,Backpack3dRenderer.ATLAS,50,32,0,96,-18,20,0);
+            group.render(graphics,(float)x-50,(float)y-32,100,64);
+            return;
+        }
         graphics.fill((int) x - 27, (int) y - 7, (int) x + 27, (int) y + 7, color);
         graphics.fill((int) x - 36, (int) y - 15, (int) x - 18, (int) y + 15, color);
         graphics.fill((int) x + 18, (int) y - 15, (int) x + 36, (int) y + 15, color);
@@ -171,6 +177,7 @@ public final class DislocationProcedureScreen extends Screen {
     }
 
     private static void drawHand(GuiGraphicsExtractor graphics, double x, double y) {
+        if (New3dSystem.enabled()) {Minigame3dRenderer.draw3dHandAt(graphics,x,y,0,false);return;}
         graphics.fill((int) x - 3, (int) y - 15, (int) x + 4, (int) y + 8, 0xFFF0D4B5);
         graphics.fill((int) x - 10, (int) y - 6, (int) x + 11, (int) y + 5, 0xFFF0D4B5);
         graphics.outline((int) x - 10, (int) y - 15, 21, 24, 0xFF563E32);

@@ -480,6 +480,8 @@ public final class ServerMedicalSystem {
         if(ServerLifeSystem.berserkActive(player))model.sustainBerserk();
         else model.survival().mental().setBerserkMood(false);
         BodySnapshot snapshot = model.snapshot();
+        if (snapshot.mode() != Mode.DEAD)
+            ServerBackpackSystem.tick(player, CARRIED_MASS.get(player), snapshot.survival().carryingCapacityKg());
         float bodyTemp = snapshot.survival().temperature();
         if (bodyTemp <= 35.5f && !player.isInPowderSnow) {
             int targetFrozen = Math.round(Math.clamp((35.5f - bodyTemp) / 5.5f, 0f, 1f) * player.getTicksRequiredToFreeze());

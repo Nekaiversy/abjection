@@ -51,21 +51,21 @@ public abstract class UnconsciousPacketMixin {
     @Shadow public abstract void ackBlockChangesUpTo(int sequence);
 
     @Inject(method = {"handleAttack","handlePunch"}, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)
     private void abjection$checkAttack(CallbackInfo ci) {
         if (!ServerMedicalSystem.canAct(player) || !ServerMedicalSystem.canGrip(player,InteractionHand.MAIN_HAND)) ci.cancel();
     }
 
     @Inject(method = "handleInteract", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)
     private void abjection$checkInteract(ServerboundInteractPacket packet, CallbackInfo ci) {
         if (!ServerMedicalSystem.canAct(player) || !ServerMedicalSystem.canGrip(player,packet.hand())) ci.cancel();
     }
 
     @Inject(method = "handleUseItem", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)
     private void abjection$checkUseItem(ServerboundUseItemPacket packet, CallbackInfo ci) {
         if (!ServerMedicalSystem.canAct(player) || !ServerMedicalSystem.canGrip(player,packet.hand())) {
@@ -75,7 +75,7 @@ public abstract class UnconsciousPacketMixin {
     }
 
     @Inject(method = "handleUseItemOn", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)
     private void abjection$checkUseItemOn(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
         if (!ServerMedicalSystem.canAct(player) || !ServerMedicalSystem.canGrip(player,packet.hand())) {
@@ -85,7 +85,7 @@ public abstract class UnconsciousPacketMixin {
     }
 
     @Inject(method = "handlePlayerAction", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift = At.Shift.AFTER), cancellable = true)
     private void abjection$checkPlayerAction(ServerboundPlayerActionPacket packet, CallbackInfo ci) {
         boolean blocked=switch(packet.getAction()) {

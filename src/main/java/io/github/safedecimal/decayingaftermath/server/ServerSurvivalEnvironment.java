@@ -39,7 +39,8 @@ public final class ServerSurvivalEnvironment {
             insulation+=gear.is(Items.LEATHER_HELMET)||gear.is(Items.LEATHER_CHESTPLATE)
                     ||gear.is(Items.LEATHER_LEGGINGS)||gear.is(Items.LEATHER_BOOTS)?.18f:.07f;
         }
-        float backpackBonus=player.getItemBySlot(EquipmentSlot.CHEST).is(SurvivalItems.BACKPACK)?config.backpackCapacityBonus:0;
+        // A backpack is attached to the player's back state, never treated as chest armor.
+        float backpackBonus=ServerBackpackSystem.hasBackpack(player)?config.backpackCapacityBonus:0;
         float capacity=SurvivalMovementPolicy.carryingCapacityKg(ServerMedicalSystem.get(player).snapshot(),
                 config.carryingCapacity,backpackBonus);
         boolean wet=player.isInWater()||level.isRainingAt(pos);
