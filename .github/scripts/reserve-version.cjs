@@ -61,7 +61,7 @@ async function reserveVersion({ github, context, core, versionText, previousVers
     tag_name: tag,
     target_commitish: context.sha,
     name: `[main] Abjection ${version}`,
-    body: `Source branch: \`main\`\n\nMinecraft 26.3 / Fabric.\n\nVersion reserved before build. Commit: ${context.sha}`,
+    body: `Source branch: \`main\`\n\nMinecraft 26.4 / Fabric.\n\nVersion reserved before build. Commit: ${context.sha}`,
     draft: true,
     prerelease: version.includes('-'),
   });

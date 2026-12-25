@@ -5,7 +5,7 @@ import com.mojang.blaze3d.buffers.Std140SizeCalculator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import io.github.safedecimal.decayingaftermath.client.SurvivalVision;
 import io.github.safedecimal.decayingaftermath.client.SurvivalVisionPostPassAccess;
 import java.nio.ByteBuffer;

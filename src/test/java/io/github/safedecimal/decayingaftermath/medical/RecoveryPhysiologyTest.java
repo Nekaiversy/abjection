@@ -92,11 +92,15 @@ class RecoveryPhysiologyTest {
     }
     @Test void wireCodecPreservesBrainHealthAndUsesNewVersion() {
         var b=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
-        var expected=new BodyModel().snapshot().withBrainHealth(.6f).withBloodGroup(BloodGroup.O_POSITIVE);
+        var base=new BodyModel().snapshot();var parts=base.parts();
+        parts[BodyPart.RIGHT_ARM.ordinal()]=parts[BodyPart.RIGHT_ARM.ordinal()].withLimb(new LimbState(2,LimbState.JOINT));
+        var expected=base.withParts(parts).withBrainHealth(.6f).withBloodGroup(BloodGroup.O_POSITIVE);
         try {BodyPayload.CODEC.encode(b,new BodyPayload(expected));var read=BodyPayload.CODEC.decode(b).snapshot();
-            assertEquals(.6f,read.brainHealth());assertEquals(b.writerIndex(),b.readerIndex());}
+            assertEquals(.6f,read.brainHealth());
+            assertEquals(expected.part(BodyPart.RIGHT_ARM).limb(),read.part(BodyPart.RIGHT_ARM).limb());
+            assertEquals(b.writerIndex(),b.readerIndex());}
         finally {b.release();}
-        assertTrue(BodyPayload.TYPE.id().getPath().equals("body_v16"));
+        assertTrue(BodyPayload.TYPE.id().getPath().equals("body_v17"));
     }
     @Test void monitorShowsBrainReserveSeparatelyFromConsciousness() {
         var b=new BodyModel().snapshot().withBrainHealth(.6f);

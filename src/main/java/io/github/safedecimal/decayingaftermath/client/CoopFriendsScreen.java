@@ -65,8 +65,9 @@ public final class CoopFriendsScreen extends Screen {
             this.destructive = destructive;
         }
 
-        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
-            boolean hover = active && isHoveredOrFocused();
+        @Override protected void extractContents(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partialTick=g.partialTicks();
+            boolean hover = active && isHighlighted();
             int fill = hover ? 0xFF2B2B2B : selected ? 0xFF242424 : 0xFF101010;
             int edge = hover ? 0xFFF0F0F0 : selected ? 0xFFC8C8C8 : active ? BORDER : 0xFF383838;
             int color = !active && !selected ? DIMMED : destructive ? DESTRUCTIVE : TEXT;
@@ -173,12 +174,14 @@ public final class CoopFriendsScreen extends Screen {
         }
         return super.mouseScrolled(mx, my, horizontal, vertical);
     }
-    @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partialTick=g.partialTicks();
         extractTransparentBackground(g);
         g.fill(x, y, x + panelWidth, y + panelHeight, PANEL);
         g.outline(x, y, panelWidth, panelHeight, BORDER);
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partialTick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partialTick=g.partialTicks();
         var entry = editing == null ? null : editedEntry();
         g.text(font, entry == null ? title : Component.translatable("abjection.coop.permissions_title", entry.name()), x + 10, y + 10, TEXT, false);
         if (entry != null) {
@@ -202,6 +205,6 @@ public final class CoopFriendsScreen extends Screen {
             g.text(font, text, x + 10, y + panelHeight - 43, TEXT, false);
         }
         g.text(font, Component.translatable("abjection.coop.page", page + 1), x + 85, y + panelHeight - 22, MUTED, false);
-        super.extractRenderState(g, mx, my, partialTick);
+        super.extractRenderState(g);
     }
 }

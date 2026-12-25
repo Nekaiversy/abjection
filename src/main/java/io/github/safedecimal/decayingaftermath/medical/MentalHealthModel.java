@@ -140,6 +140,11 @@ public final class MentalHealthModel {
         acquiredPhobiasMask &= ~(1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal());
         return hadFear;
     }
+
+    public void setBerserkMood(boolean active) {
+        activeFactors&=~MoodFactors.BERSERK;
+        if(active){adminSetMood(1);activeFactors=MoodFactors.BERSERK;}
+    }
     public float antidepressant() { return antidepressant; }
     public float anxiolytic() { return anxiolytic; }
     public float therapyProgress() { return therapyProgress; }
@@ -503,6 +508,11 @@ public final class MentalHealthModel {
 
         activeFactors = factors;
         depression = classify(brainHealth);
+    }
+
+    /** Low lives keep acute stress elevated without manufacturing new PTSD every second. */
+    public void applyLifePressure(int lives) {
+        if (lives >= 1 && lives <= 3) situationalStress = Math.max(situationalStress, (4-lives)*0.20f);
     }
 
     public void onFoodConsumed(float moodDelta, float stressDelta, float psychosisDelta) {

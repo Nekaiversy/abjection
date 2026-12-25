@@ -44,6 +44,8 @@ public final class MedicalVisualNetwork {
             if (p.splinted()) f |= MedicalVisualPayload.FLAG_SPLINTED;
             if (p.tourniquet()) f |= MedicalVisualPayload.FLAG_TOURNIQUET;
             if (p.amputated()) f |= MedicalVisualPayload.FLAG_AMPUTATED;
+            if (!p.limb().equals(io.github.safedecimal.decayingaftermath.medical.LimbState.HEALTHY))
+                f |= p.limb().packed() << 9;
             list.add(f);
         }
         return java.util.List.copyOf(list);

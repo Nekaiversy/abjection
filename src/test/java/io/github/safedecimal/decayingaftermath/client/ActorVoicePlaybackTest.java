@@ -4,10 +4,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvent;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -17,8 +15,7 @@ class ActorVoicePlaybackTest {
         SoundInstance activeCollapsed = voice(), activeOther = voice(), delayedCollapsed = voice(), delayedOther = voice();
         var echoCollapsed = new DistortedEcho(activeCollapsed, null);
         var echoOther = new DistortedEcho(activeOther, null);
-        var unrelated = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(
-                Identifier.parse("abjection:heartbeat_monitor")), 1, 1);
+        var unrelated = new ResolvedUiSound("abjection:heartbeat_monitor");
         var actors = new IdentityHashMap<SoundInstance, UUID>();
         actors.put(activeCollapsed, collapsed); actors.put(delayedCollapsed, collapsed); actors.put(echoCollapsed, collapsed);
         actors.put(activeOther, other); actors.put(delayedOther, other); actors.put(echoOther, other);
@@ -43,7 +40,6 @@ class ActorVoicePlaybackTest {
     }
 
     private static SoundInstance voice() {
-        return SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(
-                Identifier.parse("abjection:injury.secarabmale1.incapacitated_pain_07")), 1, 1);
+        return new ResolvedUiSound("abjection:injury.secarabmale1.incapacitated_pain_07");
     }
 }

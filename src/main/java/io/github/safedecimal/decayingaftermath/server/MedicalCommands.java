@@ -1,8 +1,8 @@
 package io.github.safedecimal.decayingaftermath.server;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -38,7 +38,7 @@ public final class MedicalCommands {
         registered = true;
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {
             dispatcher.register(Commands.literal("heal")
-                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                    .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> execHeal(context.getSource())));
 
             dispatcher.register(Commands.literal("awake")
@@ -51,7 +51,7 @@ public final class MedicalCommands {
                     .executes(context -> execEnable2d(context.getSource())));
 
             dispatcher.register(Commands.literal("revivenow")
-                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                    .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> execReviveNow(context.getSource(), java.util.List.of(context.getSource().getPlayerOrException())))
                     .then(Commands.argument("targets", EntityArgument.players())
                             .executes(context -> execReviveNow(context.getSource(), EntityArgument.getPlayers(context, "targets")))));
@@ -65,13 +65,13 @@ public final class MedicalCommands {
         var root = Commands.literal(rootName);
 
         root.then(Commands.literal("heal")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(context -> execHeal(context.getSource())));
 
         root.then(Commands.literal("status").executes(context -> execStatus(context.getSource())));
         root.then(Commands.literal("profile").executes(context -> execProfile(context.getSource())));
         root.then(Commands.literal("unlock_recipes")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(context -> {
                     var source = checkGamemaster(context.getSource());
                     var player = source.getPlayerOrException();
@@ -84,7 +84,7 @@ public final class MedicalCommands {
         root.then(Commands.literal("awake").executes(context -> execAwake(context.getSource())));
 
         root.then(Commands.literal("self_harm")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(context -> {
                     var source = checkGamemaster(context.getSource());
                     var player = source.getPlayerOrException();
@@ -126,12 +126,12 @@ public final class MedicalCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildSetBranch() {
-        var set = Commands.literal("set").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+        var set = Commands.literal("set").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)));
 
         set.then(Commands.literal("mood")
-                .then(Commands.argument("percent", FloatArgumentType.floatArg(-100f, 100f))
+                .then(Commands.argument("percent", FloatArgument.floatArg(-100f, 100f))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            float val = FloatArgumentType.getFloat(ctx, "percent");
+                            float val = FloatArgument.getFloat(ctx, "percent");
                             b.saveState().survivalState().snapshot();
                             var m = mental(b);
                             m.adminSetMood(val / 100f);
@@ -149,17 +149,17 @@ public final class MedicalCommands {
         set.then(dep);
 
         set.then(Commands.literal("ptsd")
-                .then(Commands.argument("percent", FloatArgumentType.floatArg(0f, 100f))
+                .then(Commands.argument("percent", FloatArgument.floatArg(0f, 100f))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            float val = FloatArgumentType.getFloat(ctx, "percent");
+                            float val = FloatArgument.getFloat(ctx, "percent");
                             mental(b).adminSetPtsd(val / 100f);
                             return "ПТСР: " + Math.round(val) + "%";
                         }))));
 
         set.then(Commands.literal("deaths")
-                .then(Commands.argument("count", IntegerArgumentType.integer(0, 1_000_000))
+                .then(Commands.argument("count", IntegerArgument.integer(0, 1_000_000))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            int count = IntegerArgumentType.getInteger(ctx, "count");
+                            int count = IntegerArgument.getInteger(ctx, "count");
                             mental(b).adminSetDeaths(count);
                             return "Память о смертях: " + count;
                         }))));
@@ -173,25 +173,25 @@ public final class MedicalCommands {
         set.then(percentStat("fatigue", (b, v) -> survival(b).adminSetSurvival(Float.NaN, Float.NaN, Float.NaN, v, Float.NaN, Float.NaN), "Усталость"));
 
         set.then(Commands.literal("temperature")
-                .then(Commands.argument("celsius", FloatArgumentType.floatArg(25f, 45f))
+                .then(Commands.argument("celsius", FloatArgument.floatArg(25f, 45f))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            float temp = FloatArgumentType.getFloat(ctx, "celsius");
+                            float temp = FloatArgument.getFloat(ctx, "celsius");
                             survival(b).adminSetSurvival(Float.NaN, Float.NaN, temp, Float.NaN, Float.NaN, Float.NaN);
                             return String.format(Locale.ROOT, "Температура: %.1f°C", temp);
                         }))));
 
         set.then(Commands.literal("toxin")
-                .then(Commands.argument("percent", FloatArgumentType.floatArg(0f, 300f))
+                .then(Commands.argument("percent", FloatArgument.floatArg(0f, 300f))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            float val = FloatArgumentType.getFloat(ctx, "percent");
+                            float val = FloatArgument.getFloat(ctx, "percent");
                             survival(b).adminSetSurvival(Float.NaN, Float.NaN, Float.NaN, Float.NaN, val / 100f, Float.NaN);
                             return "Токсины: " + Math.round(val) + "%";
                         }))));
 
         set.then(Commands.literal("radiation")
-                .then(Commands.argument("gy", FloatArgumentType.floatArg(0f, 100f))
+                .then(Commands.argument("gy", FloatArgument.floatArg(0f, 100f))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            float val = FloatArgumentType.getFloat(ctx, "gy");
+                            float val = FloatArgument.getFloat(ctx, "gy");
                             survival(b).adminSetSurvival(Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN, val);
                             return String.format(Locale.ROOT, "Радиация: %.2f Гр", val);
                         }))));
@@ -201,9 +201,9 @@ public final class MedicalCommands {
             var pNode = Commands.literal(part.name().toLowerCase(Locale.ROOT));
             for (String field : new String[]{"integrity", "pain", "bleeding", "infection", "burn"}) {
                 pNode.then(Commands.literal(field)
-                        .then(Commands.argument("percent", FloatArgumentType.floatArg(0f, 100f))
+                        .then(Commands.argument("percent", FloatArgument.floatArg(0f, 100f))
                                 .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                                    float val = FloatArgumentType.getFloat(ctx, "percent");
+                                    float val = FloatArgument.getFloat(ctx, "percent");
                                     b.adminSetPart(part, field, val / 100f);
                                     return part.name() + " " + field + ": " + Math.round(val) + "%";
                                 }))));
@@ -216,12 +216,24 @@ public final class MedicalCommands {
         for (BodyPart part : BodyPart.values()) {
             if (!part.isLimb()) continue;
             fracCmd.then(Commands.literal(part.name().toLowerCase(Locale.ROOT))
-                    .then(Commands.argument("state", BoolArgumentType.bool())
+                    .then(Commands.argument("state", BooleanArgument.bool())
                             .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                                boolean v = BoolArgumentType.getBool(ctx, "state");
+                                boolean v = BooleanArgument.getBool(ctx, "state");
                                 b.adminSetFracture(part, v);
                                 return part.name() + " перелом: " + v;
                             }))));
+        }
+        for (BodyPart part : BodyPart.values()) {
+            if (!part.isLimb()) continue;
+            for (int site : new int[]{LimbState.UPPER,LimbState.JOINT,LimbState.LOWER,LimbState.END}) {
+                String side=part==BodyPart.LEFT_ARM || part==BodyPart.LEFT_LEG ? "left_" : "right_";
+                String key=LimbState.locationKey(part,site);
+                String label=side+key.substring(key.lastIndexOf('.')+1);
+                fracCmd.then(Commands.literal(label).executes(ctx -> updateBody(ctx.getSource(), (p,b) -> {
+                    b.adminSetFracture(part,true,site);
+                    return label+" = "+((b.snapshot().part(part).limb().fractures() & site)!=0);
+                })));
+            }
         }
         set.then(fracCmd);
 
@@ -229,9 +241,9 @@ public final class MedicalCommands {
         for (BodyPart part : BodyPart.values()) {
             if (!part.isLimb()) continue;
             splintCmd.then(Commands.literal(part.name().toLowerCase(Locale.ROOT))
-                    .then(Commands.argument("state", BoolArgumentType.bool())
+                    .then(Commands.argument("state", BooleanArgument.bool())
                             .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                                boolean v = BoolArgumentType.getBool(ctx, "state");
+                                boolean v = BooleanArgument.getBool(ctx, "state");
                                 b.adminSetSplint(part, v);
                                 return part.name() + " шина: " + v;
                             }))));
@@ -257,9 +269,9 @@ public final class MedicalCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> percentStat(String name, FloatApplier applier, String label) {
         return Commands.literal(name)
-                .then(Commands.argument("percent", FloatArgumentType.floatArg(0f, 100f))
+                .then(Commands.argument("percent", FloatArgument.floatArg(0f, 100f))
                         .executes(ctx -> updateBody(ctx.getSource(), (p, b) -> {
-                            float val = FloatArgumentType.getFloat(ctx, "percent");
+                            float val = FloatArgument.getFloat(ctx, "percent");
                             applier.apply(b, val / 100f);
                             return label + ": " + Math.round(val) + "%";
                         })));
@@ -287,7 +299,7 @@ public final class MedicalCommands {
 
     private static CommandSourceStack checkGamemaster(CommandSourceStack source) throws CommandSyntaxException {
         // Re-check in the executor too: a conflicting third-party command tree must not weaken access.
-        if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)) {
+        if (!Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).test(source)) {
             throw new SimpleCommandExceptionType(Component.translatable("commands.generic.permission")).create();
         }
         return source;

@@ -11,7 +11,7 @@ public final class SurvivalMovementPolicy {
         return body.mode() != BodySnapshot.Mode.DEAD && !body.voluntarySleeping()
                 && !MedicalCollapsePolicy.cannotWalk(body) && body.energy() >= .08f
                 && survival.encumbrance() <= 1f && survival.nutrition() >= .08f && survival.hydration() >= .08f
-                && legMuscleFunction(body) >= .35f;
+                && survival.ventilation() >= .60f && body.oxygen() >= .55f && legMuscleFunction(body) >= .35f;
     }
 
     /** kg at which carrying becomes a heavy burden; maximum movable load is twice this value. */
@@ -56,6 +56,7 @@ public final class SurvivalMovementPolicy {
 
     private static double limbPenalty(PartSnapshot limb, boolean includeTissueDamage) {
         if (limb.amputated()) return .90;
+        if (limb.limb().partial()) return limb.limb().retained()==1 ? .8 : .6;
         return (includeTissueDamage ? (1 - limb.integrity()) * .5 : 0)
                 + ((limb.fractured()||limb.dislocated()) ? limb.splinted() ? .12 : .45 : 0)
                 + (limb.anesthetized() ? .8 : 0);

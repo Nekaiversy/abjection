@@ -1,0 +1,26 @@
+Abjection | Life and crisis audio
+
+The eight mixes under assets/abjection/sounds/lives use material released under
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+The recordings were edited for this mod. No endorsement is implied.
+
+Till Behrend, Glass Break (submitted by TinyWorlds)
+https://opengameart.org/content/glass-break
+glass_breaking.wav
+
+Kenney, Sci-Fi Sounds
+https://opengameart.org/content/sci-fi-sounds
+impactMetal_000/002/003, explosionCrunch_001, lowFrequency_explosion_000/001,
+thrusterFire_000
+
+Kenney, Interface Sounds
+https://opengameart.org/content/interface-sounds
+glass_006, click_001, bong_001
+
+The mixes layer filtered and retimed samples with synthesized pulses, pitched
+tones and short reverberation. All files are mono, 44.1 kHz Ogg Vorbis.
+The fracture in life_lost and last_life_lost aligns with the split at 1.00 s.
+The reverse swell of berserk_start resolves on the golden heart at 2.70 s.
+lives_enabled and life_restored share the rising chime. berserk_warning drops
+two notes, berserk_end fades into a slower pulse, and crisis_click uses a short
+muted switch sound.

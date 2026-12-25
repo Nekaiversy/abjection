@@ -88,8 +88,8 @@ public final class Minigame3dRenderer {
         Identifier skin = subject.body().texturePath();
         Model.Simple model = getLimbModel(part, slim);
 
-        float rx = -12f + Mth.clamp((pointerY - 128f) * 0.08f, -16f, 16f);
-        float ry = 22f + Mth.clamp((pointerX - 128f) * 0.14f, -24f, 24f);
+        float rx = -12f + Math.clamp((pointerY - 128f) * 0.08f, -16f, 16f);
+        float ry = 22f + Math.clamp((pointerX - 128f) * 0.14f, -24f, 24f);
         float scale = part == BodyPart.HEAD ? 116f : part == BodyPart.TORSO ? 112f : 120f;
         renderSkinBox(g, model, skin, 62f, 54f, 194f, 198f, scale, rx, ry, -0.58f);
     }
@@ -105,8 +105,8 @@ public final class Minigame3dRenderer {
         Identifier skin = subject.body().texturePath();
         Model.Simple model = getLimbModel(BodyPart.TORSO, slim);
 
-        float rx = -18f + Mth.clamp((pointerY - 128f) * 0.05f, -12f, 12f);
-        float ry = Mth.clamp((pointerX - 128f) * 0.08f, -18f, 18f);
+        float rx = -18f + Math.clamp((pointerY - 128f) * 0.05f, -12f, 12f);
+        float ry = Math.clamp((pointerX - 128f) * 0.08f, -18f, 18f);
         renderSkinBox(g, model, skin, 42f, 40f, 214f, 200f, 148f, rx, ry, -0.58f);
     }
 

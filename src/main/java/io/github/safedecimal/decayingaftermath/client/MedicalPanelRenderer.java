@@ -3,7 +3,7 @@ package io.github.safedecimal.decayingaftermath.client;
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
@@ -55,11 +55,12 @@ public final class MedicalPanelRenderer {
         graphics.pose().translate(box.x(), box.y());
         graphics.pose().scale(box.scale(), box.scale());
         if (box.compact()) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, COMPACT, 0, 0, 0f, 0f, 133, 23, 133, 23);
+            graphics.blit(GuiPipeline.TEXTURED, COMPACT, 0, 0, 0f, 0f, 133, 23, 133, 23);
             text(graphics, name, 6, 4);
             text(graphics, Integer.toString(roundedBpm), 16, 12);
         } else {
-            extractMonitor(graphics, body, name, roundedBpm);
+            String moodOverride=!patientMonitor&&BerserkClient.active()?BerserkClient.mood():null;
+            extractMonitor(graphics, body, name, roundedBpm, moodOverride);
             trace(graphics, CuMedicalGeometry.ECG.x(), CuMedicalGeometry.ECG.y());
         }
         graphics.pose().popMatrix();
@@ -71,21 +72,26 @@ public final class MedicalPanelRenderer {
 
     static void extractMonitor(GuiGraphicsExtractor graphics,
             io.github.safedecimal.decayingaftermath.medical.BodySnapshot body, String name, int bpm) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, PANEL, 0, 0, 0f, 0f, 133, 196, 133, 196);
+        extractMonitor(graphics,body,name,bpm,null);
+    }
+
+    private static void extractMonitor(GuiGraphicsExtractor graphics,
+            io.github.safedecimal.decayingaftermath.medical.BodySnapshot body, String name, int bpm, String moodOverride) {
+        graphics.blit(GuiPipeline.TEXTURED, PANEL, 0, 0, 0f, 0f, 133, 196, 133, 196);
         text(graphics, name, 6, 4);
         String firmware = "UNI-HEALTH v2.08";
         text(graphics, firmware, 3 + (128 - MedicalPanelGlyphs.width(firmware)) / 2, 24);
-        extractReadouts(graphics, body, bpm);
+        extractReadouts(graphics, body, bpm, moodOverride);
         if(body.racingHeart()) text(graphics,"RHYTHM ALERT",6,14,0xFFFFA763);
     }
 
     static void extractReadouts(GuiGraphicsExtractor graphics,
             io.github.safedecimal.decayingaftermath.medical.BodySnapshot body) {
-        extractReadouts(graphics, body, Math.round(body.bpm()));
+        extractReadouts(graphics, body, Math.round(body.bpm()), null);
     }
 
     private static void extractReadouts(GuiGraphicsExtractor graphics,
-            io.github.safedecimal.decayingaftermath.medical.BodySnapshot body, int bpm) {
+            io.github.safedecimal.decayingaftermath.medical.BodySnapshot body, int bpm, String moodOverride) {
         for (var sprite : CuMedicalGeometry.SPRITES) {
             float amount = CuMedicalMonitor.amount(body, sprite.field());
             if (amount <= 0) continue;
@@ -102,7 +108,7 @@ public final class MedicalPanelRenderer {
             }
             // Full native Sprite rectangle; the scissor only clips its fill, never stretches it.
             String spriteName = sprite.field().equals("Mood") ? CuMedicalMonitor.moodSpriteName(body) : sprite.name();
-            graphics.blit(RenderPipelines.GUI_TEXTURED, id("textures/gui/medical/native/"+spriteName+".png"),
+            graphics.blit(GuiPipeline.TEXTURED, id("textures/gui/medical/native/"+spriteName+".png"),
                     r.x(), r.y(), 0f, 0f, r.width(), r.height(), r.width(), r.height());
             if (clipped) graphics.disableScissor();
         }
@@ -111,6 +117,7 @@ public final class MedicalPanelRenderer {
         double seconds = System.nanoTime() / 1_000_000_000.0;
         for (var readout : CuMedicalGeometry.READOUTS) {
             String value = CuMedicalMonitor.value(body, readout.field(), bpm);
+            if(readout.field().equals("HappinessText")&&moodOverride!=null)value=moodOverride;
             var r = readout.box();
             int x = readout.alignment() == 4 ? r.x()+r.width()-MedicalPanelGlyphs.width(value) : r.x();
             // Native WoundView.FlashText: green normally, red/blinking for critical readouts.
@@ -131,6 +138,7 @@ public final class MedicalPanelRenderer {
         if (field == null) return;
         String title = CuMedicalMonitor.label(field);
         String value = CuMedicalMonitor.tooltipValue(body,field,bpm);
+        if(!patientMonitor&&BerserkClient.active()&&(field.equals("Mood")||field.equals("HappinessText")))value=BerserkClient.mood();
         // Explicit Russian tooltips, including when the game's language is English.
         // Use the native Unicode font, never CU's ASCII-only monitor atlas.
         var font = Minecraft.getInstance().font;
@@ -167,7 +175,7 @@ public final class MedicalPanelRenderer {
                 x+=MedicalPanelGlyphs.advance('°');continue;
             }
             int glyph = MedicalPanelGlyphs.index(value.charAt(index));
-            graphics.blit(RenderPipelines.GUI_TEXTURED, FONT, x, y,
+            graphics.blit(GuiPipeline.TEXTURED, FONT, x, y,
                     (glyph % 16) * 8f, (glyph / 16) * 10f, 8, 10, 128, 60, color);
             x += MedicalPanelGlyphs.advance(value.charAt(index));
         }

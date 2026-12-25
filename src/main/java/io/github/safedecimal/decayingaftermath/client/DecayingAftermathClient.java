@@ -12,8 +12,9 @@ public final class DecayingAftermathClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PlayerVoiceSettings.register();
-        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
-                io.github.safedecimal.decayingaftermath.medical.SeveredLimb.TYPE, SeveredLimbRenderer::new);
+        net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.ENTITY_RENDERER,
+                net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(io.github.safedecimal.decayingaftermath.medical.SeveredLimb.TYPE),
+                (net.minecraft.client.renderer.entity.EntityRendererProvider<io.github.safedecimal.decayingaftermath.medical.SeveredLimb>)SeveredLimbRenderer::new);
         ClientMedicalState.register();
         CoopFriendsClient.register();
         CoopPatientScreen.register();
@@ -27,6 +28,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         io.github.safedecimal.decayingaftermath.compat.RagdollImpactSounds.register();
         MedicalClient.register();
         AftermathClient.register();
+        LifeClient.register();
         net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, flags, lines) -> {
             if (!stack.isEmpty() && io.github.safedecimal.decayingaftermath.medical.SurvivalConfig.get().encumbrance) {
                 float mass = io.github.safedecimal.decayingaftermath.server.InventoryMass.mass(stack);
@@ -42,9 +44,9 @@ public final class DecayingAftermathClient implements ClientModInitializer {
             var apparition = MoodApparitions.extract(client, context.deltaTracker().getGameTimeDeltaPartialTick(false));
             if (apparition != null) state.entityRenderStates.add(apparition);
         });
-        net.minecraft.client.gui.screens.MenuScreens.register(
-                io.github.safedecimal.decayingaftermath.medical.MedicalItems.CHEMICAL_WORKBENCH_MENU,
-                ChemicalWorkbenchScreen::new);
+        net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN,
+                net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(io.github.safedecimal.decayingaftermath.medical.MedicalItems.CHEMICAL_WORKBENCH_MENU),
+                (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<io.github.safedecimal.decayingaftermath.medical.ChemicalWorkbenchMenu,ChemicalWorkbenchScreen>)ChemicalWorkbenchScreen::new);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientMedicalState.reset(); ClientMedicalVisuals.reset(); PulseState.reset();
             New3dSystem.reset();

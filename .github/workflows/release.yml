@@ -91,6 +91,6 @@ jobs:
             await github.rest.repos.updateRelease({
               ...context.repo, release_id, draft: false,
               name: `[main] Abjection ${version}`,
-              body: `Source branch: \`main\`\n\nMinecraft 26.3 / Fabric. Requires Java 25, Fabric Loader 0.20.1+ and Fabric API for 26.3.\n\nCommit: ${context.sha}\nSHA-256: ${sha256}`,
+              body: `Source branch: \`main\`\n\nMinecraft 26.4 / Fabric. Requires Java 25, Fabric Loader 0.20.1+ and Fabric API for 26.4.\n\nCommit: ${context.sha}\nSHA-256: ${sha256}`,
             });
             core.info(`Published ${name} (SHA-256 ${sha256}).`);

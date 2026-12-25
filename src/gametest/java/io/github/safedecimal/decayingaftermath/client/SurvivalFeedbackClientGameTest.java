@@ -157,7 +157,7 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
             });
             context.waitFor(client -> SurvivalPerception.mood(client) <= -95);
             var vanillaSound = context.computeOnClient(client -> {
-                var sound = SimpleSoundInstance.forUI(SoundEvents.ENDER_DRAGON_GROWL, 1f, .7f);
+                var sound = SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(SoundEvents.ENDER_DRAGON_GROWL), 1f, .7f);
                 client.getSoundManager().play(sound);
                 return sound;
             });

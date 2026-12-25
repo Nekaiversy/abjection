@@ -4,7 +4,10 @@ import io.github.safedecimal.decayingaftermath.client.AftermathCorpse;
 import io.github.safedecimal.decayingaftermath.client.ClientMedicalState;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -17,6 +20,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LivingEntity.class)
 public abstract class ClientHealthMixin {
     @Shadow public int deathTime;
+
+    @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)
+    private void abjection$noPredictedMobPushDuringLastStand(Entity other, CallbackInfo ci) {
+        Object self = this;
+        if ((self instanceof LocalPlayer && other instanceof Mob || self instanceof Mob && other instanceof LocalPlayer)
+                && ClientMedicalState.received() && ClientMedicalState.snapshot().mode() == BodySnapshot.Mode.LAST_STANDING)
+            ci.cancel();
+    }
 
     @Inject(method = "getHealth", at = @At("HEAD"), cancellable = true)
     private void abjection$clientMedicalHealth(CallbackInfoReturnable<Float> cir) {

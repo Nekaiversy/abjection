@@ -31,7 +31,7 @@ final class SeveredLimbRenderer extends EntityRenderer<SeveredLimb, SeveredLimbR
     @Override public State createRenderState() { return new State(); }
 
     @Override public void extractRenderState(SeveredLimb entity, State state, float partialTick) {
-        super.extractRenderState(entity, state, partialTick);
+        super.extractRenderState(entity,state,partialTick);
         var connection = Minecraft.getInstance().getConnection();
         var owner = connection == null ? null : connection.getPlayerInfo(entity.owner());
         state.skin = owner == null ? DefaultPlayerSkin.getDefaultSkin() : owner.getSkin();

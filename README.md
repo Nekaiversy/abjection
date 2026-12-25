@@ -1,13 +1,19 @@
 # Abjection
 
-Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
+Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
 
 [Русская версия](README_RU.md)
 
-**Downloads:** [All releases](https://github.com/safedecimal/abjection/releases) · [raiver builds](https://github.com/safedecimal/abjection/releases?q=raiver) · [neku builds](https://github.com/safedecimal/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/safedecimal/abjection/releases/latest).
+**Downloads:** [All releases](https://github.com/Nekaiversy/abjection/releases) · [raiver builds](https://github.com/Nekaiversy/abjection/releases?q=raiver) · [neku builds](https://github.com/Nekaiversy/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/Nekaiversy/abjection/releases/latest).
+
+
+Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
 
 ## Features
 
+- **Voices and breathing.** Exertion, low oxygen and injuries trigger spatial voice cues. The voice follows the player's UUID, with a female voice available in sound settings. The field of view follows the breathing cycle.
+- **Combat confidence.** Defeating hostile mobs temporarily improves mood. Night victories in darkness gradually overcome nyctophobia. Injuries slow progress, which persists across deaths.
+- **Medical hand.** Cursor position controls hand tilt. Shift and the mouse wheel adjust wrist rotation in the inventory and during treatment.
 - **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).
 - **Interactive treatment procedures**: bandaging, pressure dressings, splints, tourniquets, antiseptic sprays, local anesthetics, tweezers extraction, chest drains, blood/saline bags, syringes, and AED / manual defibrillators.
 - **Fracture recovery**: about 2 minutes in active survival play with a splint, or 4 without, when the limb can heal. A tourniquet or severe complications can pause recovery. Hover the injured limb in the medical inventory to see its progress.
@@ -15,10 +21,10 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 - **Functional anatomy**: inspect or select a body part to reveal its organs and muscles. Heart and lung damage affects circulation and oxygenation; the liver and kidneys affect clearance. Food passes through the stomach and intestines, with pancreatic function affecting digestion and fuel availability. Muscles tire under load and recover at rest.
 - **Inventory mass**: items, equipment, cursor stacks and container contents have weight. A healthy strong character has a normal carrying capacity of 120 kg and can slowly carry 150–200 kg; twice the current capacity prevents movement. Injuries and muscle fatigue reduce capacity. A stack of cobblestone weighs 48 kg. These are portable game material units, with compressed physiological time, rather than literal cubic metres of stone or clinical measurements.
 - **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
-- **Combat confidence**: defeating hostile mobs briefly improves mood without treating depression. Nyctophobia fades through slowly accumulated confidence from victories in darkness (light level 4 or lower) at night (ticks 13000–22999 in a dimension with a day/night cycle), with no fixed kill count. Its effect gradually weakens as confidence grows before the fear disappears completely. Victories while healthy and unharmed build confidence gradually; pain, wounds, blood loss, low oxygen, exhaustion and near-death fighting greatly slow progress. The character's temperament and growing confidence affect the pace, and suffering during the past minute still matters after immediate recovery. Progress and overcoming the fear survive logout and death.
 - **Survival feedback**: every vanilla food has a palatability rating, including golden apples, honey, chorus fruit and suspicious stew. Food from other mods is estimated from its item ID words, then from nutrition and saturation when its type is unknown. Repetition counts matching items among the last 12 meals within 15 minutes; nutrition at 30% or lower overrides refusal. See the [complete food table and rules](docs/FOOD_PALATABILITY.md) (Russian). Characters sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
-- **Spatial breathing**: exertion and low oxygen bring on stamina breathing, with one of five male voices consistently assigned by UUID or one female voice selected in sound settings.
-- **Consciousness**: falling consciousness blurs and distorts the world, with longer periods of darkness at lower levels. The recovery ring fades in and out.
+- **Dark nights.** Overworld skylight gradually fades after sunset. Torches and night vision still work.
+- **Critical injuries.** A body part flashes red and white with a centered `!!!` when its tissue, muscle or an organ reaches 30% condition or less. Hover over it in your inventory or a patient's view to identify the injury. The alert also covers severe bleeding, burns, infection and critical heart or lung problems.
+- **Consciousness.** Falling consciousness blurs and distorts the world, with longer periods of darkness at lower levels. A fatal countdown shows its cause above the ring and ends as soon as the danger clears. During a faint, the ring tracks recovery.
 - **Fictional lobotomy kit**: craft it from an echo shard, a copper ingot and redstone, then apply it to the head in the medical inventory. It clears current depression once, at the cost of reduced neural function for that life. It does not prevent future depression.
 
 ## Requirements
@@ -26,14 +32,14 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fab
 Co-op friends, queued requests, and 33 separate inventory and treatment permissions:
 [controls and consent rules (Russian)](docs/COOP.md).
 
-- Minecraft 26.3
+- Minecraft 26.4.1
 - Fabric Loader 0.20.1 or newer
-- Fabric API for Minecraft 26.3
+- Fabric API for Minecraft 26.4.1
 - Java 25
 
 The client and server should use the same mod version.
 
-Optional: Cruor Fabric `0.1.0-port.4` takes over wound droplets. Ragdollified Fabric `1.2.2` enables the player ragdoll collision sound. Injury sound events currently use Minecraft audio and can be replaced in a resource pack.
+The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integrations were verified for Minecraft 26.3. Those old ports are not automatically enabled on 26.4.1; integration requires separately verified compatible versions. Abjection itself does not require them. Injury and breathing sounds can be replaced in a resource pack.
 
 ## Build
 

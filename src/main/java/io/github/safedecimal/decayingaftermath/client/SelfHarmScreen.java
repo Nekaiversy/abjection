@@ -119,7 +119,7 @@ public final class SelfHarmScreen extends Screen {
             recoilTicks = 0;
             MedicalClient.sound("heartbeat_heavy", 0.75f, 1.05f);
             if (minecraft != null && minecraft.player != null) {
-                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_HURT, 1.0f, 0.85f));
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(SoundEvents.PLAYER_HURT), 1.0f, 0.85f));
             }
         }
         this.state = next;
@@ -167,8 +167,8 @@ public final class SelfHarmScreen extends Screen {
         }
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mouseX=g.mouseX(), mouseY=g.mouseY(); float partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         int bgAlpha = flashTicks > 0 ? 0xD81E0407 : 0xCC060508;
         g.fill(0, 0, width, height, bgAlpha);
         if (flashTicks > 0) {

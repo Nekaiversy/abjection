@@ -41,7 +41,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> closeDegrees(originalAngle, HandAxisRotation.shared().angle(), 5,
                     "Native inventory Shift+wheel did not rotate five degrees"));
             context.runOnClient(client -> {
-                GuiRenderState state = extract(client, inventory, .1f);
+                GuiRenderState state = extract(client,inventory);
                 String debugTitle = Component.translatable("abjection.hand_debug.title").getString();
                 String debugAngle = Component.translatable("abjection.hand_debug.axial",
                         String.format(Locale.ROOT, "%.1f", HandAxisRotation.shared().degrees())).getString();
@@ -113,9 +113,9 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
             set(hand, "previousY", 0d); set(hand, "y", 0d); set(hand, "vx", 0d); set(hand, "vy", 0d);
             set(timer, "frozen", false);
             set(timer, "deltaTickResidual", .1f); set(timer, "pausedDeltaTickResidual", .1f);
-            int early = lastHand(extract(client, procedure, .2f)).x0();
+            int early = lastHand(extract(client,procedure)).x0();
             set(timer, "deltaTickResidual", .9f); set(timer, "pausedDeltaTickResidual", .9f);
-            int late = lastHand(extract(client, procedure, .2f)).x0();
+            int late = lastHand(extract(client,procedure)).x0();
             if (late - early < 10)
                 throw new AssertionError("Hand used frame duration as interpolation: " + early + " -> " + late);
         } finally {
@@ -125,21 +125,21 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
         }
     }
 
-    private static GuiRenderState extract(Minecraft client, net.minecraft.client.gui.screens.Screen screen, float frameDuration) {
-        return extract(client,screen,40,40,frameDuration);
+    private static GuiRenderState extract(Minecraft client, net.minecraft.client.gui.screens.Screen screen) {
+        return extract(client,screen,40,40);
     }
 
     private static GuiRenderState extract(Minecraft client, net.minecraft.client.gui.screens.Screen screen,
-            int mouseX,int mouseY,float frameDuration) {
+            int mouseX,int mouseY) {
         var state = new GuiRenderState();
         var graphics = new GuiGraphicsExtractor(client, state, mouseX, mouseY);
-        screen.extractRenderState(graphics, mouseX, mouseY, frameDuration);
+        screen.extractRenderState(graphics);
         return state;
     }
 
     private static void assertInventoryPositionPose(Minecraft client,MedicalInventoryScreen inventory) {
-        var first=lastHand(extract(client,inventory,40,40,.1f));
-        var second=lastHand(extract(client,inventory,inventory.width-40,inventory.height-40,.1f));
+        var first=lastHand(extract(client,inventory,40,40));
+        var second=lastHand(extract(client,inventory,inventory.width-40,inventory.height-40));
         assertNativePose(first,HandPositionPose.at(40,40,inventory.width,inventory.height,false));
         assertNativePose(second,HandPositionPose.at(inventory.width-40,inventory.height-40,inventory.width,inventory.height,false));
         if(Math.abs(first.rotationX()-second.rotationX())<1 || Math.abs(first.rotationY()-second.rotationY())<1)
@@ -147,7 +147,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
         var carried=client.player.inventoryMenu.getCarried();
         try {
             client.player.inventoryMenu.setCarried(client.player.inventoryMenu.getSlot(36).getItem().copy());
-            var holding=lastHand(extract(client,inventory,40,40,.1f));
+            var holding=lastHand(extract(client,inventory,40,40));
             if(first.rotationX()!=holding.rotationX() || first.rotationY()!=holding.rotationY()
                     || first.x0()!=holding.x0() || first.y0()!=holding.y0() || first.scale()!=holding.scale())
                 throw new AssertionError("Pickup applied an independent hand tilt, offset or scale animation");
@@ -191,10 +191,10 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
         try {
             set(hand,"previousX",-160d);set(hand,"x",-160d);set(hand,"previousY",-80d);set(hand,"y",-80d);
             set(hand,"vx",0d);set(hand,"vy",0d);
-            var first=lastHand(extract(client,procedure,.1f));
+            var first=lastHand(extract(client,procedure));
             assertNativePose(first,HandPositionPose.at(88,108,256,256,false));
             set(hand,"previousX",160d);set(hand,"x",160d);set(hand,"previousY",80d);set(hand,"y",80d);
-            var second=lastHand(extract(client,procedure,.1f));
+            var second=lastHand(extract(client,procedure));
             assertNativePose(second,HandPositionPose.at(168,148,256,256,false));
             if(Math.abs(first.rotationY()-second.rotationY())<1)
                 throw new AssertionError("Stopped procedure hand inclination still depends on velocity");
@@ -205,7 +205,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 set(procedure,"kind",kind);
                 set(procedure,"gripLocalX",168-objectX-(kind.injection()?11.5:16));
                 set(procedure,"gripLocalY",148-objectY-(kind.injection()?123:16));
-                assertNativePose(lastHand(extract(client,procedure,.1f)),HandPositionPose.at(168,148,256,256,false));
+                assertNativePose(lastHand(extract(client,procedure)),HandPositionPose.at(168,148,256,256,false));
             }
         } finally {
             for(int index=0;index<names.length;index++)set(hand,names[index],old[index]);

@@ -16,13 +16,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Hud.class)
 public abstract class UnconsciousHintsMixin {
     @Inject(method = "extractOverlayMessage", at = @At("HEAD"), cancellable = true)
-    private void decayingAftermath$hideOverlayMessage(GuiGraphicsExtractor graphics, DeltaTracker delta,
+    private void decayingAftermath$hideOverlayMessage(GuiGraphicsExtractor graphics,
             CallbackInfo ci) {
         if (UnconsciousPresentationPolicy.hintsHiddenNow()) ci.cancel();
     }
 
     @Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
-    private void decayingAftermath$hideTitle(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
+    private void decayingAftermath$hideTitle(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (UnconsciousPresentationPolicy.hintsHiddenNow()) ci.cancel();
     }
 

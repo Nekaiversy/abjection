@@ -146,6 +146,7 @@ public final class SuicideClient {
     private static void handle(SuicidePayload payload) {
         Minecraft client = Minecraft.getInstance();
         if (payload.stage() == SuicidePayload.ABORT) {
+            if (countingDown) ThoughtTyper.reset();
             countingDown = false;
             flashTicks = 0;
             client.getSoundManager().stop(Identifier.fromNamespaceAndPath("abjection", "selfdestruct1"), SoundSource.PLAYERS);

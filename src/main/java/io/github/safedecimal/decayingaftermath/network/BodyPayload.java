@@ -7,8 +7,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload {
-    // The merged schema carries both joint injuries and combat experience; neither older layout can decode it.
-    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v16"));
+    // Segment and organ injuries plus combat experience require a new wire layout.
+    public static final Type<BodyPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("abjection", "body_v17"));
     public static final StreamCodec<RegistryFriendlyByteBuf, BodyPayload> CODEC = CustomPacketPayload.codec(BodyPayload::write, BodyPayload::read);
     @Override public Type<BodyPayload> type() { return TYPE; }
     private void write(RegistryFriendlyByteBuf b) {
@@ -28,7 +28,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
             b.writeBoolean(p.foreignBody());b.writeFloat(p.boneRecovery());
             b.writeBoolean(p.coldInjury()); b.writeVarInt(p.disinfectionTicks()); b.writeFloat(p.infectionDelta());
             b.writeBoolean(p.amputated()); b.writeFloat(p.bandageSoak());
-            b.writeBoolean(p.dislocated()); b.writeFloat(p.dislocationRecovery());
+            b.writeBoolean(p.dislocated()); b.writeFloat(p.dislocationRecovery()); b.writeByte(p.limb().packed());
         }
         var s=snapshot.survival();
         b.writeFloat(s.hydration());b.writeFloat(s.nutrition());b.writeFloat(s.temperature());b.writeFloat(s.fatigue());
@@ -60,7 +60,7 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
             parts[i]=new BodySnapshot.PartSnapshot(integrity,flow,b.readFloat(),b.readBoolean(),b.readBoolean(),
                     b.readBoolean(),b.readBoolean(),b.readFloat(),b.readBoolean(),b.readBoolean(),b.readFloat(),
                     b.readFloat(),b.readFloat(),b.readBoolean(),b.readBoolean(),b.readFloat(),b.readBoolean(),
-                    b.readVarInt(),b.readFloat(),b.readBoolean(),b.readFloat(),b.readBoolean(),b.readFloat());
+                    b.readVarInt(),b.readFloat(),b.readBoolean(),b.readFloat(),b.readBoolean(),b.readFloat(),LimbState.unpack(b.readUnsignedByte()));
         }
         var s=new SurvivalSnapshot(b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),
                 b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),
@@ -77,12 +77,14 @@ public record BodyPayload(BodySnapshot snapshot) implements CustomPacketPayload 
         b.writeFloat(organs.stomachFood());b.writeFloat(organs.stomachWater());
         b.writeFloat(organs.intestinalFood());b.writeFloat(organs.intestinalWater());
         b.writeFloat(organs.bloodGlucose());b.writeFloat(organs.glycogen());
+        b.writeFloat(organs.punctures().left());b.writeFloat(organs.punctures().right());
     }
     private static OrganSnapshot readOrgans(RegistryFriendlyByteBuf b) {
         float[] health=new float[OrganType.values().length],muscles=new float[BodyPart.values().length],fatigue=new float[muscles.length];
         for(int i=0;i<health.length;i++)health[i]=b.readFloat();
         for(int i=0;i<muscles.length;i++) { muscles[i]=b.readFloat();fatigue[i]=b.readFloat(); }
-        return new OrganSnapshot(health,muscles,fatigue,b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat());
+        return new OrganSnapshot(health,muscles,fatigue,b.readFloat(),b.readFloat(),b.readFloat(),b.readFloat(),
+                b.readFloat(),b.readFloat(),new LungInjury(b.readFloat(),b.readFloat()));
     }
 
 }

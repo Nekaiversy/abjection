@@ -2,6 +2,8 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import com.google.gson.JsonParser;
 import io.github.safedecimal.decayingaftermath.medical.BleedProfile;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.BodyModel;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -143,6 +145,43 @@ class MedicalStatusIconsTest {
         assertNotNull(resource,path);
         return resource;
     }
+    @Test void statusSpritesStayClearOfEachOtherAndOfAllThreeMarks() {
+        for (boolean slim : new boolean[]{false,true}) for (BodyPart part : BodyPart.values()) {
+            var box = MinecraftBodyLayout.box(part,slim);
+            for (int mask=1;mask<16;mask++) {
+                var wound = new BodySnapshot.PartSnapshot(.18f,(mask&1)==0?0:.25f,0,(mask&2)!=0,
+                        false,false,false,(mask&4)==0?0:.82f,(mask&8)!=0,false);
+                var placements = MedicalStatusIcons.placements(wound,box,true);
+                assertEquals(Integer.bitCount(mask),placements.size());
+                for (var icon:placements) {
+                    int size=icon.size();
+                    int x=icon.x()-size/2, y=icon.y()-size/2;
+                    assertTrue(size>=8 && box.contains(x,y) && box.contains(x+size-1,y+size-1));
+                    int cx=box.x()+box.width()/2,cy=box.y()+box.height()/2;
+                    assertTrue(x+size<=cx-6 || x>=cx+6 || y+size<=cy-5 || y>=cy+5);
+                    for (var other:placements) if (other!=icon) {
+                        assertTrue(Math.abs(icon.x()-other.x())>=size || Math.abs(icon.y()-other.y())>=size);
+                    }
+                }
+            }
+            if (!part.isLimb()) continue;
+            var model = new BodyModel();
+            assertTrue(model.amputate(part));
+            model.adminSetPart(part,"infection",.85f);
+            var stump=MinecraftBodyLayout.visibleBox(part,slim,true);
+            var strip=MedicalInventoryAppearance.stumpIcons(part,slim,stump);
+            var icons=MedicalStatusIcons.placements(model.snapshot().part(part),strip,false);
+            assertEquals(3,icons.size());
+            for (var icon:icons) {
+                int size=icon.size();
+                int x=icon.x()-size/2, y=icon.y()-size/2;
+                assertTrue(box.contains(x,y) && box.contains(x+size-1,y+size-1));
+                assertTrue(strip.contains(x,y) && strip.contains(x+size-1,y+size-1));
+                assertFalse(stump.contains(x,y) || stump.contains(x+size-1,y+size-1));
+            }
+        }
+    }
+
     @Test void fourStatusIconsFitAllRealWideAndSlimBodyParts() {
         var mixed=infected(.5f,true).withExternalBleeding(new BleedProfile(.02f,.03f,.12f));
         for(boolean slim:new boolean[]{false,true})for(var part:io.github.safedecimal.decayingaftermath.medical.BodyPart.values()) {

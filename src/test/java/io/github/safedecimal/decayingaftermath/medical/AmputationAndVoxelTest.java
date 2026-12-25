@@ -10,6 +10,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AmputationAndVoxelTest {
+    @Test void aHitMissingAnAmputatedHandDoesNotCountAsASecondCriticalTrauma() {
+        var body = new BodyModel();
+        assertTrue(body.amputate(BodyPart.RIGHT_ARM, 2));
+        body.adminSetMode(BodySnapshot.Mode.LAST_STANDING);
+        body.acuteTrauma(() -> body.damage(BodyPart.RIGHT_ARM, 1, DamageKind.BLUNT, TorsoRegion.UNKNOWN, LimbState.END));
+        assertEquals(BodySnapshot.Mode.LAST_STANDING, body.mode());
+        body.damage(BodyPart.RIGHT_ARM, 1, DamageKind.BLUNT, TorsoRegion.UNKNOWN, LimbState.LOWER);
+        assertEquals(BodySnapshot.Mode.DEAD, body.mode());
+    }
+
     @Test
     void cannotAmputateHeadOrTorsoAndLimbAmputationUpdatesVisualFlagsAndInfection() {
         BodyModel body = new BodyModel();
@@ -39,6 +49,42 @@ class AmputationAndVoxelTest {
         assertFalse(MedicalCollapsePolicy.cannotWalk(body.snapshot()));
         assertTrue(body.amputate(BodyPart.RIGHT_LEG));
         assertTrue(MedicalCollapsePolicy.cannotWalk(body.snapshot()));
+    }
+
+    @Test void partialAmputationKeepsTheProximalSegmentsAndRejectsHitsToMissingParts() {
+        BodyModel body=new BodyModel();
+        assertTrue(body.amputate(BodyPart.RIGHT_ARM,2));
+        var arm=body.snapshot().part(BodyPart.RIGHT_ARM);
+        assertEquals(new LimbState(2,0),arm.limb());
+        assertFalse(arm.amputated());
+        assertEquals(10/12f,arm.integrity(),.00001f);
+        assertFalse(arm.limb().canGrip());
+        assertEquals(arm,body.snapshot().part(BodyPart.RIGHT_ARM));
+
+        body.damage(BodyPart.RIGHT_ARM,12,DamageKind.PUNCTURE,TorsoRegion.UNKNOWN,LimbState.END);
+        assertEquals(arm,body.snapshot().part(BodyPart.RIGHT_ARM),"a hit on the missing hand must not damage the remnant");
+        body.damage(BodyPart.RIGHT_ARM,12,DamageKind.BLUNT,TorsoRegion.UNKNOWN,LimbState.JOINT);
+        assertTrue(body.snapshot().part(BodyPart.RIGHT_ARM).fractured());
+        assertFalse(body.canGrip(BodyPart.RIGHT_ARM));
+
+        int encoded=MedicalVisualNetwork.flagsFor(body.snapshot()).get(BodyPart.RIGHT_ARM.ordinal());
+        assertEquals(body.snapshot().part(BodyPart.RIGHT_ARM).limb(),MedicalVisualPayload.limb(encoded));
+        assertTrue(body.amputate(BodyPart.RIGHT_ARM,1));
+        assertEquals(1,body.snapshot().part(BodyPart.RIGHT_ARM).limb().retained());
+        assertTrue(body.amputate(BodyPart.RIGHT_ARM,0));
+        assertTrue(body.snapshot().part(BodyPart.RIGHT_ARM).amputated());
+    }
+
+    @Test void partialLimbIntegrityCannotHealPastTheRemainingLength() {
+        var base=new BodyModel().snapshot();
+        var parts=base.parts();
+        parts[BodyPart.LEFT_LEG.ordinal()]=parts[BodyPart.LEFT_LEG.ordinal()].withLimb(new LimbState(2,0));
+        var loaded=BodyModel.restore(base.withParts(parts));
+        assertEquals(10/12f,loaded.snapshot().part(BodyPart.LEFT_LEG).integrity(),.00001f);
+        loaded.adminSetPart(BodyPart.LEFT_LEG,"integrity",1);
+        assertEquals(10/12f,loaded.snapshot().part(BodyPart.LEFT_LEG).integrity(),.00001f);
+        for(int i=0;i<6000;i++)loaded.tick(BodyEnvironment.temperate(false,false));
+        assertTrue(loaded.snapshot().part(BodyPart.LEFT_LEG).integrity()<=10/12f);
     }
 
     @Test

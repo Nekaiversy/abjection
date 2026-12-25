@@ -5,6 +5,28 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.*;
 class CompatibilityMixinsTest {
+ @Test void lastStandUsesThe26_4MobAndDamageHooks() throws Exception {
+  var mob = net.minecraft.world.entity.Mob.class;
+  var living = net.minecraft.world.entity.LivingEntity.class;
+  var level = net.minecraft.server.level.ServerLevel.class;
+  var conditions = net.minecraft.world.entity.ai.targeting.TargetingConditions.class;
+  assertEquals(living, mob.getDeclaredMethod("asValidTarget", living).getReturnType());
+  assertEquals(boolean.class, conditions.getDeclaredMethod("test", level, living, living).getReturnType());
+  assertEquals(boolean.class, net.minecraft.world.entity.player.Player.class.getDeclaredMethod("isInvulnerableTo",
+          level, net.minecraft.world.damagesource.DamageSource.class).getReturnType());
+  assertEquals(void.class, living.getDeclaredMethod("push",net.minecraft.world.entity.Entity.class).getReturnType());
+  assertEquals(boolean.class, living.getDeclaredMethod("hasLineOfSight",net.minecraft.world.entity.Entity.class,
+          net.minecraft.world.level.ClipContext.Block.class,net.minecraft.world.level.ClipContext.Fluid.class,
+          double.class).getReturnType());
+  var manifest = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/decaying-aftermath.mixins.json"));
+  for (String name : List.of("LastStandTargetMixin","LastStandTargetMixin$Perception")) {
+   assertTrue(manifest.contains("\""+name+"\""));
+   var injections = annotations("io.github.safedecimal.decayingaftermath.mixin."+name)
+           .get("Lorg/spongepowered/asm/mixin/injection/Inject;");
+   assertEquals(List.of(name.endsWith("$Perception") ? "test" : "asValidTarget"),injections.getFirst().get("method"));
+   assertEquals(true, injections.getFirst().get("cancellable"));
+  }
+ }
  private static Map<String,List<Map<String,Object>>> annotations(String name)throws IOException{
   Map<String,List<Map<String,Object>>> result=new HashMap<>();
   try(InputStream in=CompatibilityMixinsTest.class.getResourceAsStream("/"+name.replace('.','/')+".class")){

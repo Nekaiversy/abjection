@@ -6,6 +6,8 @@
   "mixins": [
     "PlayerBodyMixin",
     "PlayerBodyMixin$Health",
+    "LastStandTargetMixin",
+    "LastStandTargetMixin$Perception",
     "PotionRegenerationMixin",
     "PotionRegenerationMixin$Peaceful",
     "PotionDrinkMixin",

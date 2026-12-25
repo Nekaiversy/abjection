@@ -223,6 +223,79 @@ class BodyVitalsTest {
         assertTrue(old.snapshot().part(HEAD).integrity()>=.75f);ticks(old,400);assertNotEquals(DEAD,old.snapshot().mode());
     }
 
+    @Test void healthyBodyDropsStaleFatalCircleEvenOnTheFinalTickAndAfterReload() {
+        for (float progress : new float[]{0, 1f/BodyModel.DYING_TICKS, .5f, 1}) {
+            var healthy = new BodyModel().snapshot();
+            BodyModel body = BodyModel.restore(new BodySnapshot(.12f,1,1,0,0,72,DYING,progress,healthy.parts()));
+            assertEquals(CONSCIOUS, body.mode());
+            assertEquals(-1, body.saveState().dyingTicks());
+            assertTrue(body.saveState().lastStandingSpent());
+            body = BodyModel.restoreState(body.saveState());
+            ticks(body, BodyModel.DYING_TICKS + BodyModel.WAKE_UP_TICKS);
+            assertEquals(CONSCIOUS, body.mode());
+            assertEquals(MedicalDeathPolicy.Crisis.NONE, MedicalDeathPolicy.crisis(body.snapshot()));
+        }
+    }
+
+    @Test void stabilizingOnTheLastTickEndsTheCrisisAndDoesNotLeakTheTimerToANewInjury() {
+        var body = new BodyModel();
+        body.adminSetMode(DYING);
+        body.adminSetPart(HEAD, "integrity", .05f);
+        ticks(body, BodyModel.DYING_TICKS - 1);
+        assertEquals(1, body.saveState().dyingTicks());
+        assertEquals(MedicalDeathPolicy.Crisis.HEAD, MedicalDeathPolicy.crisis(body.snapshot()));
+        body.adminSetPart(HEAD, "integrity", 1);
+        assertEquals(CONSCIOUS, body.mode());
+        assertEquals(-1, body.saveState().dyingTicks());
+        body.adminSetPart(TORSO, "integrity", .04f);
+        assertEquals(MedicalDeathPolicy.Crisis.TORSO, MedicalDeathPolicy.crisis(body.snapshot()));
+        assertEquals(BodyModel.DYING_TICKS, body.saveState().dyingTicks());
+        ticks(body, 2);
+        assertEquals(DYING, body.mode());
+    }
+
+    @Test void recoveryDoesNotHideOtherDangerOrMakeAFaintFatal() {
+        var body = new BodyModel();
+        body.adminSetMode(DYING);
+        body.adminSetVitals(.03f, .14f, 1, 1);
+        assertEquals(MedicalDeathPolicy.Crisis.OXYGEN, MedicalDeathPolicy.crisis(body.snapshot()));
+        body.adminSetVitals(.03f, 1, 1, 1);
+        assertEquals(DYING, body.mode());
+        assertEquals(MedicalDeathPolicy.Crisis.BLOOD, MedicalDeathPolicy.crisis(body.snapshot()));
+        body.adminSetVitals(.4f, 1, 1, 1);
+        assertEquals(UNCONSCIOUS, body.mode());
+        assertEquals(-1, body.saveState().dyingTicks());
+        ticks(body, BodyModel.DYING_TICKS + 1);
+        assertEquals(CONSCIOUS, body.mode());
+    }
+
+    @Test void lavaFlagAloneCannotExecuteARecoveredPlayer() {
+        var body = new BodyModel();
+        body.adminSetMode(DYING);
+        body.setLavaImmersion(true);
+        ticks(body, 100);
+        assertEquals(CONSCIOUS, body.mode());
+        assertEquals(-1, body.saveState().dyingTicks());
+    }
+
+    @Test void ordinarySleepAndAFullDayAfterLastStandNeverRearmTheFatalClock() {
+        var body = new BodyModel();
+        body.adminSetMode(LAST_STANDING);
+        ticks(body, BodyModel.LAST_STANDING_TICKS);
+        assertTrue(body.recoveringAfterLastStand());
+        assertTrue(body.tryStandUp());
+        body.adminSetVitals(1,1,.5f,1);
+        assertTrue(body.startVoluntarySleep());
+        for (int tick=0; tick < 24000; tick++) {
+            if (tick % 1200 == 0) body = BodyModel.restoreState(body.saveState());
+            body.tick(false, tick % 600 >= 300 && !body.voluntarySleeping());
+            assertEquals(CONSCIOUS,body.mode());
+        }
+        assertFalse(body.voluntarySleeping());
+        assertEquals(-1,body.saveState().dyingTicks());
+        assertTrue(body.saveState().lastStandingSpent());
+    }
+
     @Test void snapshotsAndPausesDoNotSpendGameTimers() {
         BodyModel body=fragile();ticks(body,60);int before=body.saveState().dyingTicks();
         for(int i=0;i<1000;i++)body.snapshot();assertEquals(before,body.saveState().dyingTicks());

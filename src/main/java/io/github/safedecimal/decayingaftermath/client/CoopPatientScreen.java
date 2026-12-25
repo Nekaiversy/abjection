@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.*;
-import java.util.ArrayList;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -30,7 +29,9 @@ public final class CoopPatientScreen extends Screen {
     private BodyPart selected=BodyPart.TORSO;
     public CoopPatientScreen(){super(Component.translatable("abjection.coop.care_title",state==null?"":state.name()));}
     public static void register() {
-        net.minecraft.client.gui.screens.MenuScreens.register(CoopInventoryMenu.TYPE,CoopPatientInventoryScreen::new);
+        net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN,
+                net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(CoopInventoryMenu.TYPE),
+                (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<CoopInventoryMenu,CoopPatientInventoryScreen>)CoopPatientInventoryScreen::new);
         ClientPlayNetworking.registerGlobalReceiver(CoopCareNetwork.State.TYPE,(p,c)->c.client().execute(()->{
             if(!p.open()&&(state==null||state.session()!=p.session()))return;
             state=p;staleTicks=0;
@@ -88,13 +89,15 @@ public final class CoopPatientScreen extends Screen {
     }
     private double localX(double x){return (x-ox)/scale;}
     private double localY(double y){return (y-oy)/scale;}
-    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float partial) {extractTransparentBackground(g);}
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float partial) {
+    @Override public void extractBackground(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();extractTransparentBackground(g);}
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();
         if(state==null||minecraft.player==null)return;
         double x=localX(mx),y=localY(my);BodySnapshot body=state.body();
         extractPatientMonitor(g,CoopPatientLayout.forScreen(width,height));
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
-        MedicalInventoryAppearance.body(g,body,patientSkin(),selected,x,y);
+        MedicalInventoryAppearance.body(g,font,body,patientSkin(),selected,x,y);
         for(int slot=9;slot<45;slot++) {
             var pos=MedicalInventoryLayout.slot(slot);
             if(slot<36)MedicalInventoryAppearance.slot(g,pos.x(),pos.y());
@@ -140,11 +143,10 @@ public final class CoopPatientScreen extends Screen {
         var inspected=MedicalOrganOverlay.inspectedPart(body,x,y,selected,MedicalInventoryAppearance.slim(patientSkin()));
         var organ=MedicalOrganOverlay.hover(body,x,y,inspected);
         BodyPart part=organ==null?MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->body.part(p).amputated()):organ.part();
-        if(part==null)return;
-        var details=new ArrayList<Component>();
-        if(organ!=null)details.addAll(organ.tooltip(body));else details.addAll(MedicalInventoryScreen.muscleTooltip(part,body));
-        details.addAll(MedicalInventoryScreen.bodyTooltip(part,body.part(part)));
-        g.setTooltipForNextFrame(font,details.stream().flatMap(line->font.split(line,Math.max(80,Math.min(240,width-24))).stream()).toList(),mx,my);
+        var details=part==null ? PartCallouts.tooltip(body,x,y) : MedicalInventoryScreen.inspectionTooltip(body,part,organ);
+        if(details.isEmpty())return;
+        var view=CoopPatientLayout.forScreen(width,g.guiHeight());
+        OrganCallouts.tooltip(g,font,body,details,mx,my,width,view.y(),view.scale());
     }
     private void extractHand(GuiGraphicsExtractor g,int mx,int my,boolean holding) {
         if(minecraft.gui.screen()==this&&minecraft.isWindowActive()) {

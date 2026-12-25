@@ -1,7 +1,9 @@
 package io.github.safedecimal.decayingaftermath.server;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.CrisisConfirmation;
 import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
+import io.github.safedecimal.decayingaftermath.network.CrisisClickPayload;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import io.github.safedecimal.decayingaftermath.network.HeadBleedPayload;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
@@ -40,6 +42,7 @@ public final class ServerSuicideSystem {
     public static final int COUNTDOWN_TICKS = 83;
     public static final int SPEECH_VARIANTS = 5;
     private static final Map<UUID, Integer> ACTIVE = new HashMap<>();
+    private static final Map<UUID, CrisisConfirmation> CONFIRMATIONS = new HashMap<>();
     private static final Map<UUID, Integer> LAST_VARIANT = new HashMap<>();
     private static boolean registered;
 
@@ -50,20 +53,46 @@ public final class ServerSuicideSystem {
         registered = true;
         PayloadTypeRegistry.clientboundPlay().register(SuicidePayload.TYPE, SuicidePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(HeadBleedPayload.TYPE, HeadBleedPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CrisisClickPayload.TYPE, CrisisClickPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(CrisisClickPayload.TYPE,
+                (packet, context) -> context.server().execute(() -> press(context.player(), packet.step())));
         ServerTickEvents.END_SERVER_TICK.register(ServerSuicideSystem::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ACTIVE.remove(handler.getPlayer().getUUID());
+            CONFIRMATIONS.remove(handler.getPlayer().getUUID());
             LAST_VARIANT.remove(handler.getPlayer().getUUID());
         });
-        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> ACTIVE.remove(oldPlayer.getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { ACTIVE.clear(); LAST_VARIANT.clear(); });
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
+            ACTIVE.remove(oldPlayer.getUUID());
+            CONFIRMATIONS.remove(oldPlayer.getUUID());
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { ACTIVE.clear(); CONFIRMATIONS.clear(); LAST_VARIANT.clear(); });
     }
 
     public static boolean active(ServerPlayer player) {
         return ACTIVE.containsKey(player.getUUID());
     }
 
+    private static boolean inCrisis(ServerPlayer player) {
+        return !player.isRemoved() && player.isAlive() && !player.isCreative() && !player.isSpectator()
+                && !ServerAftermathSystem.active(player) && !ServerLifeSystem.berserkActive(player)
+                && !ServerLifeSystem.exhausted(player) && CrisisConfirmation.eligible(ServerMedicalSystem.get(player).snapshot());
+    }
+
+    private static void press(ServerPlayer player, int step) {
+        UUID id = player.getUUID();
+        if (active(player) || player.isRemoved()) return;
+        if (!inCrisis(player)) { CONFIRMATIONS.remove(id); return; }
+        var sequence = CONFIRMATIONS.computeIfAbsent(id, ignored -> new CrisisConfirmation());
+        if (!sequence.press(step, System.nanoTime())) { CONFIRMATIONS.remove(id); return; }
+        if (step == CrisisConfirmation.REQUIRED && !start(player, true)) CONFIRMATIONS.remove(id);
+    }
+
     public static boolean start(ServerPlayer player) {
+        return start(player, false);
+    }
+
+    private static boolean start(ServerPlayer player, boolean fromButton) {
         if (!player.isAlive() || player.isCreative() || player.isSpectator()
                 || ServerAftermathSystem.active(player) || ACTIVE.containsKey(player.getUUID())) {
             return false;
@@ -75,6 +104,8 @@ public final class ServerSuicideSystem {
         DefibNetwork.cancelFor(player);
         SelfHarmNetwork.cancelFor(player);
         player.closeContainer();
+        // Only a button countdown must abort if a teammate stabilizes the patient.
+        if (!fromButton) CONFIRMATIONS.remove(player.getUUID());
         ACTIVE.put(player.getUUID(), COUNTDOWN_TICKS);
         float moodPoints = MedicalPhysiology.mood(ServerMedicalSystem.get(player).snapshot()) * 100f;
         boolean depressed = Float.isFinite(moodPoints) && moodPoints <= -80f;
@@ -91,15 +122,22 @@ public final class ServerSuicideSystem {
     }
 
     public static void cancel(ServerPlayer player) {
+        CONFIRMATIONS.remove(player.getUUID());
         if (ACTIVE.remove(player.getUUID()) != null) {
             send(player, SuicidePayload.ABORT);
         }
     }
 
     private static void tick(MinecraftServer server) {
-        if (ACTIVE.isEmpty()) return;
+        if (ACTIVE.isEmpty() && CONFIRMATIONS.isEmpty()) return;
+        long now = System.nanoTime();
         for (ServerPlayer player : new ArrayList<>(server.getPlayerList().getPlayers())) {
             Integer ticks = ACTIVE.get(player.getUUID());
+            var confirmation = CONFIRMATIONS.get(player.getUUID());
+            if (confirmation != null && !confirmation.keep(inCrisis(player), ticks != null, now)) {
+                cancel(player);
+                continue;
+            }
             if (ticks == null) continue;
             if (!player.isAlive() || player.isCreative() || player.isSpectator() || ServerAftermathSystem.active(player)) {
                 ACTIVE.remove(player.getUUID());
@@ -109,6 +147,7 @@ public final class ServerSuicideSystem {
             int next = ticks - 1;
             if (next <= 0) {
                 ACTIVE.remove(player.getUUID());
+                CONFIRMATIONS.remove(player.getUUID());
                 detonate(player);
             } else {
                 ACTIVE.put(player.getUUID(), next);

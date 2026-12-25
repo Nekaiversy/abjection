@@ -149,7 +149,7 @@ class MedicalMonitorRevisionTest {
                 assertEquals(b.survival(),decoded.survival());assertArrayEquals(b.parts(),decoded.parts());
                 assertEquals(buffer.writerIndex(),buffer.readerIndex());
             }
-            assertTrue(BodyPayload.TYPE.id().toString().endsWith("body_v16"));
+            assertTrue(BodyPayload.TYPE.id().toString().endsWith("body_v17"));
         } finally { buffer.release(); }
     }
     private ValueInput input(Map<String,Object> data) {
@@ -174,6 +174,17 @@ class MedicalMonitorRevisionTest {
         assertEquals(82.6f,loaded.bodyMassKg());assertEquals(1.75f,loaded.radiationGy());assertEquals(2.25f,loaded.bloodLostLiters());
         var legacy=SurvivalPersistence.load(input(Map.of("version",3)),new BodyModel().saveState()).survivalState().snapshot();
         assertEquals(75,legacy.bodyMassKg());assertEquals(0,legacy.radiationGy());assertEquals(0,legacy.bloodLostLiters());
+    }
+    @Test void nativeSaveLoadPreservesPartialLimbAndSegmentFractures() {
+        var model=new BodyModel();
+        model.adminSetFracture(RIGHT_ARM,true,LimbState.JOINT);
+        assertTrue(model.amputate(RIGHT_ARM,2));
+        var data=new HashMap<String,Object>();data.put("version",10);
+        SurvivalPersistence.save(output(data),model.saveState());
+        var loaded=BodyModel.restoreState(SurvivalPersistence.load(input(data),new BodyModel().saveState()));
+        assertEquals(model.snapshot().part(RIGHT_ARM).limb(),loaded.snapshot().part(RIGHT_ARM).limb());
+        assertEquals(10/12f,loaded.snapshot().part(RIGHT_ARM).integrity(),.00001f);
+        assertFalse(loaded.snapshot().part(RIGHT_ARM).amputated());
     }
     @Test void typedSaveKeepsBasePartDataAndRoundTripsActiveAndSuppressedProfiles() {
         var model=new BodyModel();

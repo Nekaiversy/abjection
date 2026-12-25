@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class DamageCommandMixin {
     @Inject(method = "register", at = @At("HEAD"), cancellable = true)
     private static void abjection$removeDamageCommand(CommandDispatcher<CommandSourceStack> dispatcher,
-            CommandBuildContext context, CallbackInfo ci) {
+            CallbackInfo ci) {
         ci.cancel();
     }
 }

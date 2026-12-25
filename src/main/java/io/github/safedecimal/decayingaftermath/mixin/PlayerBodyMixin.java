@@ -9,8 +9,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,14 +32,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PlayerBodyMixin {
     @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
     private void decayingAftermath$noUnconsciousAttack(Entity target, CallbackInfo ci) {
-        if ((Object) this instanceof ServerPlayer player && !ServerMedicalSystem.canAct(player)) ci.cancel();
+        if ((Object) this instanceof ServerPlayer player && (!ServerMedicalSystem.canAct(player)
+                || !ServerMedicalSystem.canGrip(player,net.minecraft.world.InteractionHand.MAIN_HAND))) ci.cancel();
     }
 
     @Inject(method = "canBeSeenAsEnemy", at = @At("HEAD"), cancellable = true)
-    private void abjection$ignoreCollapsedRagdoll(CallbackInfoReturnable<Boolean> cir) {
-        if ((Object) this instanceof ServerPlayer player && ServerMedicalSystem.isCollapsedRagdoll(player)) {
+    private void abjection$ignoreProtectedPlayer(CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof ServerPlayer player && ServerMedicalSystem.hiddenFromHostiles(player)) {
             cir.setReturnValue(false);
         }
+    }
+
+    /** Check before vanilla applies hit reactions, equipment damage or knockback, including arrows already in flight. */
+    @Inject(method = "isInvulnerableTo", at = @At("HEAD"), cancellable = true)
+    private void abjection$lastStandMobDamage(ServerLevel level, DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof ServerPlayer player
+                && (source.getEntity() instanceof Mob || source.getDirectEntity() instanceof Mob)
+                && ServerMedicalSystem.inLastStand(player)) cir.setReturnValue(true);
     }
 
     @Inject(method = "canEat", at = @At("RETURN"), cancellable = true)
@@ -71,6 +82,24 @@ public abstract class PlayerBodyMixin {
         @Shadow public int deathTime;
         @Unique private BodyModel decayingAftermath$body;
         @Unique private boolean decayingAftermath$bodyReady;
+
+        /** Covers direct sight checks outside the usual combat and non-combat target selectors. */
+        @Inject(method = "hasLineOfSight(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/ClipContext$Block;Lnet/minecraft/world/level/ClipContext$Fluid;D)Z",
+                at = @At("HEAD"), cancellable = true)
+        private void abjection$hideLastStandFromMobSight(Entity target, ClipContext.Block blocks, ClipContext.Fluid fluids,
+                double targetY, CallbackInfoReturnable<Boolean> cir) {
+            if ((Object) this instanceof Mob && target instanceof ServerPlayer player && ServerMedicalSystem.inLastStand(player))
+                cir.setReturnValue(false);
+        }
+
+        @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)
+        private void abjection$noMobPushDuringLastStand(Entity other, CallbackInfo ci) {
+            Object self = this;
+            if (self instanceof ServerPlayer player && other instanceof Mob && ServerMedicalSystem.inLastStand(player))
+                ci.cancel();
+            else if (self instanceof Mob && other instanceof ServerPlayer target && ServerMedicalSystem.inLastStand(target))
+                ci.cancel();
+        }
 
         @Inject(method = "increaseAirSupply", at = @At("RETURN"), cancellable = true)
         private void abjection$gradualAirRecovery(int currentAir, CallbackInfoReturnable<Integer> cir) {
