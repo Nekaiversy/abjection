@@ -23,14 +23,14 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
     }
     private static void move(ClientGameTestContext context,double x,double y) {
         context.runOnClient(c -> {
-            var scene=(MedicalProcedureScreen)c.gui.screen();
-            scene.mouseMoved(scene.screenX(x),scene.screenY(y));
+            var scene=(MedicalProcedureScreen)((FieldInventoryScreen)c.gui.screen()).procedure();
+            c.gui.screen().mouseMoved(scene.screenX(x),scene.screenY(y));
         });
     }
     private static void press(ClientGameTestContext context,double x,double y,int button) {
         context.runOnClient(c -> {
-            var scene=(MedicalProcedureScreen)c.gui.screen();
-            if(!scene.mouseClicked(new MouseButtonEvent(scene.screenX(x),scene.screenY(y),new MouseButtonInfo(button,0)),false))
+            var scene=(MedicalProcedureScreen)((FieldInventoryScreen)c.gui.screen()).procedure();
+            if(!c.gui.screen().mouseClicked(new MouseButtonEvent(scene.screenX(x),scene.screenY(y),new MouseButtonInfo(button,0)),false))
                 throw new AssertionError("Missed tool");
         });
     }
@@ -44,7 +44,14 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 p.inventoryMenu.getSlot(9).set(new ItemStack(Items.DIRT, 8));
                 p.inventoryMenu.getSlot(36).set(new ItemStack(Items.IRON_HELMET));
                 p.inventoryMenu.getSlot(37).set(new ItemStack(Items.IRON_SWORD));
-                p.inventoryMenu.getSlot(38).set(new ItemStack(MedicalItems.BANDAGE));
+                p.inventoryMenu.getSlot(38).set(new ItemStack(MedicalItems.PRESSURE_DRESSING));
+                p.inventoryMenu.getSlot(42).set(new ItemStack(MedicalItems.BANDAGE));
+                p.inventoryMenu.getSlot(43).set(new ItemStack(Items.COOKED_BEEF,4));
+                p.inventoryMenu.getSlot(44).set(new ItemStack(Items.IRON_PICKAXE));
+                p.inventoryMenu.getSlot(14).set(new ItemStack(Items.OAK_LOG,3));
+                p.inventoryMenu.getSlot(19).set(new ItemStack(Items.DIAMOND));
+                p.inventoryMenu.getSlot(20).set(new ItemStack(Items.GOLD_INGOT,6));
+                p.inventoryMenu.getSlot(13).set(new ItemStack(Items.BREAD));
                 p.inventoryMenu.getSlot(39).set(new ItemStack(Items.APPLE,3));
                 p.inventoryMenu.getSlot(41).set(new ItemStack(MedicalItems.ANTISEPTIC));
                 p.inventoryMenu.getSlot(35).set(new ItemStack(Items.EMERALD,5));
@@ -52,56 +59,158 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             });
             context.waitFor(c -> BackpackClient.equipped() && c.player.inventoryMenu.getSlot(9).hasItem());
             context.waitTicks(105);
+            context.takeScreenshot("hud");
             context.getInput().pressKey(o -> o.keyInventory);
             context.waitTicks(15);
+            context.getInput().setCursorPos(2,2);
+            context.waitTicks(8);
             context.takeScreenshot("pack");
             var screen=context.computeOnClient(c -> (FieldInventoryScreen)c.gui.screen());
+            int actualScale=context.computeOnClient(c -> Math.round(c.getWindow().getScreenWidth()/(float)screen.width));
+            System.out.println("FIELD_INVENTORY_START scale="+actualScale+" gui="+screen.width+"x"+screen.height);
             var cursor=context.computeOnClient(c -> {
                 var v=FieldLayout.fit(screen.width,screen.height);
-                return new double[]{v.sx(224)*c.getWindow().getScreenWidth()/(double)screen.width,
+                return new double[]{v.sx(275)*c.getWindow().getScreenWidth()/(double)screen.width,
                         v.sy(34)*c.getWindow().getScreenHeight()/(double)screen.height};
             });
             context.getInput().setCursorPos(cursor[0],cursor[1]);
             context.waitTicks(12);
             context.takeScreenshot("anatomy");
             context.getInput().setCursorPos(2,2);
-            context.runOnClient(c -> screen.mouseScrolled(0,0,0,-1));
+            context.runOnClient(c -> {
+                drag(screen,563,55,563,55,1);
+                var book=screen.recipeBook;
+                if(!book.isVisible()||book.getX()!=FieldLayout.BOOK_X||book.getY()!=FieldLayout.BOOK_Y)
+                    throw new AssertionError("Book outside craft area");
+            });
+            context.waitTicks(7);
+            context.takeScreenshot("recipes");
+            context.runOnClient(c -> drag(screen,505,110,505,110,1));
+            context.getInput().pressKey(o -> o.keyInventory);
+            context.waitTicks(2);
+            context.runOnClient(c -> {
+                if(c.gui.screen()!=screen||!screen.recipeBook.capturesInput())
+                    throw new AssertionError("Inventory shortcut interrupted recipe search");
+                drag(screen,563,55,563,55,1);
+                var v=screen.layout();
+                var info=new MouseButtonInfo(1,0);
+                screen.mouseClicked(new MouseButtonEvent(v.sx(275),v.sy(90),info),false);
+                var end=new MouseButtonEvent(v.sx(383),v.sy(90),info);
+                screen.mouseDragged(end,108*v.scale(),0);
+                screen.mouseReleased(end);
+            });
             context.waitTicks(14);
             context.takeScreenshot("worn");
-            context.runOnClient(c -> screen.mouseScrolled(0,0,0,1));
-            context.waitTicks(12);
-            context.runOnClient(c -> drag(screen,318,59,318,59,1));
-            context.waitTicks(4);
+            context.runOnClient(c -> {
+                drag(screen,249,262,275,90,1);
+                drag(screen,449,129,449,129,1);
+            });
+            context.waitTicks(5);
+            world.getServer().runOnServer(s -> {
+                var menu=s.getPlayerList().getPlayers().getFirst().inventoryMenu;
+                if(menu.getSlot(39).hasItem()||!menu.getSlot(10).getItem().is(Items.APPLE)||menu.getSlot(10).getItem().getCount()!=3)
+                    throw new AssertionError("Opening the backpack lost the held stack");
+            });
+            context.runOnClient(c -> {
+                drag(screen,449,129,249,262,1);
+                drag(screen,275,90,275,90,1);
+                drag(screen,275,90,275,90,1);
+            });
+            context.waitTicks(5);
             context.takeScreenshot("backpack-open");
-            context.runOnClient(c -> drag(screen,112,218,224,35,1));
-            context.waitTicks(4);
-            context.runOnClient(c -> drag(screen,289,116,224,218,1));
+            context.runOnClient(c -> drag(screen,431,129,275,262,1));
+            context.waitTicks(5);
+            context.runOnClient(c -> screen.mouseScrolled(0,0,0,1));
+            context.waitTicks(14);
+            context.runOnClient(c -> drag(screen,171,262,275,35,1));
+            context.waitTicks(5);
+            context.runOnClient(c -> {
+                drag(screen,249,262,249,262,1);
+                screen.mouseScrolled(0,0,0,2);
+            });
+            var inspection=context.computeOnClient(c -> new double[]{
+                    screen.layout().sx(499)*c.getWindow().getScreenWidth()/(double)screen.width,
+                    screen.layout().sy(218)*c.getWindow().getScreenHeight()/(double)screen.height});
+            context.getInput().setCursorPos(inspection[0],inspection[1]);
+            context.waitTicks(8);
+            context.takeScreenshot("relief");
+            context.runOnClient(c -> {
+                drag(screen,249,262,249,262,1);
+                if(!InventoryItemState.hasRelief(new ItemStack(Items.APPLE))||InventoryItemState.hasRelief(new ItemStack(Items.DIRT)))
+                    throw new AssertionError("Invalid inventory item geometry");
+            });
+            context.getInput().setCursorPos(2,2);
             context.waitTicks(5);
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 if(!p.inventoryMenu.getSlot(5).hasItem()||p.inventoryMenu.getSlot(40).getItem().getCount()!=8)
                     throw new AssertionError("Armor or storage transfer failed");
             });
-            context.runOnClient(c -> drag(screen,168,218,214,130,1));
-            context.waitForScreen(MedicalProcedureScreen.class);
+            world.getServer().runOnServer(s -> {
+                var p=s.getPlayerList().getPlayers().getFirst();
+                var body=io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem.get(p);
+                body.damage(BodyPart.RIGHT_LEG,2,DamageKind.CUT);
+                io.github.safedecimal.decayingaftermath.network.MedicalNetwork.sync(p,body.snapshot());
+            });
+            context.waitTicks(6);
+            context.takeScreenshot("wound");
+            context.runOnClient(c -> drag(screen,223,262,262,160,1));
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure() instanceof MedicalProcedureScreen);
             context.waitTicks(5);
             move(context,128,31);context.waitTicks(26);
             press(context,128,31,1);
+            context.runOnClient(c -> screen.mouseScrolled(0,0,0,20));
+            context.waitTicks(4);
+            context.runOnClient(c -> {
+                if(((MedicalProcedureScreen)screen.procedure()).wrapAngle()!=0)
+                    throw new AssertionError("Wheel wound the dressing");
+            });
             for(int i=1;i<=48;i++) {
                 double a=i*Math.PI/18;
                 move(context,128+95*Math.sin(a),128-95*Math.cos(a));
                 context.waitTicks(2);
             }
+            context.runOnClient(c -> {
+                if(((MedicalProcedureScreen)screen.procedure()).wrapAngle()<360)
+                    throw new AssertionError("Dressing did not follow the orbit");
+            });
             context.takeScreenshot("bandage");
+            context.runOnClient(c -> {
+                var wound=(MedicalProcedureScreen)screen.procedure();
+                double angle=wound.wrapAngle();
+                double a=48*Math.PI/18;
+                screen.mouseReleased(new MouseButtonEvent(wound.screenX(128+95*Math.sin(a)),
+                        wound.screenY(128-95*Math.cos(a)),new MouseButtonInfo(1,0)));
+                for(int i=49;i<=66;i++) {
+                    double next=i*Math.PI/18;
+                    screen.mouseMoved(wound.screenX(128+95*Math.sin(next)),wound.screenY(128-95*Math.cos(next)));
+                }
+                if(wound.wrapAngle()!=angle)throw new AssertionError("Released dressing followed the cursor");
+            });
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 if(io.github.safedecimal.decayingaftermath.network.MedicalNetwork.remainingFill(p.inventoryMenu.getSlot(38).getItem())>=1)
                     throw new AssertionError("No bandage spent");
             });
-            context.runOnClient(c -> c.gui.screen().onClose());
-            context.waitForScreen(FieldInventoryScreen.class);
-            context.runOnClient(c -> drag(screen,252,218,214,130,1));
-            context.waitForScreen(MedicalProcedureScreen.class);
+            context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure()==null);
+            context.waitFor(c -> ClientMedicalState.snapshot().part(BodyPart.RIGHT_LEG).bandaged());
+            context.waitTicks(10);
+            context.takeScreenshot("dressed");
+            context.runOnClient(c -> drag(screen,327,262,287,160,1));
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure() instanceof MedicalProcedureScreen);
+            context.waitTicks(6);
+            press(context,128,31,1);
+            for(int i=1;i<=10;i++) {
+                double a=i*Math.PI/18;
+                move(context,128+95*Math.sin(a),128-95*Math.cos(a));
+                context.waitTicks(2);
+            }
+            context.takeScreenshot("gauze");
+            context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure()==null);
+            context.runOnClient(c -> drag(screen,301,262,262,160,1));
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure() instanceof MedicalProcedureScreen);
             context.waitTicks(5);
             move(context,63,106);context.waitTicks(35);
             press(context,63,106,1);
@@ -115,10 +224,10 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 float fill=io.github.safedecimal.decayingaftermath.network.MedicalNetwork.remainingFill(p.inventoryMenu.getSlot(41).getItem());
                 if(Math.abs(fill-.95f)>.001f)throw new AssertionError("Spray fill "+fill);
             });
-            context.runOnClient(c -> c.gui.screen().onClose());
-            context.waitForScreen(FieldInventoryScreen.class);
-            context.runOnClient(c -> drag(screen,140,218,254,86,1));
-            context.waitForScreen(MedicalProcedureScreen.class);
+            context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure()==null);
+            context.runOnClient(c -> drag(screen,197,262,311,92,1));
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure() instanceof MedicalProcedureScreen);
             context.waitTicks(5);
             move(context,96,128);context.waitTicks(30);
             context.runOnClient(c -> c.gui.screen().mouseScrolled(0,0,0,9));
@@ -127,13 +236,15 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 move(context,96,i%2==0?151:107);context.waitTicks(7);
             }
             context.runOnClient(c -> {
-                if(!(((MedicalProcedureScreen)c.gui.screen()).amputationProgress()>0))
+                if(!(((MedicalProcedureScreen)screen.procedure()).amputationProgress()>0))
                     throw new AssertionError("No progress from aligned saw strokes");
             });
             context.takeScreenshot("blade");
-            context.runOnClient(c -> c.gui.screen().onClose());
-            context.waitForScreen(FieldInventoryScreen.class);
-            context.runOnClient(c -> drag(screen,318,59,318,59,3));
+            context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+            context.waitFor(c -> c.gui.screen()==screen&&screen.procedure()==null);
+            context.runOnClient(c -> drag(screen,275,222,275,222,1));
+            context.waitTicks(14);
+            context.runOnClient(c -> drag(screen,275,90,275,90,3));
             context.waitFor(c -> !BackpackClient.equipped() && c.player.inventoryMenu.getSlot(36).getItem().is(SurvivalItems.BACKPACK));
             context.runOnClient(c -> c.gui.screen().onClose());
             world.getServer().runOnServer(s -> {
@@ -161,7 +272,7 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             context.waitFor(c -> !BackpackClient.oldInventory());
             context.getInput().pressKey(o -> o.keyInventory);
             context.waitForScreen(FieldInventoryScreen.class);
-            context.runOnClient(c -> drag((FieldInventoryScreen)c.gui.screen(),112,218,224,74,1));
+            context.runOnClient(c -> drag((FieldInventoryScreen)c.gui.screen(),171,262,275,80,1));
             context.waitFor(c -> BackpackClient.equipped() && c.player.inventoryMenu.getSlot(35).getItem().getCount()==5);
             context.runOnClient(c -> c.gui.screen().onClose());
             world.getServer().runOnServer(s -> {
@@ -183,6 +294,7 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 if(!p.isSpectator())throw new AssertionError("Aftermath did not respawn");
                 if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Starter after respawn");
             });
+            System.out.println("FIELD_INVENTORY_PASS scale="+actualScale+" recipes storage orbit spray amputation respawn");
         }
     }
 }

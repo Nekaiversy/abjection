@@ -29,16 +29,16 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * 3D Minecraft voxel medical overlays on player bodies:
  * - Severed limb stumps (bloody flesh, protruding bone voxel, torso bloodstain)
- * - Clean and blood-soaked bandages (with non-symmetric random placement)
+ * - Clean and blood-soaked bandages with the same crossed strips as the procedure
  * - Wooden splints & straps
  * - Tourniquets with windlass
  * - Open wounds, cuts, and severe burn patches
  */
 public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
-    private static final Identifier ATLAS = Identifier.fromNamespaceAndPath("abjection", "textures/entity/medical_voxels.png");
+    static final Identifier ATLAS = Identifier.fromNamespaceAndPath("abjection", "textures/entity/medical_voxels.png");
     private static final int TEX_W = 128, TEX_H = 128;
 
-    private record PartJitter(float dy, float dx, float dz, float rollRad, int lastMask) { }
+    private record PartJitter(float dy, float dx, float dz, int lastMask) { }
     private static final Map<Long, PartJitter> RANDOM_PLACEMENTS = new HashMap<>();
 
     private static PartJitter jitterFor(int entityId, BodyPart part, int mask) {
@@ -48,22 +48,21 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
                 | MedicalVisualPayload.FLAG_BLEEDING | MedicalVisualPayload.FLAG_SPLINTED | MedicalVisualPayload.FLAG_TOURNIQUET);
         PartJitter existing = RANDOM_PLACEMENTS.get(key);
         if (existing != null && existing.lastMask() == relevant) return existing;
-        // Genuine non-scripted random wrap/wound shift so left and right limbs never look mirrored.
+        // Offset wounds and tourniquets independently on each limb.
         var rng = ThreadLocalRandom.current();
         float dy = (rng.nextFloat() * 2f - 1f) * 0.14f;
         float dx = (rng.nextFloat() * 2f - 1f) * 0.025f;
         float dz = (rng.nextFloat() * 2f - 1f) * 0.025f;
-        float roll = (rng.nextFloat() * 2f - 1f) * 0.075f;
-        PartJitter created = new PartJitter(dy, dx, dz, roll, relevant);
+        PartJitter created = new PartJitter(dy, dx, dz, relevant);
         RANDOM_PLACEMENTS.put(key, created);
         return created;
     }
 
     private final boolean slim;
-    private final ModelPart headBandageClean, headBandageMixed, headBandageBloody, headWound, headBurn;
-    private final ModelPart torsoBandageClean, torsoBandageMixed, torsoBandageBloody, torsoWound, torsoBurn;
-    private final ModelPart armBandageClean, armBandageMixed, armBandageBloody, armSplint, armTourniquet, armWound, armBurn;
-    private final ModelPart legBandageClean, legBandageMixed, legBandageBloody, legSplint, legTourniquet, legWound, legBurn;
+    private final ModelPart[][] dressings = new ModelPart[BodyPart.values().length][3];
+    private final ModelPart headWound, headBurn, torsoWound, torsoBurn;
+    private final ModelPart armSplint, armTourniquet, armWound, armBurn;
+    private final ModelPart legSplint, legTourniquet, legWound, legBurn;
     private final ModelPart rightArmStump, leftArmStump, rightLegStump, leftLegStump;
     private final ModelPart rightArmStumpBandageClean, rightArmStumpBandageBloody;
     private final ModelPart leftArmStumpBandageClean, leftArmStumpBandageBloody;
@@ -75,35 +74,28 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         this.slim = slim;
         int armW = slim ? 3 : 4;
 
-        // Multi-strip angled bandages (3-4 overlapping gauze wraps at varied angles so wraps look uneven & organic)
+        for (var part : BodyPart.values()) {
+            for (int stage = 0; stage < 3; stage++) {
+                dressings[part.ordinal()][stage] = dressing(part, slim, stage, 4);
+            }
+        }
+
         // Head overlays (head cube is -4,-8,-4, 8x8x8)
-        headBandageClean = buildLayeredBandage(-4f, -6.4f, -4f, 8, 8, 2, 0, false);
-        headBandageMixed = buildLayeredBandage(-4f, -6.4f, -4f, 8, 8, 2, 1, false);
-        headBandageBloody = buildLayeredBandage(-4f, -6.4f, -4f, 8, 8, 2, 2, false);
         headWound = boxPart(-3f, -5.4f, -4.28f, 6, 3, 1, 0f, 64, 32);
         headBurn = boxPart(-3.5f, -7.5f, -4.25f, 5, 4, 2, 0.05f, 96, 32);
 
         // Torso overlays (body cube is -4,0,-2, 8x12x4)
-        torsoBandageClean = buildLayeredBandage(-4f, 1.5f, -2f, 8, 4, 2, 0, false);
-        torsoBandageMixed = buildLayeredBandage(-4f, 1.5f, -2f, 8, 4, 2, 1, false);
-        torsoBandageBloody = buildLayeredBandage(-4f, 1.5f, -2f, 8, 4, 2, 2, false);
         torsoWound = boxPart(-3f, 3f, -2.28f, 7, 3, 1, 0f, 72, 32);
         torsoBurn = boxPart(-3.5f, 1.5f, -2.22f, 6, 6, 4, 0.1f, 96, 32);
 
-        // Arm overlays (4 overlapping angled strips + tucked gauze tail)
+        // Arm overlays
         float aMinX = slim ? -1.5f : -2.0f;
-        armBandageClean = buildLayeredBandage(aMinX, 1.2f, -2f, armW, 4, 2, 0, true);
-        armBandageMixed = buildLayeredBandage(aMinX, 1.2f, -2f, armW, 4, 2, 1, true);
-        armBandageBloody = buildLayeredBandage(aMinX, 1.2f, -2f, armW, 4, 2, 2, true);
         armSplint = buildSplint(aMinX, armW, 1.5f, 9f);
         armTourniquet = buildTourniquet(aMinX, armW, 0.5f);
         armWound = boxPart(aMinX, 3.2f, -2.28f, armW, 3, 1, 0f, 80, 32);
         armBurn = boxPart(aMinX, 1f, -2f, armW, 6, 4, 0.14f, 96, 32);
 
-        // Leg overlays (4 overlapping angled strips + tucked gauze tail)
-        legBandageClean = buildLayeredBandage(-2f, 2.2f, -2f, 4, 4, 2, 0, true);
-        legBandageMixed = buildLayeredBandage(-2f, 2.2f, -2f, 4, 4, 2, 1, true);
-        legBandageBloody = buildLayeredBandage(-2f, 2.2f, -2f, 4, 4, 2, 2, true);
+        // Leg overlays
         legSplint = buildSplint(-2f, 4, 2f, 9f);
         legTourniquet = buildTourniquet(-2f, 4, 1f);
         legWound = boxPart(-2f, 4.3f, -2.28f, 4, 3, 1, 0f, 88, 32);
@@ -148,8 +140,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
             boolean amputated = (flags & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
             boolean bandaged = (flags & MedicalVisualPayload.FLAG_BANDAGED) != 0;
             boolean soaked = (flags & MedicalVisualPayload.FLAG_BANDAGE_SOAKED) != 0;
-            boolean heavySoak = (flags & MedicalVisualPayload.FLAG_BANDAGE_HEAVY_SOAK) != 0;
-            int soakStage = heavySoak ? 2 : (soaked ? 1 : 0);
+            int soakStage = soakStage(flags);
             boolean splinted = (flags & MedicalVisualPayload.FLAG_SPLINTED) != 0;
             boolean tourniquet = (flags & MedicalVisualPayload.FLAG_TOURNIQUET) != 0;
             boolean wound = !bandaged
@@ -211,9 +202,9 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
             }
             if (bandaged) {
                 poseStack.pushPose();
-                poseStack.translate(0f, jitter.dy(), 0f);
-                poseStack.rotate(com.mojang.math.Axis.ZP, jitter.rollRad());
-                collector.submitModelPart(bandagePart(part, soakStage), poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
+                // The procedure is centred on the skin cube, whereas the avatar rotates at a joint.
+                poseStack.translate(0f, jointToCenter(part) / 16f, 0f);
+                collector.submitModelPart(dressings[part.ordinal()][soakStage], poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
                 poseStack.popPose();
             }
             if (splinted && part.isLimb()) {
@@ -231,18 +222,35 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         }
     }
 
-    private ModelPart bandagePart(BodyPart part, int soakStage) {
+    static float jointToCenter(BodyPart part) {
         return switch (part) {
-            case HEAD -> soakStage == 2 ? headBandageBloody : soakStage == 1 ? headBandageMixed : headBandageClean;
-            case TORSO -> soakStage == 2 ? torsoBandageBloody : soakStage == 1 ? torsoBandageMixed : torsoBandageClean;
-            case LEFT_ARM, RIGHT_ARM -> soakStage == 2 ? armBandageBloody : soakStage == 1 ? armBandageMixed : armBandageClean;
-            case LEFT_LEG, RIGHT_LEG -> soakStage == 2 ? legBandageBloody : soakStage == 1 ? legBandageMixed : legBandageClean;
+            case HEAD -> -4;
+            case LEFT_ARM, RIGHT_ARM -> 4;
+            case TORSO, LEFT_LEG, RIGHT_LEG -> 6;
         };
     }
 
-    /** Builds 4 overlapping gauze strips at different angles + optional loose end so wraps never look boxy or flat. */
+    static int soakStage(int flags) {
+        if ((flags & MedicalVisualPayload.FLAG_BANDAGE_HEAVY_SOAK) != 0) return 2;
+        return (flags & MedicalVisualPayload.FLAG_BANDAGE_SOAKED) != 0 ? 1 : 0;
+    }
+
+    /** Both the active procedure and the avatar use this mesh in skin-centred coordinates. */
+    static ModelPart dressing(BodyPart part, boolean slim, int soakStage, int strips) {
+        int width = MinecraftBodyLayout.face(part, slim).width();
+        int depth = part == BodyPart.HEAD ? 8 : 4;
+        float y = switch (part) {
+            case HEAD -> -2.4f;
+            case TORSO -> -4.5f;
+            case LEFT_ARM, RIGHT_ARM -> -2.8f;
+            case LEFT_LEG, RIGHT_LEG -> -3.8f;
+        };
+        return buildLayeredBandage(-width*.5f, y, -depth*.5f, width, depth, 2, soakStage, part.isLimb(), strips);
+    }
+
+    /** Builds 4 overlapping gauze strips at different angles + optional loose end. */
     private static ModelPart buildLayeredBandage(float minX, float minY, float minZ, int w, int d,
-            int stripH, int soakStage, boolean withLooseTail) {
+            int stripH, int soakStage, boolean withLooseTail, int strips) {
         MeshDefinition mesh = new MeshDefinition();
         var root = mesh.getRoot();
         float cx = minX + w * 0.5f;
@@ -252,7 +260,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         float[] xTilts = { -0.06f, 0.08f, -0.05f, 0.07f };
         float[] inflates = { 0.27f, 0.34f, 0.41f, 0.48f };
 
-        for (int s = 0; s < 4; s++) {
+        for (int s = 0; s < strips; s++) {
             boolean bloody = soakStage == 2 || (soakStage == 1 && (s == 1 || s == 2));
             int u = bloody ? 32 : 0;
             root.addOrReplaceChild("wrap_" + s,
@@ -260,7 +268,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
                             .addBox(-w * 0.5f, -stripH * 0.5f, -d * 0.5f, w, stripH, d, new CubeDeformation(inflates[s])),
                     PartPose.offsetAndRotation(cx, minY + yOffsets[s] + stripH * 0.5f, cz, xTilts[s], 0f, zRolls[s]));
         }
-        if (withLooseTail) {
+        if (withLooseTail && strips == 4) {
             int tailU = soakStage >= 1 ? 32 : 0;
             root.addOrReplaceChild("tail",
                     CubeListBuilder.create().texOffs(tailU, 0)

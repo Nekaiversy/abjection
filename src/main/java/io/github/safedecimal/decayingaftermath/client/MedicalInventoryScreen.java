@@ -75,7 +75,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
         recipeBook.init(width,height,minecraft);
     }
 
-    private void position(int index,int x,int y) {
+    protected final void position(int index,int x,int y) {
         SlotPositionAccessor position=(SlotPositionAccessor)(Object)menu.slots.get(index);
         position.decayingAftermath$setX(x); position.decayingAftermath$setY(y);
     }
@@ -366,7 +366,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
         if(part!=null&&menu.getCarried().isEmpty()) {
             selected=selected==part?null:part;
             if(ClientMedicalState.snapshot().part(part).dislocated())
-                minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
+                beginProcedure(new DislocationProcedureScreen(this,part));
             return true;
         }
         Slot slot=slotAt(e.x(),e.y());
@@ -413,6 +413,9 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
                 ||!ItemStack.isSameItemSameComponents(source,dragged)
                 ||ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS) clearMedicalCarry();
     }
+    void beginProcedure(net.minecraft.client.gui.screens.Screen procedure) {
+        minecraft.gui.setScreen(procedure);
+    }
     protected final boolean startProcedure(BodyPart part, Slot sourceSlot) {
         pendingSlot=sourceSlot.index;
         dragged=sourceSlot.getItem().copy();
@@ -436,7 +439,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
                 return true;
             }
             selected=part;
-            minecraft.gui.setScreen(new MedicalProcedureScreen(this,source,part,TreatmentKind.AMPUTATION));
+            beginProcedure(new MedicalProcedureScreen(this,source,part,TreatmentKind.AMPUTATION));
             return true;
         }
         TreatmentKind kind=MedicalItems.treatment(dragged);
@@ -447,7 +450,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
             return true;
         }
         int source=pendingSlot;selected=part;clearMedicalCarry();
-        minecraft.gui.setScreen(new MedicalProcedureScreen(this,source,part,kind));return true;
+        beginProcedure(new MedicalProcedureScreen(this,source,part,kind));return true;
     }
     private void transferMedicalCarry(Slot target,int button) {
         int source=pendingSlot;ItemStack selectedStack=dragged;clearMedicalCarry();

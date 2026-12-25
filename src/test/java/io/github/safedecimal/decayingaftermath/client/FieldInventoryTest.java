@@ -14,9 +14,34 @@ class FieldInventoryTest {
                 assertEquals(i,slot(x,y,true,true));
                 assertEquals(i>=36?i:-1,slot(x,y,false,false));
                 assertNull(part(x,y,false));
-                assertFalse(pack(x,y));
+                assertFalse(PACK.contains(x,y));
             }
         }
+    }
+    @Test void guiScaleTwoRemainsNativeAndBookClearsCharacter() {
+        for(int[] screen:new int[][]{{1920,1080},{960,540},{854,480},{640,360},{427,240},{320,240}}){
+            var v=fit(screen[0],screen[1]);
+            assertTrue(v.scale()<=1);
+            if(screen[0]>=WIDTH)assertEquals(1,v.scale());
+            assertTrue(v.sx(WIDTH)<=screen[0]+1&&v.sy(HEIGHT)<=screen[1]+1);
+            for(var part:io.github.safedecimal.decayingaftermath.medical.BodyPart.values()){
+                var b=box(part,false);
+                var l=callout(part);
+                assertTrue(l.x()+l.width()<=BOOK.x());
+                assertTrue(b.x()+b.width()<BOOK.x());
+                assertTrue(v.monitor().x()+v.monitor().width()<v.sx(l.x()));
+                assertSame(part,labelAt(l.x()+1,l.y()+1));
+            }
+        }
+    }
+    @Test void clickJitterDoesNotTurnTheTorsoAndBothDragDirectionsReachThePack() {
+        for(double start:new double[]{0,180,-180})
+            for(double dx:new double[]{-2.99,0,2.99})assertEquals(start,dragTurn(start,dx),.001);
+        for(int direction:new int[]{-1,1}){
+            assertEquals(direction*178.2,dragTurn(0,direction*108),.01);
+            assertEquals(-direction*162,dragTurn(0,direction*120),.01);
+        }
+        assertTrue(PACK_LABEL.x()+PACK_LABEL.width()<BOOK.x());
     }
     @Test void hangingItemKeepsItsGripRadiusAndFallsDown() {
         var left=new GripSwing();

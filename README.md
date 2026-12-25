@@ -4,7 +4,7 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / F
 
 [Русская версия](README_RU.md)
 
-**Downloads:** [All releases](https://github.com/safedecimal/abjection/releases) · [raiver builds](https://github.com/safedecimal/abjection/releases?q=raiver) · [neku builds](https://github.com/safedecimal/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/safedecimal/abjection/releases/latest).
+**Downloads:** [All releases](https://github.com/Nekaiversy/abjection/releases) · [raiver builds](https://github.com/Nekaiversy/abjection/releases?q=raiver) · [neku builds](https://github.com/Nekaiversy/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/Nekaiversy/abjection/releases/latest).
 
 
 Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
@@ -13,14 +13,14 @@ Global life mode, `/modelifes` and operator commands: [rules and controls](docs/
 
 Survival players start with a backpack worn separately from chest armor. It unlocks 27 slots in addition to the nine hotbar positions. Death drops the loaded pack even with `keepInventory` enabled. Recover it or craft another with leather in both outer columns and string, an iron nugget and string down the middle.
 
-- Press **E** and hover over a body part or organ. Scroll down for the rear view and up for the front.
-- **Left click** the pack to toggle storage. **Right click** to remove it into a free hotbar position. Use the pack in hand or drag it from the hotbar onto the torso to equip it.
-- Drag armor onto the body. Right click a body part to remove equipment. Use the arms for the offhand. Crafting and sleep are to the left of the hotbar.
-- Drag supplies or tools onto the body. Wrap clockwise. Scroll to aim the spray and right click when the target is green. Align the blade with the guide and hold left click while sawing back and forth. Shift + scroll changes the joint before the first cut.
+- Press **E** and hover over a body part, label or organ. Lines connect each status label to its body part. The medical monitor sits on the left, crafting and recipes on the right.
+- Hold **left click** on the torso and drag sideways or click **Turn to pack**. Scroll down for the rear view and up for the front. **Left click** the pack to toggle storage. **Right click** to remove it into a free hotbar position. Use the pack in hand or drag it from the hotbar onto the torso to equip it.
+- Drag armor onto the body. Right click a body part to remove equipment. Use the arms for the offhand. The stone hotbar appears only inside the inventory. Scroll to rotate a held item.
+- Drag supplies or tools onto the body to treat an injury in place. Hold **left click** on the bandage or pressure dressing roll and move it clockwise around the limb. Scrolling cannot wind the dressing. Press **Esc** to return to the body. Scroll to aim the spray and right click when the target is green. Align the blade with the guide and hold left click while sawing back and forth. Shift + scroll changes the joint before the first cut.
 - At or above 150% of current carrying capacity, the pack has a 0.25% chance to tear each second and spill its contents.
 - `/enableoldinventory` restores the previous layout with storage locked until a pack is worn. `/disableoldinventory` restores the 3D view. `/enable2dsystem` toggles the legacy procedures.
 
-Run the dedicated client regression in a generated test world with `./gradlew --no-configuration-cache -PbackpackClientTest runClientGameTest`.
+GitHub Actions exercises the inventory in a generated world at GUI scales 2, 3 and 4.
 
 ## Features
 
@@ -55,31 +55,13 @@ The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integra
 
 To use the depression overlay from your installed copy of Casualties Unknown, install `UnityPy==1.25.4` and run `python tools/import_cu_depression.py <CasualtiesUnknown_Data> <resourcepacks/abjection-cu-depression.zip>`. Enable the pack in Minecraft. The pack reads the original texture, preserves the Unity material and shader as raw data, and uses a GLSL port for rendering. The copied files are not shipped in the public JAR.
 
-On Windows:
-
-```powershell
-.\gradlew.bat build
-```
-
-On Linux/macOS:
-
-```sh
-./gradlew build
-```
-
-The built JAR is written to `build/libs/`. Run the test suite with:
-
-```sh
-./gradlew test
-```
-
-Use `gradlew.bat test` on Windows.
+GitHub Actions builds and tests the `raiver` branch. Download the JAR from [Abjection prereleases](https://github.com/Nekaiversy/abjection/releases?q=raiver).
 
 ## Contributing
 
 1. Fork the repository and create a focused branch.
 2. Make the smallest change that solves the issue.
-3. Run `build` and the relevant tests locally.
+3. Describe the scenarios to exercise in GitHub Actions.
 4. Open a pull request with a short description of the change and how it was tested.
 
 Please do not commit generated files, build output, or private assets.
@@ -92,17 +74,9 @@ Some textures, icons, sounds, and other materials come from **Casualties Unknown
 
 ## Push and releases
 
-For a stable release, push verified changes to the main branch with:
+For `raiver`, the private CI repository checks out the full commit SHA on GitHub-hosted runners. It builds the mod, runs JUnit and release policy tests, and exercises the client on OpenGL and Vulkan. Once these checks pass, we publish the JAR here under `raiver/v<VERSION>-<full SHA>`.
 
-```sh
-git add README.md README_RU.md VERSION
-git commit -m "Refresh project README"
-git push origin main
-```
-
-CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
-
-Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<branch>/v<VERSION>-<full commit SHA>`. Their JAR names include the branch and short commit SHA. These prereleases do not replace the latest stable release.
+The `main` and `neku` branches use their own CI. Development JAR names include the branch and short commit SHA.
 
 GitHub Releases is shared by all branches. New release titles begin with `[main]`, `[neku]`, or `[raiver]`; development build titles also include the short commit SHA. Open **All releases** or a branch link above to find development prereleases: **Latest** points to the stable `main` release.
 

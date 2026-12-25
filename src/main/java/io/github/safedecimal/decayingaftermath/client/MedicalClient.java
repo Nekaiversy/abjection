@@ -493,7 +493,8 @@ public final class MedicalClient {
         }
         // Keep the medical readouts legible above the edge-darkening during the rescue window.
         if(alpha>0&&ring!=null&&isMedicalPanelOpen(client))
-            MedicalPanelRenderer.extract(graphics,MedicalPanelLayout.forScreen(graphics.guiWidth(),graphics.guiHeight()));
+            MedicalPanelRenderer.extract(graphics,client.gui.screen() instanceof FieldInventoryScreen field ? field.layout().monitor()
+                    : MedicalPanelLayout.forScreen(graphics.guiWidth(),graphics.guiHeight()));
     }
     /** Single late-frame owner: all critical UI is above the world/screen, never a cached HUD child. */
     public static void extractFinalOverlay(GuiGraphicsExtractor graphics) {

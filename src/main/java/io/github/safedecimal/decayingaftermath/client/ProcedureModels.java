@@ -26,19 +26,6 @@ final class ProcedureModels {
         });
     }
 
-    static final ModelPart ROLL=InventoryScene.bake(CubeListBuilder.create()
-            .texOffs(32,64).addBox(-5,-6,-4,10,12,8)
-            .texOffs(64,32).addBox(-6,-5,-4,12,10,8)
-            .texOffs(32,64).addBox(-4,-4,-4.3f,8,8,1)
-            .texOffs(32,32).addBox(-2,-2,-4.6f,4,4,1)
-            .texOffs(64,32).addBox(4,0,-4,2,8,8));
-    static final ModelPart BOTTLE=InventoryScene.bake(CubeListBuilder.create()
-            .texOffs(32,96).addBox(-4,-4,-3,8,10,6)
-            .texOffs(32,64).addBox(-4,-3,-3.3f,8,6,1)
-            .texOffs(96,64).addBox(-1,-2,-3.6f,2,4,1)
-            .texOffs(96,64).addBox(-2, -1,-3.6f,4,2,1)
-            .texOffs(64,64).addBox(-2,-6,-2,4,2,4)
-            .texOffs(32,64).addBox(-1,-8,-1,2,2,2));
     static final ModelPart NEEDLE=InventoryScene.bake(CubeListBuilder.create()
             .texOffs(64,32).addBox(-1.2f,-12,-1,2.4f,8,2)
             .texOffs(32,96).addBox(-.85f,-11,-1.1f,1.7f,6,1)
@@ -62,32 +49,37 @@ final class ProcedureModels {
     static final ModelPart DROPLET=InventoryScene.bake(CubeListBuilder.create().texOffs(32,96).addBox(-.5f,-.5f,-.5f,1,1,1));
 
     static void subject(InventoryScene.Group group,BodyPart part,PlayerSkin skin,boolean horizontal,
-                        double centerY,float yaw,float turns) {
+                        double centerY,float yaw,float coverage,int flags) {
         if(skin==null)return;
         boolean slim=skin.model()==PlayerModelType.SLIM;
         float roll=horizontal?-90:0;
         float size=part==BodyPart.HEAD?160:136;
         group.model(limb(part,slim),skin.body().texturePath(),128,centerY,0,size,-8,yaw,roll);
-        if(turns<=0)return;
-        int width=MinecraftBodyLayout.face(part,slim).width(),depth=part==BodyPart.HEAD?8:4;
-        int strips=Math.min(48,(int)Math.ceil(turns*4));
-        // Four faces per turn, advancing along the limb. The skin occludes the far side.
-        var wraps=parts.computeIfAbsent(1000+width*10000+depth*100+strips,key->{
-            var boxes=CubeListBuilder.create();
-            float w=width/2f+.27f,d=depth/2f+.27f;
-            for(int n=0;n<strips;n++) {
-                float y=-2.75f+n*.09f;
-                boxes.texOffs(n%8<4?32:64,n%8<4?64:32);
-                float r=.12f+n*.004f;
-                switch(n%4) {
-                    case 0 -> boxes.addBox(-w-r,y,-d-r,2*w+2*r,1.3f,r);
-                    case 1 -> boxes.addBox(w,y,-d-r,r,1.3f,2*d+2*r);
-                    case 2 -> boxes.addBox(-w-r,y,d,2*w+2*r,1.3f,r);
-                    case 3 -> boxes.addBox(-w-r,y,-d-r,r,1.3f,2*d+2*r);
-                }
-            }
-            return InventoryScene.bake(boxes);
-        });
-        group.model(wraps,Backpack3dRenderer.ATLAS,128,centerY,0,size,-8,yaw,roll);
+        if(coverage<=0)return;
+        int strips=Math.clamp((int)Math.ceil(coverage*4),1,4);
+        int stage=MedicalBodyVoxelLayer.soakStage(flags);
+        var wraps=dressings.computeIfAbsent(new Dressing(part,slim,stage,strips),
+                key->MedicalBodyVoxelLayer.dressing(part,slim,stage,strips));
+        group.model(wraps,MedicalBodyVoxelLayer.ATLAS,128,centerY,0,size,-8,yaw,roll);
+    }
+
+    private record Dressing(BodyPart part,boolean slim,int stage,int strips){}
+    private static final Map<Dressing,ModelPart> dressings=new HashMap<>();
+    private static final Map<Integer,ModelPart> cloth=new HashMap<>();
+
+    /** Bridge from the contact point to the selected roll. Keep the repeat length of the weave fixed. */
+    static void gauze(InventoryScene.Group group,double x,double y,int size,BodyPart part) {
+        double dx=x-128,dy=y-128;
+        double distance=Math.hypot(dx,dy);
+        if(distance<1)return;
+        double edge=part.isLimb()?14:32;
+        double length=distance-edge-size*.31;
+        if(length<3)return;
+        int units=(int)Math.round(length/3);
+        var strip=cloth.computeIfAbsent(units,n->InventoryScene.bake(CubeListBuilder.create()
+                .texOffs(0,0).addBox(-n*.5f,-1.5f,-.25f,n,3,.5f)));
+        double midpoint=(edge+length*.5)/distance;
+        group.model(strip,MedicalBodyVoxelLayer.ATLAS,128+dx*midpoint,128+dy*midpoint,-16,
+                48,-14,0,(float)Math.toDegrees(Math.atan2(dy,dx)));
     }
 }

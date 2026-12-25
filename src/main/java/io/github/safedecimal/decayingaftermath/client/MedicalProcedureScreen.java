@@ -16,6 +16,8 @@ import net.minecraft.world.item.ItemStack;
 /** CU inertial hand/continuous wrap; fit-thread-tension and tilt-pour are explicit adaptations. */
 public final class MedicalProcedureScreen extends Screen {
     private final Screen previous;
+    private FieldProcedureView fieldView;
+    private boolean alreadyWrapped;
     private final int slot;
     private final BodyPart part;
     private final TreatmentKind kind;
@@ -59,15 +61,23 @@ public final class MedicalProcedureScreen extends Screen {
         this.previous=previous;this.slot=slot;this.part=part;this.kind=kind;
         budget=new ProcedureBudget(0,MedicalSupplyPolicy.ticksPerFill(kind));
         if(kind.injection()) {objectX=116;objectY=128+168*.25-SYRINGE_HEIGHT;}
-        if(isWrap()) {objectX=128;objectY=31;hand.outsideRadius(250);}
+        if(isWrap()) {
+            objectX=pointerX=128;objectY=pointerY=31;
+            alreadyWrapped=patientSnapshot().part(part).bandaged();
+        }
         previousObjectX=objectX;previousObjectY=objectY;
     }
     @Override protected void init() {
         handRotation.cancel();
         scale=Math.max(.25f,Math.min(1f,Math.min((width-32f)/280,(height-64f)/286)));
         ox=(int)((width-256*scale)/2);oy=(int)((height-256*scale)/2);
-        if(New3dSystem.enabled()) {
-            if(!started){pointerX=isAmputation()?74:128;pointerY=isAmputation()?94:192;}
+        if(!started&&New3dSystem.enabled()&&!isWrap()){
+            pointerX=isAmputation()?74:128;pointerY=isAmputation()?94:192;
+        }
+        if(previous instanceof FieldInventoryScreen field) {
+            fieldView=new FieldProcedureView(field.layout());
+            scale=fieldView.scale();ox=fieldView.left();oy=fieldView.top();
+        } else if(New3dSystem.enabled()) {
             int header=12+font.split(Component.literal(guide()),Math.min(width-24,360)).size()*10;
             scale=Math.max(.25f,Math.min((width-16f)/268,(height-header-20f)/256));
             ox=Math.round((width-256*scale)/2);oy=header;
@@ -134,14 +144,12 @@ public final class MedicalProcedureScreen extends Screen {
     }
     private int strapX() {return (stage%2)==1?96:148;}
     private int strapY() {return stage<3?112:164;}
+    private boolean gripReady() {
+        return canGrab(isWrap()?pointerX:hand.x(),isWrap()?pointerY:hand.y(),objectX,objectY,angle);
+    }
     private void drawGrip(GuiGraphicsExtractor g,double x,double y,double rollAngle,boolean ready) {
         if(isWrap()) {
-            // Point on the roll facing away from the wrap disk, reachable even on a full roll.
-            double r=Math.atan2(y-128,x-128);
-            double edge=Math.max(0,rollSize()/2.0-5);
-            double px=x+Math.cos(r)*edge,py=y+Math.sin(r)*edge;
-            // Keep the marker in the scissored surface when the roll starts near its top edge.
-            ProcedureVisuals.grip(g,Math.clamp(px,-4,259),Math.clamp(py,20,226),ready);
+            ProcedureVisuals.grip(g,x,y,ready);
         } else if(kind.injection()||isPotion()||stage==0) {
             var p=ProcedureToolPose.grip(x,y,pivotX(),pivotY(),toolWidth()/2.0-pivotX(),
                     (kind.injection()?toolHeight()*.36:toolHeight()/2.0)-pivotY(),toolAngle());
@@ -154,6 +162,7 @@ public final class MedicalProcedureScreen extends Screen {
         }
     }
     float amputationProgress(){return amputationProgress;}
+    double wrapAngle(){return wrap.angle();}
     double screenX(double x){return ox+x*scale;}
     double screenY(double y){return oy+y*scale;}
     private void target(double x,double y) {pointerX=Math.clamp((x-ox)/scale,-3,259);pointerY=Math.clamp((y-oy)/scale,-3,259);}
@@ -161,24 +170,35 @@ public final class MedicalProcedureScreen extends Screen {
         return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
     }
     @Override public void mouseMoved(double x,double y) {
-        if(!handRotation.drag(x,y,rotationShiftDown())) target(x,y);
+        if(handRotation.drag(x,y,rotationShiftDown()))return;
+        target(x,y);
+        if(isWrap()&&holding&&!ended) {
+            int turns=wrap.turns();
+            double rotation=wrap.dragRoll(pointerX+offsetX,pointerY+offsetY);
+            objectX=wrap.rollX();objectY=wrap.rollY();angle=wrap.angle();
+            queueUse(MedicalSupplyPolicy.wrapCost(rotation));
+            if(wrap.turns()>turns)MedicalClient.sound("procedure_bandage",.65f,1);
+        }
     }
     @Override public void tick() {
         elapsed++;if(errorTicks>0)errorTicks--;if(sprayFrames>0)sprayFrames--;
         if(isCareProcedure()&&(!CoopPatientScreen.active()||!CoopPatientScreen.allowed(CoopPermission.forTreatment(kind)))) {
             end();minecraft.gui.setScreen(CoopPatientScreen.active()?previous:null);return;
         }
-        if(minecraft.player==null||!minecraft.player.isAlive()) {end();return;}
+        if(minecraft.player==null||!minecraft.player.isAlive()) {
+            if(fieldView!=null)onClose();else end();
+            return;
+        }
         var mode=ClientMedicalState.snapshot().mode();
         if(mode==BodySnapshot.Mode.UNCONSCIOUS||mode==BodySnapshot.Mode.DEAD) {onClose();return;}
         syncSupply();
         if(sourceExhausted) {if(MedicalSupplyPolicy.installation(kind)&&completed)finish();else onClose();return;}
         previousObjectX=objectX;previousObjectY=objectY;previousAngle=angle;hand.beginTick();
-        for(int i=0;i<3&&!ended&&!handRotation.active();i++) {
+        // A roll is wound by actual pointer travel, never by hand inertia, tremor or wheel events.
+        for(int i=0;i<3&&!isWrap()&&!ended&&!handRotation.active();i++) {
             double previousHandX=hand.x();
-            hand.step(pointerX,pointerY,isWrap()&&holding,ClientMedicalState.snapshot().pain(),
+            hand.step(pointerX,pointerY,false,ClientMedicalState.snapshot().pain(),
                     ClientMedicalState.snapshot().consciousness(),ClientMedicalState.snapshot().energy());
-            if(isWrap())hand.outsideRadius(250);
             if(isAmputation())interactAmputation(previousHandX);
             else if(holding)interact(CuHandMotion.STEP);
         }
@@ -247,13 +267,7 @@ public final class MedicalProcedureScreen extends Screen {
     }
 
     private void interact(double seconds) {
-        if(isWrap()) {
-            int turns=wrap.turns();double rotation=wrap.advance(hand.x(),hand.y());angle=wrap.angle();
-            var grip=ProcedureToolPose.grip(0,0,0,0,gripLocalX,gripLocalY,angle*3);
-            objectX=hand.x()-grip.x();objectY=hand.y()-grip.y();
-            queueUse(MedicalSupplyPolicy.wrapCost(rotation));
-            if(wrap.turns()>turns)MedicalClient.sound("procedure_bandage",.65f,1);
-        } else if(kind.injection()) {
+        if(kind.injection()) {
             double desiredX=Math.clamp(hand.x()+offsetX,40,190),desiredY=Math.clamp(hand.y()+offsetY,10,SYRINGE_END_Y-SYRINGE_HEIGHT);
             boolean entering=desiredY+SYRINGE_HEIGHT>SYRINGE_ENTRY_Y;
             if(entering&&!syringeInserted&&Math.abs(desiredX+11.5-128)>6) {desiredY=SYRINGE_ENTRY_Y-SYRINGE_HEIGHT;errorTicks=10;entering=false;}
@@ -308,7 +322,7 @@ public final class MedicalProcedureScreen extends Screen {
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
         if(ended)return false;
-        if(handRotation.begin(event.button(),rotationShiftDown(),event.x(),event.y(),hand.x(),hand.y())) {
+        if(!isWrap()&&handRotation.begin(event.button(),rotationShiftDown(),event.x(),event.y(),hand.x(),hand.y())) {
             hand.holdPosition();
             return true;
         }
@@ -335,21 +349,23 @@ public final class MedicalProcedureScreen extends Screen {
         }
         if(event.button()==3&&kind.injection()&&syringeInserted&&holding) {injecting=true;return true;}
         if(event.button()!=1)return false;
-        double x=hand.x(),y=hand.y();
+        double x=isWrap()?pointerX:hand.x(),y=isWrap()?pointerY:hand.y();
         if(completed||!(holding=canGrab(x,y,objectX,objectY,angle)))return false;
         if(draggingTool())captureGrip(x,y);
-        if(isWrap()||kind==TreatmentKind.TOURNIQUET&&stage==2)wrap.grab(x,y);
+        if(isWrap())wrap.grabRoll(objectX,objectY);
+        else if(kind==TreatmentKind.TOURNIQUET&&stage==2)wrap.grab(x,y);
         return true;
     }
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
-        if(handRotation.drag(event.x(),event.y(),rotationShiftDown())) return true;
-        target(event.x(),event.y());return holding&&!ended;
+        mouseMoved(event.x(),event.y());
+        return handRotation.active()||holding&&!ended;
     }
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if(handRotation.release(event.button())) return true;
         if(!handRotation.active()) target(event.x(),event.y());
         if(event.button()==3) {injecting=false;stopSyringeLoop();return true;}
         if(event.button()!=1)return false;
+        if(isWrap())wrap.releaseRoll();
         if(holding&&stage==0&&MedicalSupplyPolicy.installation(kind)&&!kind.simpleTool()) {
             if(CuProcedureGeometry.deviceAligned(objectX,objectY,deviceAngle,kind==TreatmentKind.SPLINT)) {objectX=116;objectY=105;stage=1;}
             else errorTicks=12;
@@ -357,7 +373,7 @@ public final class MedicalProcedureScreen extends Screen {
         holding=false;injecting=false;stopSyringeLoop();return true;
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
-        if(handRotation.active()) return true;
+        if(isWrap()||handRotation.active()) return true;
         if(New3dSystem.enabled()&&isAntiseptic()&&holding){potionTilt=(potionTilt+vertical*10)%360;return true;}
         if(New3dSystem.enabled()&&isAmputation()&&!rotationShiftDown()){
             bladeAngle=(bladeAngle+vertical*15)%360;saw.reset();return true;
@@ -370,16 +386,19 @@ public final class MedicalProcedureScreen extends Screen {
     }
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         int mouseX=graphics.mouseX(), mouseY=graphics.mouseY(); float partialTick=graphics.partialTicks();
-        if(!minecraft.isWindowActive()) handRotation.cancel();
-        if(!ended)cursor.hide(minecraft.getWindow().handle());
+        if(!minecraft.isWindowActive()) {
+            handRotation.cancel();
+            if(isWrap()){holding=false;wrap.releaseRoll();}
+            cursor.restore();
+        } else if(!ended)cursor.hide(minecraft.getWindow().handle());
         double toolX=ProcedureToolPose.interpolate(previousObjectX,objectX,partialTick),toolY=ProcedureToolPose.interpolate(previousObjectY,objectY,partialTick);
         double handX=hand.visualX(partialTick),handY=hand.visualY(partialTick);
         double visualAngle=previousAngle+(((angle-previousAngle+540)%360)-180)*Math.clamp(partialTick,0,1);
-        if(draggingTool()&&isWrap()) {
-            // The rotating roll follows the constrained physical hand, never the other way round.
-            // Linear interpolation of roll positions or a rotating off-center grip cuts through the disk.
-            var grip=ProcedureToolPose.grip(0,0,0,0,gripLocalX,gripLocalY,visualAngle*3);
-            toolX=handX-grip.x();toolY=handY-grip.y();
+        if(isWrap()) {
+            // The sampled roll is also the rendered grip; events must not wait for a physics tick.
+            toolX=objectX;toolY=objectY;visualAngle=angle;
+            handX=holding?objectX-offsetX:pointerX;
+            handY=holding?objectY-offsetY:pointerY;
         } else if(isAmputation()) {
             if(!New3dSystem.enabled()&&holding&&Math.abs(pointerY-amputationCutY())<=15) handY=amputationCutY();
             toolX=handX-16;
@@ -392,9 +411,15 @@ public final class MedicalProcedureScreen extends Screen {
             extractScene(graphics,toolX,toolY,handX,handY,visualAngle);
             return;
         }
-        extractTransparentBackground(graphics);MedicalPanelRenderer.extract(graphics,MedicalPanelLayout.forScreen(width,height));
-        graphics.pose().pushMatrix();graphics.pose().translate(ox,oy);graphics.pose().scale(scale,scale);ProcedureVisuals.frame(graphics);
-        graphics.centeredText(font,Component.translatable(part.translationKey()).getString(),128,-1,0xFFDDE3DE);
+        if(fieldView==null) {
+            extractTransparentBackground(graphics);
+            MedicalPanelRenderer.extract(graphics,MedicalPanelLayout.forScreen(width,height));
+        } else fieldView.clip(graphics);
+        graphics.pose().pushMatrix();graphics.pose().translate(ox,oy);graphics.pose().scale(scale,scale);
+        if(fieldView==null){
+            ProcedureVisuals.frame(graphics);
+            graphics.centeredText(font,Component.translatable(part.translationKey()).getString(),128,-1,0xFFDDE3DE);
+        }
         if(isWrap()) {
             if(New3dSystem.enabled()) {
                 Minigame3dRenderer.draw3dProcedureLimb(graphics, part, (float)hand.x(), (float)hand.y(),patientSkin());
@@ -467,12 +492,18 @@ public final class MedicalProcedureScreen extends Screen {
             else if(!isPotion())drawDevice(graphics,toolX,toolY,kind==TreatmentKind.SPLINT?27:45);
         }
         if(isPotion())drawPotion(graphics,toolX,toolY);
-        if(!holding&&!completed)drawGrip(graphics,toolX,toolY,visualAngle,canGrab(hand.x(),hand.y(),objectX,objectY,angle));
+        if(!holding&&!completed)drawGrip(graphics,toolX,toolY,visualAngle,gripReady());
         graphics.disableScissor();
         if(isAmputation()) graphics.centeredText(font,Component.translatable("abjection.procedure.amputation_level."+amputationKeep).getString(),128,230,0xFFFFB6A9);
         Component supplyLabel=isAmputation()?Component.translatable("abjection.procedure.amputation_progress",Math.round(amputationProgress*100))
                 :kind.reusable()?Component.translatable("abjection.procedure.reusable")
                 :Component.translatable("abjection.procedure.remaining",(int)Math.ceil(remaining*100-.00001f));
+        if(fieldView!=null){
+            graphics.pose().popMatrix();
+            graphics.disableScissor();
+            fieldNotes(graphics,supplyLabel);
+            return;
+        }
         graphics.centeredText(font,supplyLabel.getString(),128,244,0xFFE4E9E4);
         float bar=kind.reusable()?(source().getMaxDamage()-source().getDamageValue())/(float)Math.max(1,source().getMaxDamage()):remaining;
         graphics.fill(89,259,167,261,0xFF414A43);graphics.fill(89,259,89+Math.round(78*bar),261,0xFFC3CFC4);
@@ -489,23 +520,29 @@ public final class MedicalProcedureScreen extends Screen {
         MedicalPanelRenderer.extractTooltip(graphics,MedicalPanelLayout.forScreen(width,height),mouseX,mouseY);
     }
     private void extractScene(GuiGraphicsExtractor g,double tx,double ty,double hx,double hy,double rotation) {
-        extractTransparentBackground(g);
-        g.fill(0,0,width,height,0x66111718);
+        if(fieldView==null) {
+            extractTransparentBackground(g);
+            g.fill(0,0,width,height,0x66111718);
+        } else fieldView.clip(g);
         g.pose().pushMatrix();
         g.pose().translate(ox,oy);g.pose().scale(scale,scale);
         var scene=new InventoryScene.Group();
         boolean vertical=isAmputation()&&part.isArm();
-        float yaw=isWrap()?(float)(16+angle):15;
+        float yaw=isWrap()?22+(float)Math.sin(Math.toRadians(rotation))*9:15;
         double center=kind.injection()?190:isWrap()?128:138;
-        ProcedureModels.subject(scene,part,patientSkin(),vertical,center,yaw,isWrap()?(float)(angle/360):0);
+        var patient=patientSnapshot();
+        var injury=patient.part(part);
+        float coverage=isWrap()?(alreadyWrapped?1:wrap.coverage()):injury.bandaged()?1:0;
+        int flags=coverage>0?io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.flagsFor(patient).get(part.ordinal()):0;
+        ProcedureModels.subject(scene,part,patientSkin(),vertical,center,yaw,coverage,flags);
         var atlas=Backpack3dRenderer.ATLAS;
-        if(!isAmputation()&&!kind.injection()&&(!isWrap()||angle<360))
+        if(!isAmputation()&&!kind.injection()&&coverage==0&&injury.openWound())
             scene.model(ProcedureModels.WOUND,atlas,128,center,-49,80,0,0,-23);
         if(isWrap()) {
-            float size=Math.max(21,rollSize()*.8f);
-            scene.model(ProcedureModels.ROLL,atlas,tx,ty,-90,size,-18,32,(float)rotation*3);
+            if(holding||coverage>0)ProcedureModels.gauze(scene,tx,ty,rollSize(),part);
+            scene.item(source(),tx,ty,rollSize(),-16,28,(float)rotation*3);
         } else if(isAntiseptic()) {
-            scene.model(ProcedureModels.BOTTLE,atlas,tx+16,ty+16,-80,42,0,20,(float)potionTilt);
+            scene.item(source(),tx+16,ty+16,42,0,20,(float)potionTilt);
             if(sprayFrames>0)for(int i=0;i<12;i++) {
                 double a=Math.toRadians(potionTilt+(i%5-2)*2);
                 double distance=22+((8-sprayFrames)*8+i*7)%64;
@@ -529,7 +566,8 @@ public final class MedicalProcedureScreen extends Screen {
             scene.item(source(),tx+16,ty+16,34,-8,18,(float)potionTilt);
         } else {
             boolean splint=kind==TreatmentKind.SPLINT;
-            scene.model(splint?ProcedureModels.SPLINT:ProcedureModels.STRAP,atlas,tx+pivotX(),ty+24.5,-70,
+            if(stage==0)scene.item(source(),tx+pivotX(),ty+24.5,56,-10,18,(float)toolAngle());
+            else scene.model(splint?ProcedureModels.SPLINT:ProcedureModels.STRAP,atlas,tx+pivotX(),ty+24.5,-70,
                     splint?68:90,-12,10,(float)toolAngle());
             if(!splint&&stage>=2)scene.model(ProcedureModels.BAR,atlas,128,128,-95,80,0,10,(float)rotation);
         }
@@ -558,7 +596,7 @@ public final class MedicalProcedureScreen extends Screen {
                 if(kind==TreatmentKind.SPLINT)ProcedureVisuals.rail(g,164,fasteners.progress(3),fasteners.progress(4),stage>2);
             }
         }
-        if(!holding&&!isAmputation()&&!completed)drawGrip(g,tx,ty,rotation,canGrab(hand.x(),hand.y(),objectX,objectY,angle));
+        if(!holding&&!isAmputation()&&!completed)drawGrip(g,tx,ty,rotation,gripReady());
         g.pose().pushMatrix();g.pose().translate((float)hx,(float)hy);g.pose().scale(.52f,.52f);
         Minigame3dRenderer.draw3dHandAt(g,0,0,hand.rotation(isWrap()),handRotation.angle(),holding,holding?1:0);
         g.pose().popMatrix();
@@ -566,6 +604,12 @@ public final class MedicalProcedureScreen extends Screen {
         Component label=isAmputation()?Component.translatable("abjection.procedure.amputation_progress",Math.round(100*amputationProgress))
                 :kind.reusable()?Component.translatable("abjection.procedure.reusable")
                 :Component.translatable("abjection.procedure.remaining",(int)Math.ceil(remaining*100-.00001));
+        if(fieldView!=null){
+            g.pose().popMatrix();
+            g.disableScissor();
+            fieldNotes(g,label);
+            return;
+        }
         g.centeredText(font,label.getString(),128,241,0xFFF0ECE1);
         g.fill(74,253,182,255,0xFF454D4A);
         g.fill(74,253,74+Math.round(108*(isAmputation()?amputationProgress:remaining)),255,0xFFA8D9C0);
@@ -579,10 +623,25 @@ public final class MedicalProcedureScreen extends Screen {
         g.centeredText(font,Component.translatable("abjection.procedure.cancel").getString(),width/2,height-12,0xFFC5D3CC);
     }
 
-    private int rollSize() {double scale=1-(1-remaining)*(1-remaining);return Math.max(1,(int)(78*scale));}
+    private void fieldNotes(GuiGraphicsExtractor g,Component status) {
+        Component alert=null;
+        if(errorTicks>0)alert=Component.translatable("abjection.procedure.guide.steady");
+        if((kind==TreatmentKind.FENTANYL||kind==TreatmentKind.COMBAT_STIMULANT)&&delivered>.4f)
+            alert=Component.translatable("abjection.procedure.high_dose_warning",Math.round(delivered*100));
+        fieldView.notes(g,font,source().getHoverName(),part,Component.literal(guide()),status,
+                isAmputation()?amputationProgress:remaining,alert,Component.translatable("abjection.procedure.cancel"));
+    }
+    private int rollSize() {
+        double material=1-(1-remaining)*(1-remaining);
+        return New3dSystem.enabled()?Math.max(24,(int)(48*material)):Math.max(1,(int)(78*material));
+    }
     private void drawBandageRoll(GuiGraphicsExtractor graphics,double x,double y,double visualAngle) {
         int size=rollSize();graphics.pose().pushMatrix();graphics.pose().translate((float)x,(float)y);graphics.pose().rotate((float)Math.toRadians(visualAngle*3));
-        MedicalClient.blit(graphics,"bandage_roll",-size/2,-size/2,size,size,104,104,0xFFFFFFFF);graphics.pose().popMatrix();
+        if(kind==TreatmentKind.PRESSURE_DRESSING) {
+            graphics.pose().scale(size/16f,size/16f);
+            graphics.item(source(),-8,-8);
+        } else MedicalClient.blit(graphics,"bandage_roll",-size/2,-size/2,size,size,104,104,0xFFFFFFFF);
+        graphics.pose().popMatrix();
     }
     private void drawDevice(GuiGraphicsExtractor graphics,double x,double y,int width) {
         graphics.pose().pushMatrix();graphics.pose().translate((float)x+width/2f,(float)y+24.5f);graphics.pose().rotate((float)Math.toRadians(kind==TreatmentKind.SPLINT?deviceAngle:0));
@@ -635,11 +694,16 @@ public final class MedicalProcedureScreen extends Screen {
         if(ended)return;
         if(MedicalSupplyPolicy.installation(kind)||isAmputation())
             sendAction(MedicalActionPayload.FINISH,isAmputation()?amputationKeep/10f:0);
-        end();minecraft.gui.setScreen(previous);
+        onClose();
     }
     private void stopSyringeLoop() {if(syringeLoop!=null){syringeLoop.close();syringeLoop=null;}}
     private void end() {stopSyringeLoop();cursor.restore();if(!ended){ended=true;sendAction(MedicalActionPayload.END,0);}}
-    @Override public void onClose() {end();if(minecraft.player!=null)minecraft.gui.setScreen(previous);}
+    @Override public void onClose() {
+        if(ended)return;
+        end();
+        if(previous instanceof FieldInventoryScreen field)field.endProcedure(this);
+        else if(minecraft.player!=null)minecraft.gui.setScreen(previous);
+    }
     @Override public void removed() {handRotation.cancel();end();super.removed();}
     @Override public boolean isPauseScreen() {return false;}
 }

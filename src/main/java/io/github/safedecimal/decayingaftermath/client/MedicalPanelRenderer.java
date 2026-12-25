@@ -30,7 +30,6 @@ public final class MedicalPanelRenderer {
     public static void extract(GuiGraphicsExtractor graphics, MedicalPanelLayout.Box box) {
         var client=Minecraft.getInstance();
         boolean patientMonitor=isPatientMonitor(client);
-        if (!patientMonitor && !BackpackClient.oldInventory()) return;
         if (!patientMonitor&&!MedicalClient.isMedicalPanelOpen(client)) {
             lastDrawNanos = 0;
             return;
@@ -132,7 +131,6 @@ public final class MedicalPanelRenderer {
             int mouseX, int mouseY) {
         var client=Minecraft.getInstance();
         boolean patientMonitor=isPatientMonitor(client);
-        if (!patientMonitor && !BackpackClient.oldInventory()) return;
         if (box.compact() || !patientMonitor&&!MedicalClient.isMedicalPanelOpen(client)) return;
         var body = patientMonitor?CoopPatientScreen.snapshot():ClientMedicalState.snapshot();
         int bpm=patientMonitor?Math.round(body.bpm()):PulseState.bpm();

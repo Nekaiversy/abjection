@@ -1,67 +1,97 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.safedecimal.decayingaftermath.client.mixin.GuiPointerAccessor;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.BackpackActionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import static io.github.safedecimal.decayingaftermath.client.FieldLayout.*;
 
-/** Physical inventory viewport. Menu operations still go through the real InventoryMenu. */
+/** The InventoryMenu stays active while inspecting the character and treating injuries. */
 public final class FieldInventoryScreen extends MedicalInventoryScreen {
     private final GripSwing grip=new GripSwing();
     private FieldLayout view;
-    private boolean open,crafting,latched;
+    private Screen procedure;
+    private boolean open,latched,rotating,turned;
     private int source=-1,hover=-1;
     private ItemStack held=ItemStack.EMPTY;
-    private double pressX,pressY;
+    private double pressX,pressY,rotationStart;
     private long lastFrame;
-    private float packLift,glow,turn;
-    private boolean back;
-    private static final net.minecraft.client.model.geom.ModelPart PLATE=InventoryScene.bake(
-            net.minecraft.client.model.geom.builders.CubeListBuilder.create()
-                    .texOffs(0,96).addBox(-10,-1.5f,-.5f,20,3,1)
-                    .texOffs(96,0).addBox(-10,-1.5f,-.8f,.35f,3,.5f));
-    private BodyPart focus;
-    private final ItemStack packItem=new ItemStack(SurvivalItems.BACKPACK);
+    private float glow,turn,targetTurn,itemYaw;
+    private BodyPart focus,pressedPart;
 
     public FieldInventoryScreen(Player player) {super(player);}
     @Override protected void init() {
         super.init();
         view=FieldLayout.fit(width,height);
+        for(int i=0;i<=4;i++)position(i,cx(i)-8,cy(i)-8);
+        updateSlotWidgets();
+        // Minecraft lays the entire book (including search and tabs) out from its virtual centre.
+        recipeBook.init(2*(BOOK_X+86)+BOOK_W,2*BOOK_Y+BOOK_H,minecraft);
+        if(recipeBook.isVisible())open=false;
+        rotating=false;
+        if(procedure!=null)procedure.resize(width,height);
         lastFrame=System.nanoTime();
     }
+    FieldLayout layout(){return view;}
+    Screen procedure(){return procedure;}
+    @Override void beginProcedure(Screen next) {
+        if(procedure!=null)endProcedure(procedure);
+        release();
+        rotating=false;
+        focus=null;
+        procedure=next;
+        next.init(width,height);
+    }
+    void endProcedure(Screen child) {
+        if(child==null||procedure!=child)return;
+        procedure=null;
+        child.removed();
+    }
+    @Override protected void containerTick() {
+        super.containerTick();
+        if(procedure!=null)procedure.tick();
+    }
     @Override public void extractBackground(GuiGraphicsExtractor g) {
-        extractTransparentBackground(g);
-        g.fill(0,0,width,height,0x4411191A);
+        FieldArt.backdrop(g,width,height);
     }
     private void validateGrip() {
         if(!BackpackClient.equipped())open=false;
+        if(!minecraft.isWindowActive()){
+            rotating=false;
+            pressedPart=null;
+            if(!latched)release();
+        }
         if(source>=0&&(!ItemStack.matches(held,menu.getSlot(source).getItem())||!menu.getCarried().isEmpty()
                 ||!menu.getSlot(source).isActive()||ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS))release();
     }
-    private void release(){held=ItemStack.EMPTY;source=-1;latched=false;}
+    private void release(){held=ItemStack.EMPTY;source=-1;latched=false;itemYaw=0;}
     private boolean slim(){return MedicalInventoryAppearance.slim(minecraft.player.getSkin());}
-    private BodyPart pointed(double x,double y) {
-        if(turn>.1f)return null;
-        BodyPart p=part(x,y,slim());
-        if(p!=null&&ClientMedicalState.snapshot().part(p).amputated()&&y>box(p,slim()).y()+14)return null;
-        return p;
-    }
-
+    private boolean front(){return Math.abs(turn)<5;}
+    private boolean back(){return Math.abs(turn)>155;}
     private boolean onPack(double x,double y) {
-        return BackpackClient.equipped() && (turn<.5f ? pack(x,y) : Math.abs(x-CENTER)<25&&Math.abs(y-82)<30);
+        return BackpackClient.equipped()&&back()&&(PACK.contains(x,y)||!open&&PACK_LABEL.contains(x,y));
+    }
+    private BodyPart pointed(double x,double y) {
+        if(!front()||rotating)return null;
+        var p=labelAt(x,y);
+        if(p!=null)return p;
+        p=part(x,y,slim());
+        if(p!=null&&ClientMedicalState.snapshot().part(p).amputated()&&y>box(p,slim()).y()+18)return null;
+        return p;
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
@@ -69,132 +99,155 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         long now=System.nanoTime();
         double dt=Math.clamp((now-lastFrame)*1e-9,0,.1);lastFrame=now;
         double x=view.x(g.mouseX()), y=view.y(g.mouseY());
-        boolean packHover=onPack(x,y);
-        float ease=(float)(1-Math.exp(-15*dt));
-        turn+=((back?1:0)-turn)*ease;
-        packLift+=((packHover?1:0)-packLift)*ease;
-        hover=slot(x,y,open,crafting);
-        var part=pointed(x,y);
-        if(part!=null&&part!=focus){focus=part;glow=0;}
-        glow+=((part==null?0:1)-glow)*ease;
+        float ease=(float)(1-Math.exp(-17*dt));
+        turn+=(targetTurn-turn)*ease;
+        if(Math.abs(targetTurn-turn)<.1f)turn=targetTurn;
+        hover=procedure==null?slot(x,y,open,true):-1;
         var body=ClientMedicalState.snapshot();
+        MedicalPanelRenderer.extract(g,view.monitor());
         g.pose().pushMatrix();
         g.pose().translate(view.left(),view.top());g.pose().scale(view.scale(),view.scale());
-        g.fill(191,175,257,179,0x50101212);
-        g.fill(198,174,250,180,0x55101212);
+        drawReadouts(g,body,x,y);
+        if(procedure==null) {
+            var part=pointed(x,y);
+            if(part!=null&&part!=focus){focus=part;glow=0;}
+            glow+=((part==null?0:1)-glow)*ease;
+            drawAvatar(g,x,y);
+            MedicalOrgan organ=null;
+            if(front()) {
+                FieldAnatomy.plates(g,font,body,part,slim());
+                if(focus!=null&&glow>.03f)
+                    organ=FieldAnatomy.inspect(g,body,focus,slim(),x,y,glow,source<0&&menu.getCarried().isEmpty());
+            } else if(back()&&BackpackClient.equipped()) {
+                if(open)FieldArt.leader(g,CENTER+24,94,415,105,FieldArt.OK);
+                else {
+                    FieldArt.leader(g,CENTER+24,94,334,93,FieldArt.MUTED);
+                    FieldArt.label(g,PACK_LABEL.x(),PACK_LABEL.y(),PACK_LABEL.width(),PACK_LABEL.height());
+                    FieldArt.icon(g,FieldArt.PACK,337,85);
+                    FieldAnatomy.fit(g,font,tr("abjection.backpack.title"),358,90,41,FieldArt.TEXT);
+                }
+            }
+            if(onPack(x,y))g.setTooltipForNextFrame(Component.translatable(open?"abjection.backpack.close":"abjection.backpack.open"),g.mouseX(),g.mouseY());
+            String direction=front()&&BackpackClient.equipped()?"abjection.field.to_pack":front()?"abjection.field.rotate":"abjection.field.front";
+            button(g,TURN,FieldArt.ROTATE,direction,x,y);
+            if(TURN.contains(x,y))g.setTooltipForNextFrame(Component.translatable("abjection.field.drag"),g.mouseX(),g.mouseY());
+            drawStorage(g,x,y);
+            if(recipeBook.isVisible())drawBook(g,x,y);
+            else if(!open&&part!=null&&source<0&&menu.getCarried().isEmpty())
+                FieldAnatomy.details(g,font,body,part,organ);
+        }
+        Hotbar3dRenderer.draw(g,CENTER,HOTBAR,STEP,hover,source);
+        if(procedure==null) {
+            if(hover>=0&&source<0&&menu.getCarried().isEmpty()&&menu.getSlot(hover).hasItem())
+                g.setTooltipForNextFrame(font,menu.getSlot(hover).getItem(),g.mouseX(),g.mouseY());
+            ItemStack floating=source>=0?held:menu.getCarried();
+            if(!floating.isEmpty()){
+                grip.update(x,y,dt);
+                var hand=new InventoryScene.Group(InventoryScene.Surface.GRIP);
+                float yaw=itemYaw+36+12*(float)Math.sin((now%4_000_000_000L)*Math.PI/2e9);
+                hand.item(floating,44+grip.offsetX(),44+grip.offsetY(),36,22,yaw,grip.degrees());
+                hand.render(g,(float)x-44,(float)y-44,88,88);
+            }
+        }
+        g.pose().popMatrix();
+        if(procedure!=null)procedure.extractRenderState(g);
+        else MedicalPanelRenderer.extractTooltip(g,view.monitor(),g.mouseX(),g.mouseY());
+    }
+
+    private void drawAvatar(GuiGraphicsExtractor g,double x,double y) {
+        FieldArt.shadow(g,CENTER,205);
         var avatar=(AvatarRenderState)minecraft.getEntityRenderDispatcher().getRenderer(minecraft.player)
                 .createRenderState(minecraft.player,1);
         avatar.shadowPieces.clear();avatar.nameTag=null;avatar.scoreText=null;avatar.outlineColor=0;
-        avatar.bodyRot=180*(1-turn);avatar.yRot=(float)Math.clamp((CENTER-x)*.065,-10,10);
-        avatar.xRot=(float)Math.clamp((y-36)*.045,-6,9);
+        avatar.bodyRot=180-turn;
+        avatar.yRot=(float)Math.clamp((CENTER-x)*.048,-7,7);
+        avatar.xRot=(float)Math.clamp((y-39)*.043,-5,7);
         avatar.walkAnimationSpeed=0;avatar.scale=1;avatar.isCrouching=false;
         avatar.rightHandItemState.clear();avatar.leftHandItemState.clear();
-        g.entity(avatar,view.scale()*80/.9375f,new Vector3f(0,.9375f,0),
-                new Quaternionf().rotateZ((float)Math.PI),new Quaternionf(),view.sx(150),view.sy(3),view.sx(298),view.sy(189));
+        avatar.setData(Backpack3dRenderer.HIGHLIGHT,onPack(x,y));
+        g.entity(avatar,view.scale()*96/.9375f,new Vector3f(0,.9375f,0),
+                new Quaternionf().rotateZ((float)Math.PI),new Quaternionf(),view.sx(CENTER-78),view.sy(4),
+                view.sx(CENTER+78),view.sy(218));
         g.nextStratum();
-        if(focus!=null&&glow>.025f)inspect(g,body,x,y);
-        var props=new InventoryScene.Group();
-        if(BackpackClient.equipped()) {
-            if(packLift>.02f) {
-                int tint=(Math.round(packLift*140)<<24)|0xFAD693;
-                if(turn<.5f)g.fill(298,88,338,89,tint);
-                else g.outline(CENTER-25,55,50,57,tint);
-            }
-            if(turn<.5f)props.item(packItem,318,59-3*packLift,52+6*packLift,-9,156+14*packLift,-4+4*packLift);
-            if(packHover)g.setTooltipForNextFrame(Component.translatable(open?"abjection.backpack.close":"abjection.backpack.open"),g.mouseX(),g.mouseY());
-        }
-        props.item(new ItemStack(Items.CRAFTING_TABLE),25,218,16,-25,32,0);
-        props.item(new ItemStack(Items.STRAW_BED),54,218,17,-24,25,0);
-        if(CoopFriendsClient.available())props.item(new ItemStack(Items.PLAYER_HEAD),82,218,16,-8,15,0);
-        if(crafting)props.item(new ItemStack(Items.KNOWLEDGE_BOOK),113,114,15,-10,12,0);
-        props.render(g,0,0,360,238);
-        g.nextStratum();
-        if(y>=204&&y<233&&x>=11&&x<96) {
-            String key=x<40?"container.crafting":x<69?"abjection.sleep.button":"abjection.coop.friends";
-            if(x<69||CoopFriendsClient.available())g.setTooltipForNextFrame(Component.translatable(key),g.mouseX(),g.mouseY());
-        }
-        if(open) {
-            var vitals=body.survival();
-            var load=Component.translatable("abjection.inventory.load",Math.round(vitals.carriedMassKg()),Math.round(vitals.carryingCapacityKg()));
-            g.text(font,load,280,94,vitals.carriedMassKg()>vitals.carryingCapacityKg()?0xFFFFAC78:0xFFE1ECE5,true);
-            for(int i=9;i<36;i++)drawSlot(g,i);
-        }
-        if(crafting) {
-            g.text(font,Component.translatable("container.crafting"),26,82,0xFFECE5D5,true);
-            for(int i=0;i<5;i++)drawSlot(g,i);
-            g.text(font,">",68,110,0xFFD7B57B,true);
-        }
-        Hotbar3dRenderer.draw(g,CENTER,HOTBAR,28,hover,source);
-        if(hover>=0&&source<0&&menu.getCarried().isEmpty()&&menu.getSlot(hover).hasItem())
-            g.setTooltipForNextFrame(font,menu.getSlot(hover).getItem(),g.mouseX(),g.mouseY());
-        ItemStack floating=source>=0?held:menu.getCarried();
-        if(!floating.isEmpty()){
-            grip.update(x,y,dt);
-            var hand=new InventoryScene.Group();
-            hand.item(floating,32+grip.offsetX(),32+grip.offsetY(),32,-12,22,grip.degrees());
-            hand.render(g,(float)x-32,(float)y-32,64,64);
-        }
-        g.pose().popMatrix();
-        if(recipeBook.isVisible())recipeBook.extractRenderState(g);
     }
 
-    private void drawSlot(GuiGraphicsExtractor g,int id) {
-        int x=cx(id)-8,y=cy(id)-8;
-        g.fill(x-1,y-1,x+16,y+16,hover==id?0xA8978767:0x88141D1D);
-        g.fill(x-1,y+15,x+16,y+16,0x77819B94);
-        ItemStack stack=menu.getSlot(id).getItem();
-        if(id!=source&&!stack.isEmpty()){g.item(stack,x,y);g.itemDecorations(font,stack,x,y);}
+    private String tr(String key){return Component.translatable(key).getString();}
+    private void button(GuiGraphicsExtractor g,MinecraftBodyLayout.Box rect,int icon,String key,double x,double y) {
+        boolean active=procedure==null&&rect.contains(x,y);
+        if(active)FieldArt.label(g,rect.x(),rect.y(),rect.width(),rect.height());
+        else FieldArt.panel(g,rect.x(),rect.y(),rect.width(),rect.height());
+        int mid=rect.y()+rect.height()/2;
+        FieldArt.icon(g,icon,rect.x()+4,mid-8);
+        FieldAnatomy.fit(g,font,tr(key),rect.x()+25,mid-4,rect.width()-30,active?FieldArt.OK:FieldArt.TEXT);
     }
-
-    private void inspect(GuiGraphicsExtractor g,BodySnapshot body,double x,double y) {
-        var b=box(focus,slim());
-        int color=(Math.round(glow*120)<<24)|0xA8EBD6;
-        g.outline(b.x()-1,b.y()-1,b.width()+2,b.height()+2,color);
-        g.fill(b.x(),b.y(),b.x()+b.width(),b.y()+b.height(),(Math.round(glow*48)<<24)|0x75D5BA);
-        if(glow<.22f||source>=0||!menu.getCarried().isEmpty())return;
-        MedicalOrgan organ=null;
-        if(focus.isArm()) {
-            var original=MinecraftBodyLayout.box(focus,slim());
-            g.pose().pushMatrix();
-            g.pose().translate(b.x()+b.width()*.5f,b.y()+b.height()*.5f);
-            g.pose().rotate((float)(focus==BodyPart.LEFT_ARM?Math.PI/2:-Math.PI/2));
-            g.pose().scale(1.25f,1.25f);
-            g.pose().translate(-original.x()-original.width()*.5f,-original.y()-original.height()*.5f);
-            MedicalOrganOverlay.extract(g,body,0,0,focus,slim());
-            g.pose().popMatrix();
-        } else {
-            double vx=(x-224)/1.25+110,vy=(y-16)/1.25+20;
-            g.pose().pushMatrix();g.pose().translate(86.5f,-9);g.pose().scale(1.25f,1.25f);
-            MedicalOrganOverlay.extract(g,body,vx,vy,focus,slim());
-            organ=MedicalOrganOverlay.hover(body,vx,vy,focus);
-            g.pose().popMatrix();
+    private void drawReadouts(GuiGraphicsExtractor g,BodySnapshot body,double x,double y) {
+        var v=body.survival();
+        float ratio=v.carriedMassKg()/Math.max(1,v.carryingCapacityKg());
+        int color=ratio>=1.5?FieldArt.RED:ratio>1?FieldArt.AMBER:FieldArt.OK;
+        FieldArt.panel(g,LOAD.x(),LOAD.y(),LOAD.width(),LOAD.height());
+        FieldArt.icon(g,FieldArt.PACK,13,228);
+        String load=Component.translatable("abjection.inventory.load",Math.round(v.carriedMassKg()),Math.round(v.carryingCapacityKg())).getString();
+        FieldAnatomy.fit(g,font,load,35,228,100,FieldArt.TEXT);
+        for(int i=0;i<20;i++)g.fill(35+5*i,242,39+5*i,246,i<Math.round(20*ratio)?color:0xFF3B4741);
+        if(procedure==null&&LOAD.contains(x,y))g.setTooltipForNextFrame(font,loadTooltip(body).stream()
+                .map(Component::getVisualOrderText).toList(),g.mouseX(),g.mouseY());
+        if(procedure==null){
+            button(g,SLEEP,FieldArt.SLEEP,"abjection.field.sleep",x,y);
+            if(CoopFriendsClient.available())button(g,FRIENDS,FieldArt.FRIENDS,"abjection.field.friends",x,y);
         }
-        var lines=new java.util.ArrayList<>(inspectionTooltip(body,focus,organ));
-        if(organ!=null)lines.addAll(muscleTooltip(focus,body));
-        if(crafting)return;
-        int tx=12,ty=44;
-        var label=new InventoryScene.Group();
-        label.model(PLATE,Backpack3dRenderer.ATLAS,87,17,0,129,-14,6*(1-glow),0);
-        label.render(g,2,5,174,36);
+    }
+    private void drawStorage(GuiGraphicsExtractor g,double x,double y) {
+        FieldArt.panel(g,415,17,176,66);
+        FieldArt.icon(g,FieldArt.TOOLS,421,18);
+        g.text(font,tr("container.crafting"),442,23,FieldArt.TEXT,false);
+        FieldArt.icon(g,FieldArt.ARROW,468,47);
+        if(BOOK_BUTTON.contains(x,y)||recipeBook.isVisible())FieldArt.label(g,548,41,31,29);
+        FieldArt.icon(g,FieldArt.BOOK,555,47);
+        if(BOOK_BUTTON.contains(x,y))g.setTooltipForNextFrame(Component.translatable("gui.recipebook.tooltip"),g.mouseX(),g.mouseY());
+        if(open){
+            FieldArt.panel(g,415,90,176,92);
+            FieldArt.icon(g,FieldArt.PACK,422,96);
+            g.text(font,tr("abjection.backpack.title"),445,101,FieldArt.TEXT,false);
+            int count=0;
+            for(int i=9;i<36;i++)if(menu.getSlot(i).hasItem())count++;
+            String total=count+"/27";
+            g.text(font,total,583-font.width(total),101,FieldArt.MUTED,false);
+        }
+        var group=new InventoryScene.Group(InventoryScene.Surface.CARGO);
+        for(int id=0;id<(open?36:5);id++) {
+            if(id>=5&&id<9)continue;
+            int size=id==0?24:id<5?20:18;
+            int u=cx(id),v=cy(id);
+            FieldArt.tile(g,u-size/2,v-size/2,size,id==hover?1:id==0?2:0);
+            if(id!=source)group.item(menu.getSlot(id).getItem(),u-415,v-17,size-4,22,id==hover?42:27,0);
+        }
+        recipeBook.extractGhostRecipe(g,0,0,false);
+        group.render(g,415,17,176,166);
         g.nextStratum();
-        g.text(font,Component.translatable(focus.translationKey()),17,18,0xFFF3DFB6,true);
-        int health=Math.round(body.part(focus).integrity()*100);
-        g.text(font,health+"%",134,18,health<35?0xFFFF8B72:0xFF9CDFBE,true);
-        g.pose().pushMatrix();g.pose().translate(tx-6*(1-glow),ty);g.pose().scale(.88f,.88f);
-        int row=0;
-        for(var line:lines)for(var text:font.split(line,182)) {
-            if(row>=164)break;
-            g.fill(-4,row-2,186,row+9,0xA112191B);
-            g.text(font,text,0,row,0xFFF4F0E8,true);row+=11;
+        for(int id=0;id<(open?36:5);id++) {
+            if(id>=5&&id<9||id==source)continue;
+            var item=menu.getSlot(id).getItem();
+            if(!item.isEmpty())g.itemDecorations(font,item,cx(id)-8,cy(id)-8);
         }
-        g.pose().popMatrix();
     }
-
+    private void drawBook(GuiGraphicsExtractor g,double x,double y) {
+        int mx=g.mouseX(),my=g.mouseY();
+        var pointer=(GuiPointerAccessor)(Object)g;
+        pointer.abjection$mouseX((int)x);pointer.abjection$mouseY((int)y);
+        try{recipeBook.extractRenderState(g);}
+        finally{pointer.abjection$mouseX(mx);pointer.abjection$mouseY(my);}
+    }
     private void click(int index,int button,ContainerInput type) {
         clickCanvasSlot(index<0?null:menu.getSlot(index),index,button,type);
     }
     private void dropAt(double x,double y,int button) {
-        int target=slot(x,y,open,crafting);
+        // A drag onto the closed pack reveals its slots. Keep the item attached until a slot is chosen.
+        if(button==0&&onPack(x,y)&&!open){
+            togglePack(0);
+            latched=true;
+            return;
+        }
+        int target=slot(x,y,open,true);
         var part=pointed(x,y);
         if(part!=null) {
             if(source>=36&&held.is(SurvivalItems.BACKPACK)&&!BackpackClient.equipped()&&part==BodyPart.TORSO) {
@@ -216,47 +269,56 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         if(!menu.getCarried().isEmpty()&&menu.getSlot(from).mayPlace(menu.getCarried()))click(from,0,ContainerInput.PICKUP);
     }
 
+    private MouseButtonEvent local(MouseButtonEvent e) {
+        return new MouseButtonEvent(view.x(e.x()),view.y(e.y()),e.buttonInfo());
+    }
+    private void togglePack(int button) {
+        if(button==1)ClientPlayNetworking.send(new BackpackActionPayload(-1));
+        else {
+            if(recipeBook.isVisible())recipeBook.toggleVisibility();
+            open=!open;
+        }
+    }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
+        if(procedure!=null)return procedure.mouseClicked(e,twice);
         validateGrip();
         if(ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS)return true;
-        if(recipeBook.isVisible()&&recipeBook.mouseClicked(e,twice))return true;
-        if(e.button()!=1&&e.button()!=3)return true;
         double x=view.x(e.x()),y=view.y(e.y());
+        if(recipeBook.isVisible()&&source<0&&menu.getCarried().isEmpty()){
+            if(recipeBook.mouseClicked(local(e),twice))return true;
+            recipeBook.setFocused(false);
+        }
+        if(e.button()!=1&&e.button()!=3)return true;
         int button=e.button()==3?1:0;
-        int index=slot(x,y,open,crafting);
+        int index=slot(x,y,open,true);
         var part=pointed(x,y);
-        if(onPack(x,y)) {
-            if(button==1&&source<0&&menu.getCarried().isEmpty()) ClientPlayNetworking.send(new BackpackActionPayload(-1));
-            else if(button==0)open=!open;
+        if(TURN.contains(x,y)){
+            targetTurn=front()?180:0;
             return true;
         }
         if(source>=0){dropAt(x,y,button);return true;}
-        if(y>=204&&y<233&&x>=11&&x<96) {
-            if(x<40){crafting=!crafting;if(!crafting&&recipeBook.isVisible())recipeBook.toggleVisibility();}
-            else if(menu.getCarried().isEmpty()) {
-                if(x<69){
-                    if(ClientMedicalState.snapshot().canSleep()){ClientMedicalState.startSleep();onClose();}
-                    else ThoughtTyper.enqueue(Component.translatable("abjection.sleep.too_awake").getString());
-                }else if(CoopFriendsClient.available())CoopFriendsClient.open(this);
-            }
-            return true;
-        }
-        if(crafting&&Math.abs(x-113)<10&&Math.abs(y-114)<10){recipeBook.toggleVisibility();return true;}
         if(!menu.getCarried().isEmpty()){
+            if(button==0&&onPack(x,y)&&!open){togglePack(0);return true;}
             if(part!=null)index=armor(part,y);
             if(index>=0||x<0||x>=WIDTH||y<0||y>=HEIGHT)click(index<0?-999:index,button,ContainerInput.PICKUP);
             return true;
         }
-        if(part!=null){
-            var injury=ClientMedicalState.snapshot().part(part);
-            if(button==1&&e.hasShiftDown()&&injury.tourniquet())ClientMedicalState.removeTourniquet(part);
-            else if(button==1&&e.hasShiftDown()&&injury.splinted())ClientMedicalState.removeSplint(part);
-            else if(button==1)click(armor(part,y),0,ContainerInput.PICKUP);
-            else if(injury.dislocated())minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
-            grip.grab(x,y,x,y);
+        if(BOOK_BUTTON.contains(x,y)){open=false;recipeBook.toggleVisibility();return true;}
+        if(SLEEP.contains(x,y)){
+            if(ClientMedicalState.snapshot().canSleep()){ClientMedicalState.startSleep();onClose();}
+            else ThoughtTyper.enqueue(Component.translatable("abjection.sleep.too_awake").getString());
             return true;
         }
-        if(index<0&&turn>.1f)back=false;
+        if(FRIENDS.contains(x,y)&&CoopFriendsClient.available()){CoopFriendsClient.open(this);return true;}
+        if(onPack(x,y)&&(button==1||PACK_LABEL.contains(x,y))){togglePack(button);return true;}
+        if(button==0&&Math.abs(x-CENTER)<56&&y>=10&&y<211) {
+            rotating=true;turned=false;pressX=x;pressY=y;rotationStart=turn;pressedPart=part;
+            return true;
+        }
+        if(part!=null) {
+            usePart(part,y,button,e.hasShiftDown());
+            return true;
+        }
         if(index<0||!menu.getSlot(index).hasItem()||!menu.getSlot(index).mayPickup(minecraft.player))return true;
         if(e.hasShiftDown()||button==1||index<9) {
             grip.grab(x,y,x,y);
@@ -269,24 +331,83 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         return true;
     }
 
+    private void usePart(BodyPart part,double y,int button,boolean shift) {
+        var injury=ClientMedicalState.snapshot().part(part);
+        if(button==1&&shift&&injury.tourniquet())ClientMedicalState.removeTourniquet(part);
+        else if(button==1&&shift&&injury.splinted())ClientMedicalState.removeSplint(part);
+        else if(button==1)click(armor(part,y),0,ContainerInput.PICKUP);
+        else if(injury.dislocated())beginProcedure(new DislocationProcedureScreen(this,part));
+        grip.grab(CENTER,y,CENTER,y);
+    }
     @Override public boolean mouseReleased(MouseButtonEvent e) {
+        if(procedure!=null)return procedure.mouseReleased(e);
         validateGrip();
+        double x=view.x(e.x()),y=view.y(e.y());
+        if(rotating&&e.button()==1) {
+            rotating=false;
+            if(!turned&&Math.hypot(x-pressX,y-pressY)<3){
+                if(onPack(pressX,pressY)&&onPack(x,y))togglePack(0);
+                else if(pressedPart!=null)usePart(pressedPart,y,0,false);
+            } else {
+                turn=dragTurn(rotationStart,x-pressX);
+                float a=Math.abs(turn);
+                targetTurn=a<32?0:a>148?Math.copySign(180,turn):turn;
+            }
+            pressedPart=null;
+            return true;
+        }
         if(source>=0&&!latched&&e.button()==1) {
-            double x=view.x(e.x()),y=view.y(e.y());
             if(Math.hypot(x-pressX,y-pressY)<3)latched=true;
             else dropAt(x,y,0);
-        }
+        } else if(recipeBook.isVisible())recipeBook.mouseReleased(local(e));
         return true;
     }
-    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){return source>=0;}
+    @Override public void mouseMoved(double x,double y) {
+        if(procedure!=null)procedure.mouseMoved(x,y);
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+        if(procedure!=null)return procedure.mouseDragged(e,dx,dy);
+        if(rotating&&e.button()==1){
+            double distance=view.x(e.x())-pressX;
+            turned|=Math.abs(distance)>=3;
+            if(turned)turn=targetTurn=dragTurn(rotationStart,distance);
+            return true;
+        }
+        if(source<0&&recipeBook.isVisible())return recipeBook.mouseDragged(local(e),dx/view.scale(),dy/view.scale());
+        return source>=0;
+    }
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){
-        if(source>=0||!menu.getCarried().isEmpty()||dy==0)return false;
-        back=dy<0;
+        if(procedure!=null){procedure.mouseScrolled(x,y,dx,dy);return true;}
+        if(source>=0||!menu.getCarried().isEmpty()){itemYaw+=dy*18;return true;}
+        if(recipeBook.isVisible()&&BOOK.contains(view.x(x),view.y(y)))
+            return recipeBook.mouseScrolled(view.x(x),view.y(y),dx,dy);
+        if(dy==0||rotating)return false;
+        targetTurn=dy<0?Math.copySign(180,turn):0;
         return true;
+    }
+    @Override public boolean charTyped(CharacterEvent e){
+        return procedure!=null?procedure.charTyped(e):super.charTyped(e);
+    }
+    @Override public boolean isInputCaptured(){
+        return super.isInputCaptured()||procedure==null&&recipeBook.isVisible()&&recipeBook.capturesInput();
+    }
+    @Override public boolean keyReleased(KeyEvent e){
+        if(procedure!=null)return procedure.keyReleased(e);
+        if(recipeBook.isVisible()&&recipeBook.keyReleased(e))return true;
+        return super.keyReleased(e);
     }
     @Override public boolean keyPressed(KeyEvent e){
+        if(procedure!=null) {
+            if(e.key()==InputConstants.KEY_ESCAPE)procedure.onClose();
+            else procedure.keyPressed(e);
+            return true;
+        }
         if(e.key()==InputConstants.KEY_ESCAPE&&source>=0){release();return true;}
-        if(recipeBook.isVisible()&&recipeBook.keyPressed(e))return true;
+        if(recipeBook.isVisible()){
+            if(e.isEscape()&&recipeBook.closeOverlay())return true;
+            if(minecraft.options.keyChat.matches(e)&&recipeBook.focusSearchBox())return true;
+            if(recipeBook.keyPressed(e)||recipeBook.capturesInput())return true;
+        }
         if(minecraft.options.keyInventory.matches(e)||e.key()==InputConstants.KEY_ESCAPE){onClose();return true;}
         if(hover>=0&&source<0&&menu.getCarried().isEmpty()&&!e.repeat()&&menu.getSlot(hover).isActive()){
             if(minecraft.options.keyDrop.matches(e))click(hover,e.hasControlDown()?1:0,ContainerInput.THROW);
@@ -295,5 +416,9 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         }
         return true;
     }
-    @Override public void removed(){release();super.removed();}
+    @Override public void removed(){
+        endProcedure(procedure);
+        release();
+        super.removed();
+    }
 }

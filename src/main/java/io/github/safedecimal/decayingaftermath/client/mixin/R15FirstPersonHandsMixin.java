@@ -22,6 +22,10 @@ public abstract class R15FirstPersonHandsMixin {
     @Inject(method="submitPlayerArm",at=@At("HEAD"),cancellable=true)
     private void abjection$hideDamagedHand(PoseStack pose,SubmitNodeCollector collector,int light,
             float equip,float swing,InteractionHand hand,HumanoidArm arm,PlayerRenderState state,CallbackInfo ci) {
+        if(Minecraft.getInstance().gui.screen() instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen) {
+            ci.cancel();
+            return;
+        }
         var player=Minecraft.getInstance().player;
         if(player==null||!ClientMedicalState.received()) return;
         BodyPart part=LimbState.arm(player.getMainArm()==HumanoidArm.LEFT,hand==InteractionHand.OFF_HAND);
@@ -32,6 +36,10 @@ public abstract class R15FirstPersonHandsMixin {
     private void abjection$hideUnheldItem(PlayerRenderState state,FirstPersonHandsAndItemsRenderState renderState,
             float equip,float swing,InteractionHand hand,float partialTick,ItemStack stack,float height,
             PoseStack pose,SubmitNodeCollector collector,int light,CallbackInfo ci) {
+        if(Minecraft.getInstance().gui.screen() instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen) {
+            ci.cancel();
+            return;
+        }
         var player=Minecraft.getInstance().player;
         if(player==null||!ClientMedicalState.received()) return;
         BodyPart part=LimbState.arm(player.getMainArm()==HumanoidArm.LEFT,hand==InteractionHand.OFF_HAND);
