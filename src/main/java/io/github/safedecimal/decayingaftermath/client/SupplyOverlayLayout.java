@@ -6,8 +6,11 @@ import io.github.safedecimal.decayingaftermath.medical.MedicalSupplyPolicy;
 public final class SupplyOverlayLayout {
     private SupplyOverlayLayout() {}
     public static String percent(float fill) {
+        return percentValue(fill)+"%";
+    }
+    static int percentValue(float fill) {
         float value=MedicalSupplyPolicy.fill(fill);
-        return (value<=0?0:Math.max(1,(int)Math.ceil(value*100-.00001f)))+"%";
+        return value<=0?0:Math.max(1,(int)Math.ceil(value*100-.00001f));
     }
     public static float scale(int percentWidth, int countWidth) {
         return Math.min(.45f, 15f / Math.max(1, percentWidth + countWidth + 2));

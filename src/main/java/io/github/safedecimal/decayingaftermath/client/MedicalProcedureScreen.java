@@ -107,6 +107,12 @@ public final class MedicalProcedureScreen extends Screen {
         }
     }
     private ItemStack source() {return minecraft.player==null?ItemStack.EMPTY:minecraft.player.inventoryMenu.getSlot(slot).getItem();}
+    // A slot sync can arrive after tick() but before both the hotbar and notes are drawn.
+    private float displayFill() {
+        if(isAmputation()||kind.reusable())return remaining;
+        var stack=source();
+        return stack.isEmpty()||MedicalItems.treatment(stack)!=kind?0:MedicalNetwork.remainingFill(stack);
+    }
     private boolean isWrap() {return MedicalSupplyPolicy.wrap(kind);}
     private boolean isAmputation() {return kind==TreatmentKind.AMPUTATION;}
     private int amputationCutY() {
@@ -497,7 +503,7 @@ public final class MedicalProcedureScreen extends Screen {
         if(isAmputation()) graphics.centeredText(font,Component.translatable("abjection.procedure.amputation_level."+amputationKeep).getString(),128,230,0xFFFFB6A9);
         Component supplyLabel=isAmputation()?Component.translatable("abjection.procedure.amputation_progress",Math.round(amputationProgress*100))
                 :kind.reusable()?Component.translatable("abjection.procedure.reusable")
-                :Component.translatable("abjection.procedure.remaining",(int)Math.ceil(remaining*100-.00001f));
+                :Component.translatable("abjection.procedure.remaining",SupplyOverlayLayout.percentValue(displayFill()));
         if(fieldView!=null){
             graphics.pose().popMatrix();
             graphics.disableScissor();
@@ -603,7 +609,7 @@ public final class MedicalProcedureScreen extends Screen {
         g.nextStratum();
         Component label=isAmputation()?Component.translatable("abjection.procedure.amputation_progress",Math.round(100*amputationProgress))
                 :kind.reusable()?Component.translatable("abjection.procedure.reusable")
-                :Component.translatable("abjection.procedure.remaining",(int)Math.ceil(remaining*100-.00001));
+                :Component.translatable("abjection.procedure.remaining",SupplyOverlayLayout.percentValue(displayFill()));
         if(fieldView!=null){
             g.pose().popMatrix();
             g.disableScissor();
@@ -629,7 +635,7 @@ public final class MedicalProcedureScreen extends Screen {
         if((kind==TreatmentKind.FENTANYL||kind==TreatmentKind.COMBAT_STIMULANT)&&delivered>.4f)
             alert=Component.translatable("abjection.procedure.high_dose_warning",Math.round(delivered*100));
         fieldView.notes(g,font,source().getHoverName(),part,Component.literal(guide()),status,
-                isAmputation()?amputationProgress:remaining,alert,Component.translatable("abjection.procedure.cancel"));
+                isAmputation()?amputationProgress:displayFill(),alert,Component.translatable("abjection.procedure.cancel"));
     }
     private int rollSize() {
         double material=1-(1-remaining)*(1-remaining);

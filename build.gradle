@@ -43,6 +43,16 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest 
         eula = true
         clearRunDirectory = false
     }
+    // Explicit selection prevents first-launch defaults from overriding the CI matrix.
+    def requestedBackend = providers.gradleProperty('graphicsBackend').orNull
+    if (requestedBackend != null) {
+        if (!(requestedBackend in ['opengl', 'vulkan'])) {
+            throw new GradleException("Unsupported client test graphics backend: " + requestedBackend)
+        }
+        loom.runs.named('clientGameTest') {
+            programArgs '--graphicsBackend', requestedBackend
+        }
+    }
     // Filter the client entry points for focused runs.
     def testManifest = layout.buildDirectory.file('resources/gametest/fabric.mod.json')
     tasks.named('processGametestResources') {
