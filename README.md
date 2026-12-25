@@ -20,6 +20,17 @@ Survival players start with a backpack worn separately from chest armor. It unlo
 - At or above 150% of current carrying capacity, the pack has a 0.25% chance to tear each second and spill its contents.
 - `/enableoldinventory` restores the previous layout with storage locked until a pack is worn. `/disableoldinventory` restores the 3D view. `/enable2dsystem` toggles the legacy procedures.
 
+A critical injury makes both the affected area and its label flash red and white, even while the pointer is elsewhere. The right edge of the label shows wound and treatment icons. The head in the details panel uses the patient's skin during co-op care.
+
+### G-Man’s briefcase
+
+Use `/give @s abjection:gman_briefcase` with operator permissions or find it under **Tools & Utilities** in Creative. There is no recipe or loot drop. Right click with the case in hand to open it.
+
+- Open the 3D inventory with **E**. In Creative or the legacy inventory, use **Sneak + Inventory** (default **Shift + E**). Drag the case from the hotbar onto a green target on your torso or the outside of either leg. Remove your backpack first if you want the back mount.
+- Left click a worn case to open it. Right click to return it to a free hotbar slot. Rotate the character to reach the back.
+- The arrows switch between pages of 45 slots. Advance past the last page to start a new one. The counter tracks the current and last pages. Each slot holds up to 1,000 matching items. Left click for a normal stack, right click for one item, or Shift-click for as much as fits. The case and its contents add no weight.
+- Click the model in the case window to see the other side. Its storage is saved in the world. Copying an initialized case in Creative preserves its storage ID. Use a fresh item for independent storage.
+
 GitHub Actions exercises the inventory in a generated world at GUI scales 2, 3 and 4.
 
 ## Features

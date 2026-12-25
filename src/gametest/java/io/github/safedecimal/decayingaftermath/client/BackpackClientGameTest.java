@@ -1,6 +1,8 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.server.ServerBackpackSystem;
+import io.github.safedecimal.decayingaftermath.server.ServerBodyOwner;
+import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.world.item.ItemStack;
@@ -274,6 +276,23 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             context.waitForScreen(FieldInventoryScreen.class);
             context.runOnClient(c -> drag((FieldInventoryScreen)c.gui.screen(),171,262,275,80,1));
             context.waitFor(c -> BackpackClient.equipped() && c.player.inventoryMenu.getSlot(35).getItem().getCount()==5);
+            context.getInput().setCursorPos(2,2);
+            world.getServer().runOnServer(s -> {
+                var p=s.getPlayerList().getPlayers().getFirst();
+                var base=ServerMedicalSystem.get(p).snapshot();
+                var parts=base.parts();
+                parts[BodyPart.RIGHT_ARM.ordinal()]=new BodySnapshot.PartSnapshot(.2f,.28f,.2f,true,false,false,false);
+                ((ServerBodyOwner)(Object)p).decayingAftermath$setBody(BodyModel.restore(base.withParts(parts)));
+                ServerMedicalSystem.syncNow(p);
+            });
+            context.waitFor(c -> CriticalInjury.part(ClientMedicalState.snapshot(),BodyPart.RIGHT_ARM));
+            context.waitTicks(4);
+            for(int phase=0;phase<2;phase++) {
+                int color=phase==0?CriticalInjury.RED:CriticalInjury.WHITE;
+                context.waitFor(c -> CriticalInjury.Flash.at(System.nanoTime()).color()==color);
+                context.waitTicks(2);
+                context.takeScreenshot("critical-"+phase);
+            }
             context.runOnClient(c -> c.gui.screen().onClose());
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();

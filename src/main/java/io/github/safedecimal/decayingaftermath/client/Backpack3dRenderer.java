@@ -31,32 +31,51 @@ public final class Backpack3dRenderer extends RenderLayer<AvatarRenderState, Pla
         super(parent);
     }
 
-    // A texel is one unit on the player skin. The tiny inflations separate adjacent
-    // faces while leaving the model on the same pixel grid as the torso.
+    // Minecraft skin grid, one texel per model unit. The seam offsets and deformations
+    // lift the layers off each other without stretching their UV islands.
     static ModelPart bake(boolean armored) {
         int gap = armored ? 1 : 0;
         var boxes = CubeListBuilder.create();
-        // Satchel, overlapping flap, blanket roll and three exterior pockets.
-        boxes.texOffs(0, 0).addBox(-4, .625f, 1.75f + gap, 8, 11, 4, new CubeDeformation(-.0625f))
-                .texOffs(26, 0).addBox(-4, 2.5625f, 2 + gap, 8, 3, 5, new CubeDeformation(.125f))
-                .texOffs(26, 10).addBox(-5, .375f, 5.125f + gap, 10, 2, 3)
-                .texOffs(0, 16).addBox(-3, 6.625f, 5.625f + gap, 6, 4, 2)
-                .texOffs(17, 16).addBox(-5, 5.5f, 2.5f + gap, 2, 5, 3)
-                .texOffs(17, 16).addBox(3, 5.5f, 2.5f + gap, 2, 5, 3);
-
-        // Extra texels for the longer straps over armor keep the leather pattern to scale.
+        var inset = new CubeDeformation(-.0625f);
+        var rim = new CubeDeformation(.125f);
         var hem = new CubeDeformation(.0625f);
-        // The inner edges of both the wide R15 arm and the armored shoulder sit at x = ±3.
-        for (float x : new float[]{-2.875f, 1.875f}) {
-            boxes.texOffs(armored ? 28 : 0, armored ? 16 : 25)
-                    .addBox(x, -.25f - gap, -2.75f - gap, 1, 1 + gap, 6 + 2 * gap, hem)
-                    .texOffs(54, 0).addBox(x, .125f, -2.75f - gap, 1, 10, 1)
-                    .texOffs(armored ? 46 : 16, armored ? 16 : 25)
-                    .addBox(x, 9.125f, -2.75f - gap, 1, 1, 6 + 2 * gap, hem);
+
+        // Waxed canvas, reinforced base and the deep lid.
+        boxes.texOffs(0, 0).addBox(-4, .625f, 1.75f + gap, 8, 11, 4, inset)
+                .texOffs(26, 0).addBox(-4, 10.5f, 2 + gap, 8, 1, 4, rim)
+                .texOffs(26, 6).addBox(-4, 2.375f, 2.1875f + gap, 8, 3, 5, rim);
+
+        // Two intersecting prisms round off the blanket. Its bindings wrap both of them.
+        boxes.texOffs(0, 16).addBox(-5, .5f, 5.1875f + gap, 10, 2, 3)
+                .texOffs(27, 16).addBox(-5, 0, 5.6875f + gap, 10, 3, 2, inset);
+        for (int side : new int[]{-1, 1}) {
+            boxes.texOffs(54, 0).addBox(side * 3 - .5f, 0, 5.25f + gap, 1, 3, 3, rim);
+            float strap = side * 2.75f - .5f;
+            boxes.texOffs(54, 7).addBox(strap, 2.5f, 6.875f + gap, 1, 4, 1, inset)
+                    .texOffs(59, 7).addBox(strap, 4.625f, 7.25f + gap, 1, 1, 1, rim);
+            float pouch = side * 4 - 1;
+            boxes.texOffs(0, 23).addBox(pouch, 5.625f, 2.875f + gap, 2, 5, 3)
+                    .texOffs(11, 23).addBox(pouch, 5.25f, 2.8125f + gap, 2, 2, 3, rim);
         }
+
+        // Front bellows pocket, folded edge and brass pull.
+        boxes.texOffs(22, 23).addBox(-3, 6.6875f, 5.375f + gap, 6, 4, 2, inset)
+                .texOffs(39, 23).addBox(-3, 6.0625f, 5.625f + gap, 6, 2, 2, hem)
+                .texOffs(56, 23).addBox(-1, 7.375f, 7.25f + gap, 2, 1, 1, new CubeDeformation(-.125f));
+
+        // The harness follows the chest armor. Its inner edges stay clear of the
+        // R15 shoulder seams, both on slim and standard player models.
+        for (float x : new float[]{-2.875f, 1.875f}) {
+            boxes.texOffs(armored ? 15 : 0, 33).addBox(x, -.25f - gap, -2.75f - gap, 1, 1 + gap, 6 + 2 * gap, hem)
+                    .texOffs(34, 33).addBox(x, .125f, -2.75f - gap, 1, 10, 1)
+                    .texOffs(39, 33).addBox(x, 6.8125f, -3.0625f - gap, 1, 1, 1, new CubeDeformation(.09375f))
+                    .texOffs(armored ? 15 : 0, 45).addBox(x, 9.125f, -2.75f - gap, 1, 1, 6 + 2 * gap, hem);
+        }
+        boxes.texOffs(44, 33).addBox(-2, 4.25f, -3.0625f - gap, 4, 1, 1)
+                .texOffs(55, 33).addBox(-.5f, 4.25f, -3.25f - gap, 1, 1, 1, hem);
         var mesh = new MeshDefinition();
         mesh.getRoot().addOrReplaceChild("pack", boxes, PartPose.ZERO);
-        return LayerDefinition.create(mesh, 64, 32).bakeRoot();
+        return LayerDefinition.create(mesh, 64, 64).bakeRoot();
     }
 
     @Override public void submit(PoseStack pose, SubmitNodeCollector collector, int light,

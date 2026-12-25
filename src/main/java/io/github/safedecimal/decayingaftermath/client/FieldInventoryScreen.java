@@ -4,6 +4,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.client.mixin.GuiPointerAccessor;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.BackpackActionPayload;
+import io.github.safedecimal.decayingaftermath.network.BriefcaseAction;
+import io.github.safedecimal.decayingaftermath.server.ServerBriefcases;
+import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.BACK;
+import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.LEFT;
+import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.RIGHT;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -85,6 +90,42 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     private boolean onPack(double x,double y) {
         return BackpackClient.equipped()&&back()&&(PACK.contains(x,y)||!open&&PACK_LABEL.contains(x,y));
     }
+    private boolean draggingCase() {
+        return source>=36&&source<=44&&held.is(SurvivalItems.GMAN_BRIEFCASE);
+    }
+    private int onCase(double x,double y) {
+        if(rotating||(!front()&&!back()))return 0;
+        return caseAt(x,y,back(),false)&ServerBriefcases.worn(minecraft.player);
+    }
+    private boolean available(int mount) {
+        if((ServerBriefcases.worn(minecraft.player)&mount)!=0)return false;
+        if(mount==BACK)return !BackpackClient.equipped();
+        return !ClientMedicalState.snapshot().part(mount==LEFT?BodyPart.LEFT_LEG:BodyPart.RIGHT_LEG).amputated();
+    }
+    private void drawMounts(GuiGraphicsExtractor g,double x,double y) {
+        if(!front()&&!back())return;
+        int selected=caseAt(x,y,back(),true);
+        for(int mount:new int[]{BACK,LEFT,RIGHT}) {
+            var b=caseBox(mount,back());
+            boolean free=available(mount),active=selected==mount;
+            int color=free?FieldArt.OK:FieldArt.RED;
+            int u=b.x(),v=b.y(),w=b.width(),h=b.height();
+            g.fill(u,v,u+w,v+h,(color&0xFFFFFF)|(active?0x60000000:0x24000000));
+            for(int i:new int[]{-1,1})for(int j:new int[]{-1,1}) {
+                int a=i<0?u:u+w-1,c=j<0?v:v+h-1;
+                g.fill(Math.min(a,a-6*i),c,Math.max(a,a-6*i)+1,c+1,color);
+                g.fill(a,Math.min(c,c-6*j),a+1,Math.max(c,c-6*j)+1,color);
+            }
+            String symbol=free?"+":"×";
+            g.text(font,symbol,u+(w-font.width(symbol))/2,v+h/2-4,color,true);
+            if(active) {
+                String label=mount==BACK?"back":mount==LEFT?"left":"right";
+                g.setTooltipForNextFrame(Component.translatable("abjection.briefcase."+label)
+                        .append(" · ").append(Component.translatable(free?"abjection.briefcase.attach":"abjection.briefcase.blocked"))
+                        .withColor(color&0xFFFFFF),g.mouseX(),g.mouseY());
+            }
+        }
+    }
     private BodyPart pointed(double x,double y) {
         if(!front()||rotating)return null;
         var p=labelAt(x,y);
@@ -115,26 +156,27 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             drawAvatar(g,x,y);
             MedicalOrgan organ=null;
             if(front()) {
-                FieldAnatomy.plates(g,font,body,part,slim());
-                if(focus!=null&&glow>.03f)
-                    organ=FieldAnatomy.inspect(g,body,focus,slim(),x,y,glow,source<0&&menu.getCarried().isEmpty());
+                organ=FieldAnatomy.draw(g,font,body,part,focus,slim(),x,y,glow,source<0&&menu.getCarried().isEmpty(),now);
             } else if(back()&&BackpackClient.equipped()) {
                 if(open)FieldArt.leader(g,CENTER+24,94,415,105,FieldArt.OK);
                 else {
                     FieldArt.leader(g,CENTER+24,94,334,93,FieldArt.MUTED);
                     FieldArt.label(g,PACK_LABEL.x(),PACK_LABEL.y(),PACK_LABEL.width(),PACK_LABEL.height());
-                    FieldArt.icon(g,FieldArt.PACK,337,85);
+                    FieldIcons.pack(g,337,85,17);
                     FieldAnatomy.fit(g,font,tr("abjection.backpack.title"),358,90,41,FieldArt.TEXT);
                 }
             }
-            if(onPack(x,y))g.setTooltipForNextFrame(Component.translatable(open?"abjection.backpack.close":"abjection.backpack.open"),g.mouseX(),g.mouseY());
+            if(draggingCase())drawMounts(g,x,y);
+            else if(onCase(x,y)!=0&&source<0&&menu.getCarried().isEmpty())
+                g.setTooltipForNextFrame(Component.translatable("abjection.briefcase.worn"),g.mouseX(),g.mouseY());
+            else if(onPack(x,y))g.setTooltipForNextFrame(Component.translatable(open?"abjection.backpack.close":"abjection.backpack.open"),g.mouseX(),g.mouseY());
             String direction=front()&&BackpackClient.equipped()?"abjection.field.to_pack":front()?"abjection.field.rotate":"abjection.field.front";
             button(g,TURN,FieldArt.ROTATE,direction,x,y);
             if(TURN.contains(x,y))g.setTooltipForNextFrame(Component.translatable("abjection.field.drag"),g.mouseX(),g.mouseY());
             drawStorage(g,x,y);
             if(recipeBook.isVisible())drawBook(g,x,y);
             else if(!open&&part!=null&&source<0&&menu.getCarried().isEmpty())
-                FieldAnatomy.details(g,font,body,part,organ);
+                FieldAnatomy.details(g,font,body,part,organ,now);
         }
         Hotbar3dRenderer.draw(g,CENTER,HOTBAR,STEP,hover,source);
         if(procedure==null) {
@@ -165,6 +207,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         avatar.walkAnimationSpeed=0;avatar.scale=1;avatar.isCrouching=false;
         avatar.rightHandItemState.clear();avatar.leftHandItemState.clear();
         avatar.setData(Backpack3dRenderer.HIGHLIGHT,onPack(x,y));
+        avatar.setData(BriefcaseRenderer.HIGHLIGHT,onCase(x,y));
         g.entity(avatar,view.scale()*96/.9375f,new Vector3f(0,.9375f,0),
                 new Quaternionf().rotateZ((float)Math.PI),new Quaternionf(),view.sx(CENTER-78),view.sy(4),
                 view.sx(CENTER+78),view.sy(218));
@@ -177,7 +220,8 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         if(active)FieldArt.label(g,rect.x(),rect.y(),rect.width(),rect.height());
         else FieldArt.panel(g,rect.x(),rect.y(),rect.width(),rect.height());
         int mid=rect.y()+rect.height()/2;
-        FieldArt.icon(g,icon,rect.x()+4,mid-8);
+        if(icon==FieldArt.SLEEP)FieldIcons.sleep(g,rect.x()+4,mid-8,17);
+        else FieldArt.icon(g,icon,rect.x()+4,mid-8);
         FieldAnatomy.fit(g,font,tr(key),rect.x()+25,mid-4,rect.width()-30,active?FieldArt.OK:FieldArt.TEXT);
     }
     private void drawReadouts(GuiGraphicsExtractor g,BodySnapshot body,double x,double y) {
@@ -185,7 +229,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         float ratio=v.carriedMassKg()/Math.max(1,v.carryingCapacityKg());
         int color=ratio>=1.5?FieldArt.RED:ratio>1?FieldArt.AMBER:FieldArt.OK;
         FieldArt.panel(g,LOAD.x(),LOAD.y(),LOAD.width(),LOAD.height());
-        FieldArt.icon(g,FieldArt.PACK,13,228);
+        FieldIcons.load(g,13,228,17);
         String load=Component.translatable("abjection.inventory.load",Math.round(v.carriedMassKg()),Math.round(v.carryingCapacityKg())).getString();
         FieldAnatomy.fit(g,font,load,35,228,100,FieldArt.TEXT);
         for(int i=0;i<20;i++)g.fill(35+5*i,242,39+5*i,246,i<Math.round(20*ratio)?color:0xFF3B4741);
@@ -198,7 +242,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     }
     private void drawStorage(GuiGraphicsExtractor g,double x,double y) {
         FieldArt.panel(g,415,17,176,66);
-        FieldArt.icon(g,FieldArt.TOOLS,421,18);
+        FieldIcons.crafting(g,421,18,17);
         g.text(font,tr("container.crafting"),442,23,FieldArt.TEXT,false);
         FieldArt.icon(g,FieldArt.ARROW,468,47);
         if(BOOK_BUTTON.contains(x,y)||recipeBook.isVisible())FieldArt.label(g,548,41,31,29);
@@ -206,7 +250,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         if(BOOK_BUTTON.contains(x,y))g.setTooltipForNextFrame(Component.translatable("gui.recipebook.tooltip"),g.mouseX(),g.mouseY());
         if(open){
             FieldArt.panel(g,415,90,176,92);
-            FieldArt.icon(g,FieldArt.PACK,422,96);
+            FieldIcons.pack(g,422,96,17);
             g.text(font,tr("abjection.backpack.title"),445,101,FieldArt.TEXT,false);
             int count=0;
             for(int i=9;i<36;i++)if(menu.getSlot(i).hasItem())count++;
@@ -241,6 +285,16 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         clickCanvasSlot(index<0?null:menu.getSlot(index),index,button,type);
     }
     private void dropAt(double x,double y,int button) {
+        if((front()||back())&&source>=36&&source<=44) {
+            int mount=caseAt(x,y,back(),true);
+            if(draggingCase()&&mount!=0) {
+                if(available(mount))ClientPlayNetworking.send(new BriefcaseAction(mount,source));
+                release();return;
+            }
+            if(held.is(SurvivalItems.BACKPACK)&&mount==BACK&&available(BACK)) {
+                ClientPlayNetworking.send(new BackpackActionPayload(source));release();return;
+            }
+        }
         // A drag onto the closed pack reveals its slots. Keep the item attached until a slot is chosen.
         if(button==0&&onPack(x,y)&&!open){
             togglePack(0);
@@ -250,9 +304,6 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         int target=slot(x,y,open,true);
         var part=pointed(x,y);
         if(part!=null) {
-            if(source>=36&&held.is(SurvivalItems.BACKPACK)&&!BackpackClient.equipped()&&part==BodyPart.TORSO) {
-                ClientPlayNetworking.send(new BackpackActionPayload(source));release();return;
-            }
             if(source>=9&&(MedicalItems.isDefibrillator(held)||MedicalItems.treatment(held)!=null||MedicalItems.isAmputationTool(held))) {
                 var origin=menu.getSlot(source);release();startProcedure(part,origin);return;
             }
@@ -310,6 +361,11 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             return true;
         }
         if(FRIENDS.contains(x,y)&&CoopFriendsClient.available()){CoopFriendsClient.open(this);return true;}
+        int mount=onCase(x,y);
+        if(mount!=0) {
+            ClientPlayNetworking.send(new BriefcaseAction(mount,button==0?BriefcaseAction.OPEN:BriefcaseAction.DETACH));
+            return true;
+        }
         if(onPack(x,y)&&(button==1||PACK_LABEL.contains(x,y))){togglePack(button);return true;}
         if(button==0&&Math.abs(x-CENTER)<56&&y>=10&&y<211) {
             rotating=true;turned=false;pressX=x;pressY=y;rotationStart=turn;pressedPart=part;

@@ -77,7 +77,8 @@ public final class ServerBackpackSystem {
     }
 
     public static boolean equip(ServerPlayer player, ItemStack stack) {
-        if (!stack.is(SurvivalItems.BACKPACK) || hasBackpack(player) || !ServerMedicalSystem.canAct(player)) return false;
+        if (!stack.is(SurvivalItems.BACKPACK) || hasBackpack(player)
+                || (ServerBriefcases.worn(player) & ServerBriefcases.BACK) != 0 || !ServerMedicalSystem.canAct(player)) return false;
         var inv = player.getInventory();
         for (int i = 9; i < 36; i++) if (!inv.getItem(i).isEmpty()) return false;
         var contents = stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY);

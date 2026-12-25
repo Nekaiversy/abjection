@@ -103,6 +103,32 @@ class BackpackGeometryTest {
         return array.get(axis).getAsFloat();
     }
 
+    @Test void wearableAndLoosePackMapEachFaceToTheSameTextureRegion() throws IOException {
+        try (var input = getClass().getResourceAsStream("/assets/abjection/models/item/backpack.json")) {
+            assertNotNull(input);
+            var model = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+            var elements = model.getAsJsonArray("elements");
+            Backpack3dRenderer.bake(false).visit(new PoseStack(), (pose, path, id, cube) -> {
+                var element = elements.get(id).getAsJsonObject();
+                var faces = element.getAsJsonObject("faces");
+                for (var face : cube.polygons) {
+                    // The item's x and y axes are reversed relative to the player mesh.
+                    var n = face.normal();
+                    var side = n.x() < 0 ? "east" : n.x() > 0 ? "west"
+                            : n.y() < 0 ? "up" : n.y() > 0 ? "down" : n.z() < 0 ? "north" : "south";
+                    var uv = faces.getAsJsonObject(side).getAsJsonArray("uv");
+                    var a = face.vertices()[0];
+                    var b = face.vertices()[2];
+                    String label = element.get("name").getAsString() + " " + side;
+                    assertEquals(Math.min(value(uv,0),value(uv,2)), 16 * Math.min(a.u(),b.u()), label);
+                    assertEquals(Math.max(value(uv,0),value(uv,2)), 16 * Math.max(a.u(),b.u()), label);
+                    assertEquals(Math.min(value(uv,1),value(uv,3)), 16 * Math.min(a.v(),b.v()), label);
+                    assertEquals(Math.max(value(uv,1),value(uv,3)), 16 * Math.max(a.v(),b.v()), label);
+                }
+            });
+        }
+    }
+
     @Test void looseItemUsesSameSolidPartsAsWornPack() throws IOException {
         var worn = mesh(false);
         try (var input = getClass().getResourceAsStream("/assets/abjection/models/item/backpack.json")) {

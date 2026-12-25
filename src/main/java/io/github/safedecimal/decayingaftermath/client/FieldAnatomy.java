@@ -12,36 +12,79 @@ import static io.github.safedecimal.decayingaftermath.client.FieldArt.*;
 final class FieldAnatomy {
     private FieldAnatomy() {}
 
-    static void plates(GuiGraphicsExtractor g, Font font, BodySnapshot body, BodyPart focus, boolean slim) {
+    /** Use one clock for all six outlines, their labels and the cutaway, including frames with no hover. */
+    static MedicalOrgan draw(GuiGraphicsExtractor g, Font font, BodySnapshot body, BodyPart pointed, BodyPart focus,
+                             boolean slim, double mx, double my, float glow, boolean cutaway, long now) {
+        var flash=CriticalInjury.Flash.at(now);
+        MedicalOrgan organ=null;
+        if(focus!=null && glow>.03f)
+            organ=inspect(g,body,focus,slim,mx,my,glow,cutaway,flash);
         for (var part:BodyPart.values()) {
             var b=box(part,slim);
             var p=callout(part);
             int x=p.x(), y=p.y(), w=p.width();
+            var condition=body.part(part);
             var issues=PartCallouts.issues(body,part);
-            boolean active=part==focus;
-            boolean critical=!issues.isEmpty()&&issues.getFirst().critical();
+            boolean active=part==pointed;
+            if(active)label(g,x,y,w,p.height());else panel(g,x,y,w,p.height());
+            boolean inspected=part==focus && cutaway && glow>=.25f && !condition.amputated();
+            boolean critical=warning(g,body,part,slim,inspected,flash);
             boolean left=x<CENTER;
             int anchorX=left?b.x()+4:b.x()+b.width()-4;
-            int anchorY=b.y()+(body.part(part).amputated()?6:part==BodyPart.HEAD?12:part==BodyPart.TORSO?13:b.height()/2);
-            int color=critical?RED:issues.isEmpty()?OK:AMBER;
-            leader(g,anchorX,anchorY,left?x+w:x-1,y+12,active?TEXT:critical?RED:0xFF8F9D92);
-            if(active)label(g,x,y,w,25);else panel(g,x,y,w,25);
-            int hp=Math.clamp(Math.round(100*body.part(part).integrity()),0,100);
-            if(body.part(part).amputated())hp=0;
+            int anchorY=b.y()+(condition.amputated()?6:part==BodyPart.HEAD?12:part==BodyPart.TORSO?13:b.height()/2);
+            int color=critical?flash.color():issues.isEmpty()?OK:issues.getFirst().critical()?RED:AMBER;
+            leader(g,anchorX,anchorY,left?x+w:x-1,y+12,critical?flash.color():active?TEXT:0xFF8F9D92);
+            int textWidth=MedicalStatusIcons.plate(g,condition,p)-9;
             String name=Component.translatable(part.translationKey()).getString();
-            fit(g,font,name,x+5,y+4,w-9,active?0xFFFFFFFF:TEXT);
-            if(issues.isEmpty()) {
-                g.fill(x+5,y+17,x+36,y+19,0xFF424C46);
-                g.fill(x+5,y+17,x+5+Math.round(hp*.31f),y+19,color);
+            OrganCallouts.text(g,font,name,x+5,y+4,textWidth,8,critical?flash.color():active?0xFFFFFFFF:TEXT);
+            // An injured organ can trigger the alert with the surrounding tissue still at 100%.
+            MedicalOrgan cause=critical && (issues.isEmpty() || !issues.getFirst().critical())
+                    ? criticalOrgan(body,part) : null;
+            if(cause!=null) {
+                String detail=Component.translatable(cause==MedicalOrgan.HEART && body.cardiacArrest()
+                        ? "abjection.callout.no_pulse" : cause.titleKey()).getString();
+                OrganCallouts.text(g,font,detail,x+5,y+14,textWidth,8,color);
+            } else if(issues.isEmpty()) {
+                int hp=Math.clamp(Math.round(100*condition.integrity()),0,100);
                 String value=hp+"%";
-                g.text(font,value,x+w-5-font.width(value),y+14,color,false);
+                int valueX=x+5+textWidth-font.width(value);
+                int bar=Math.clamp(valueX-x-9,0,31);
+                if(bar>0) {
+                    g.fill(x+5,y+17,x+5+bar,y+19,0xFF424C46);
+                    g.fill(x+5,y+17,x+5+Math.round(hp*bar/100f),y+19,color);
+                }
+                g.text(font,value,valueX,y+14,color,false);
             } else {
-                var issue=issues.getFirst();
-                String detail=issue.description().getString();
-                if(issues.size()>1)detail+=" +"+(issues.size()-1);
-                fit(g,font,detail,x+5,y+14,w-9,color);
+                String detail=issues.getFirst().description().getString();
+                String more=" +"+(issues.size()-1);
+                if(issues.size()>1 && font.width(detail+more)*.65f<=textWidth)detail+=more;
+                OrganCallouts.text(g,font,detail,x+5,y+14,textWidth,8,color);
             }
         }
+        return organ;
+    }
+
+    static MedicalOrgan criticalOrgan(BodySnapshot body,BodyPart part) {
+        if(!part.isVital())return null;
+        for(var organ:MedicalOrgan.values())
+            if(organ.part()==part && CriticalInjury.organ(body,organ))return organ;
+        return null;
+    }
+
+    static boolean warning(GuiGraphicsExtractor g,BodySnapshot body,BodyPart part,boolean slim,boolean inspected,
+                           CriticalInjury.Flash flash) {
+        if(!CriticalInjury.part(body,part))return false;
+        var b=box(part,slim);
+        if(body.part(part).amputated())b=new MinecraftBodyLayout.Box(b.x(),b.y(),b.width(),18);
+        CriticalInjury.outline(g,b,flash,inspected);
+        // Leave the centre of a hovered organ open for inspection.
+        if(inspected)b=new MinecraftBodyLayout.Box(b.x(),b.y()+b.height()-12,b.width(),12);
+        CriticalInjury.marks(g,b,flash);
+        var p=callout(part);
+        g.fill(p.x()+1,p.y()+1,p.x()+p.width()-1,p.y()+p.height()-1,
+                flash.color()==CriticalInjury.RED?0x523D0000:0x25FFFFFF);
+        MinecraftBodyRenderer.outline(g,p,flash.color());
+        return true;
     }
 
     static void fit(GuiGraphicsExtractor g, Font font, String text, int x,int y,int width,int color) {
@@ -53,8 +96,8 @@ final class FieldAnatomy {
         g.pose().popMatrix();
     }
 
-    static MedicalOrgan inspect(GuiGraphicsExtractor g, BodySnapshot body, BodyPart part,
-                                boolean slim, double x, double y, float glow, boolean cutaway) {
+    private static MedicalOrgan inspect(GuiGraphicsExtractor g, BodySnapshot body, BodyPart part,
+                                boolean slim, double x, double y, float glow, boolean cutaway,CriticalInjury.Flash flash) {
         var b=box(part,slim);
         int h=body.part(part).amputated()?18:b.height();
         int tint=(Math.round(glow*180)<<24)|0x9DEAB4;
@@ -77,15 +120,19 @@ final class FieldAnatomy {
             g.pose().translate(CENTER-165,-15);
             g.pose().scale(1.5f,1.5f);
         }
-        MedicalOrganOverlay.extract(g,body,vx,vy,part,slim);
+        MedicalOrganOverlay.extract(g,body,vx,vy,part,slim,flash.color());
         g.pose().popMatrix();
         return MedicalOrganOverlay.hover(body,vx,vy,part);
     }
 
-    static void details(GuiGraphicsExtractor g, Font font, BodySnapshot body, BodyPart part, MedicalOrgan organ) {
+    static void details(GuiGraphicsExtractor g, Font font, BodySnapshot body, BodyPart part, MedicalOrgan organ, long now) {
         var lines=new java.util.ArrayList<Component>();
         var issues=PartCallouts.issues(body,part);
-        for(var issue:issues)lines.add(issue.description().copy().withColor(issue.critical()?0xFF8780:0xF2C382));
+        boolean critical=CriticalInjury.part(body,part);
+        int color=critical?CriticalInjury.Flash.at(now).color():TEXT;
+        CriticalInjury.warnings(lines,body,part,color);
+        for(var issue:issues)if(!critical||!issue.critical())
+            lines.add(issue.description().copy().withColor(issue.critical()?0xFF8780:0xF2C382));
         if(organ!=null)lines.addAll(organ.tooltip(body));
         var muscles=MedicalInventoryScreen.muscleTooltip(part,body);
         if(organ==null)lines.addAll(muscles);
@@ -97,8 +144,8 @@ final class FieldAnatomy {
         var wrapped=lines.stream().flatMap(c->font.split(c,171).stream()).toList();
         int rows=Math.min(17,wrapped.size());
         panel(g,415,90,176,33+rows*10);
-        icon(g,AID,421,94);
-        g.text(font,Component.translatable(part.translationKey()),444,99,TEXT,false);
+        FieldIcons.head(g,421,94,17);
+        g.text(font,Component.translatable(part.translationKey()),444,99,color,false);
         g.fill(424,113,582,114,0xFF4C5850);
         g.pose().pushMatrix();
         g.pose().translate(424,119);

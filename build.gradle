@@ -63,7 +63,8 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest 
                 def manifest = testManifest.get().asFile
                 def data = new groovy.json.JsonSlurper().parse(manifest)
                 data.entrypoints['fabric-client-gametest'] = data.entrypoints['fabric-client-gametest'].findAll {
-                    backpackClientTest ? it.endsWith('.BackpackClientGameTest') : it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
+                    backpackClientTest ? (it.endsWith('.BackpackClientGameTest') || it.endsWith('.BriefcaseClientGameTest')) :
+                            it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
                 }
                 if (!backpackClientTest) {
                     data.entrypoints['fabric-client-gametest'].add('io.github.safedecimal.decayingaftermath.client.CoopRegressionClientGameTest')

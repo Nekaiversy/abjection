@@ -22,6 +22,10 @@ public abstract class MedicalInventoryOpenMixin {
         if ((incoming instanceof InventoryScreen || incoming instanceof MedicalInventoryScreen)
                 && MedicalClient.blocksInventory(minecraft)) return null;
         var player = minecraft.player;
+        // Sneak + inventory also gives creative players access to the wearable mounts.
+        if (incoming != null && incoming.getClass() == InventoryScreen.class && player != null
+                && minecraft.options.keyShift.isDown() && !player.isSpectator())
+            return new io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen(player);
         // Let Gui.setScreen initialize the replacement itself, without re-entering it from AFTER_INIT.
         if (incoming != null && incoming.getClass() == InventoryScreen.class
                 && player != null && !player.hasInfiniteMaterials()) {

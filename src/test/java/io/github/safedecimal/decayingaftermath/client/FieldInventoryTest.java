@@ -5,6 +5,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static io.github.safedecimal.decayingaftermath.client.FieldLayout.*;
 
 class FieldInventoryTest {
+    @Test void caseTargetsMirrorWithTheCharacterAndLeaveTreatmentAccessible() {
+        for(boolean rear:new boolean[]{true,false}) {
+            assertEquals(1,caseAt(275,100,rear,true));
+            assertEquals(rear?1:0,caseAt(275,100,rear,false));
+            for(int x:new int[]{239,309}) {
+                int expected=(x>CENTER)!=rear?2:4;
+                assertEquals(expected,caseAt(x,169,rear,true));
+                assertEquals(expected,caseAt(x,169,rear,false));
+                int limb=x>CENTER?285:264;
+                assertEquals(expected,caseAt(limb,169,rear,true));
+                assertEquals(0,caseAt(limb,169,rear,false));
+            }
+            for(int slot=36;slot<=44;slot++)assertEquals(0,caseAt(cx(slot),cy(slot),rear,true));
+        }
+    }
     @Test void hiddenSlotsAreNotTargetsAtAnyScale() {
         for(int width:new int[]{320,427,640,960}) {
             var v=fit(width,240);

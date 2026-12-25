@@ -116,11 +116,10 @@ final class OrganCallouts {
         for (Label label : labels) {
             boolean focus = hover == label.pin.organ || label.contains(mx,my);
             boolean critical = CriticalInjury.organ(body,label.pin.organ);
-            boolean extreme = CriticalInjury.extremeOrgan(body,label.pin.organ);
-            int accent = focus ? 0xFFFFE0B4 : critical ? 0xFFFF8580 : 0xFFE9AF6D;
-            leader(g, label, extreme ? flash.color() : accent);
+            int accent = critical ? flash.color() : focus ? 0xFFFFE0B4 : 0xFFE9AF6D;
+            leader(g, label, accent);
             int x = label.x, y = label.y, w = label.width, h = label.height;
-            w = frame(g,x,y,w,h,label.right(),focus,critical,accent,extreme ? flash : null);
+            w = frame(g,x,y,w,h,label.right(),focus,critical,accent,critical ? flash : null);
             String name = Component.translatable(label.report.title).getString();
             if (h >= 15) {
                 String detail = label.report.detail();

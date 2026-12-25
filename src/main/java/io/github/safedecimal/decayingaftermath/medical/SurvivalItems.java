@@ -39,9 +39,10 @@ public final class SurvivalItems {
             .food(new FoodProperties(8,.8f,false)),null,0,0,0,false,"abjection.hint.pemmican"));
     /** The backpack lives in Abjection's own wearable state and must never occupy the chest armor slot. */
     public static final Item BACKPACK=register("backpack",new BackpackItem(properties("backpack").stacksTo(1)));
+    public static final Item GMAN_BRIEFCASE=register("gman_briefcase",new BriefcaseItem(properties("gman_briefcase").stacksTo(1)));
     public static final List<Item> ALL=List.of(ANTIBIOTICS,PAINKILLERS,COAGULANT,ANTIDEPRESSANTS,ANXIOLYTIC,HERBAL_TEA,
             NALOXONE,COMBAT_PEN,BLOOD_BAG,SALINE,ICE_PACK,CHEST_DRAIN,TWEEZERS,WATER_BOTTLE,DIRTY_WATER_BOTTLE,
-            COFFEE,PEMMICAN,BACKPACK);
+            COFFEE,PEMMICAN,BACKPACK,GMAN_BRIEFCASE);
     private static boolean registered;
     private SurvivalItems(){ }
     public static void register() {

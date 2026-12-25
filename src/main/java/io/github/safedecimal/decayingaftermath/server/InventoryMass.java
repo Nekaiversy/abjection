@@ -21,7 +21,7 @@ public final class InventoryMass {
     /** Whole-stack kilograms, including native container, bundle and loaded projectile contents. */
     public static float mass(ItemStack stack) { return mass(stack,0); }
     public static float mass(ItemStack stack,int depth) {
-        if(stack.isEmpty())return 0;
+        if(stack.isEmpty()||stack.getItem() instanceof BriefcaseItem)return 0;
         SurvivalConfig c=SurvivalConfig.get();
         float total=stack.getCount()*ItemMassPolicy.unitMass(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
                 stack.getItem() instanceof BlockItem,c.blockMass,c.ordinaryItemMass,c.itemMass);

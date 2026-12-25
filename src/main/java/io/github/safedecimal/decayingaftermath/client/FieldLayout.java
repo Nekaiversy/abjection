@@ -2,6 +2,9 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import static io.github.safedecimal.decayingaftermath.client.MinecraftBodyLayout.Box;
+import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.BACK;
+import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.LEFT;
+import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.RIGHT;
 
 /** All positions use Minecraft GUI units. Only small windows need an extra downscale. */
 record FieldLayout(float scale, int left, int top) {
@@ -78,6 +81,24 @@ record FieldLayout(float scale, int left, int top) {
     static BodyPart labelAt(double x,double y) {
         for(var part:BodyPart.values())if(callout(part).contains(x,y))return part;
         return null;
+    }
+    static Box caseBox(int mount,boolean rear) {
+        if(mount==BACK)return rear?new Box(240,65,70,66):box(BodyPart.TORSO,false);
+        return new Box((mount==LEFT)!=rear?299:228,148,23,46);
+    }
+    /** Dropping accepts the whole limb. Clicking only targets the visible shell, leaving treatment accessible. */
+    static int caseAt(double x,double y,boolean rear,boolean drop) {
+        if((rear||drop)&&caseBox(BACK,rear).contains(x,y))return BACK;
+        if(caseBox(LEFT,rear).contains(x,y))return LEFT;
+        if(caseBox(RIGHT,rear).contains(x,y))return RIGHT;
+        if(drop) {
+            var limb=part(x,y,false);
+            if(!rear&&limb==null)limb=labelAt(x,y);
+            if(limb==BodyPart.TORSO)return BACK;
+            if(limb==BodyPart.LEFT_LEG)return rear?RIGHT:LEFT;
+            if(limb==BodyPart.RIGHT_LEG)return rear?LEFT:RIGHT;
+        }
+        return 0;
     }
     static int armor(BodyPart part,double y) {
         return switch(part) {

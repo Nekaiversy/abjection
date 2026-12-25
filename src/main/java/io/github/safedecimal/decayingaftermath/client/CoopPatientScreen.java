@@ -108,8 +108,9 @@ public final class CoopPatientScreen extends Screen {
         }
         g.text(font,Component.translatable("abjection.coop.your_supplies"),30,153,0xFFE3E3E3,false);
         g.fill(266,0,450,249,0xFF090909);g.outline(266,0,184,249,0xFF626262);
-        var titleLines=font.split(Component.translatable("abjection.coop.patient_inventory",state.name()),168);
-        for(int i=0;i<Math.min(2,titleLines.size());i++)g.text(font,titleLines.get(i),274,7+i*10,0xFFF0F0F0,false);
+        FieldIcons.head(g,274,5,20,patientSkin());
+        var titleLines=font.split(Component.translatable("abjection.coop.patient_inventory",state.name()),144);
+        for(int i=0;i<Math.min(2,titleLines.size());i++)g.text(font,titleLines.get(i),298,7+i*10,0xFFF0F0F0,false);
         g.text(font,Component.translatable(selected.translationKey()),274,30,0xFFD6D6D6,false);
         drawButton(g,x,y,40,"abjection.coop.inventory",allowed(CoopPermission.INVENTORY_VIEW));
         drawButton(g,x,y,68,"abjection.coop.cpr",allowed(CoopPermission.CPR)&&body.cardiacTicks()<0);

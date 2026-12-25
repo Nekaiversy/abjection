@@ -27,7 +27,7 @@ import java.util.EnumMap;
 
 /** One depth buffer per group. Capture only extracted render states, never live slots or entities. */
 public final class InventoryScene extends PictureInPictureRenderer<InventoryScene.Frame> {
-    enum Surface { PROCEDURE, HOTBAR, CARGO, GRIP }
+    enum Surface { PROCEDURE, HOTBAR, CARGO, GRIP, HEAD, SLEEP, CRAFT, LOAD, PACK }
 
     // Vanilla PIP owns a single reusable texture per renderer. Different surfaces are
     // composited later in the same frame, so they must not resize or overwrite each other.

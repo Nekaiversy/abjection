@@ -52,6 +52,94 @@ class MedicalOrganOverlayTest {
         }
     }
 
+    @Test void fieldWarningsFlashOnTheCorrectPartAndPlateTogetherEvenWithoutHover() throws Exception {
+        for(var injured:BodyPart.values()) {
+            var model=new BodyModel();
+            model.adminSetPart(injured,"integrity",.3f);
+            var body=model.snapshot();
+            for(boolean slim:new boolean[]{false,true})for(boolean hovering:new boolean[]{false,true}) {
+                var b=FieldLayout.box(injured,slim);
+                var p=FieldLayout.callout(injured);
+                for(int ms:new int[]{0,250,499,500,750,999,1000}) {
+                    var g=Graphics.create();
+                    var pulse=CriticalInjury.Flash.at(ms*1_000_000L);
+                    int color=ms/500%2==0?CriticalInjury.RED:CriticalInjury.WHITE;
+                    for(var candidate:BodyPart.values()) {
+                        boolean lit=FieldAnatomy.warning(g,body,candidate,slim,hovering && candidate==injured,pulse);
+                        assertEquals(candidate==injured,lit);
+                    }
+                    assertTrue(g.fills.contains(new Fill(p.x(),p.y(),p.x()+p.width(),p.y()+1,color)));
+                    assertTrue(g.fills.contains(new Fill(b.x(),b.y(),b.x()+b.width(),b.y()+1,color)));
+                    assertEquals(!hovering,g.fills.contains(new Fill(b.x()+1,b.y()+1,b.x()+b.width()-1,b.y()+b.height()-1,
+                            0x48000000|(color&0xFFFFFF))));
+                    int cy=b.y()+(hovering?b.height()-6:b.height()/2);
+                    for(int mark=0;mark<3;mark++) {
+                        int x=b.x()+b.width()/2-5+mark*4;
+                        assertTrue(g.fills.contains(new Fill(x,cy-4,x+2,cy+1,pulse.markColor(mark))));
+                    }
+                    for(var f:g.fills)assertTrue(
+                            b.contains(f.x0,f.y0)&&b.contains(f.x1-1,f.y1-1)
+                            ||p.contains(f.x0,f.y0)&&p.contains(f.x1-1,f.y1-1));
+                }
+            }
+        }
+    }
+
+    @Test void aCriticalOrganAloneAlertsTheParentLabelAndAHealedStumpStopsFlashing() throws Exception {
+        var pulse=CriticalInjury.Flash.at(0);
+        var local=new BodyModel().snapshot();
+        var g=Graphics.create();
+        for(var part:BodyPart.values())assertFalse(FieldAnatomy.warning(g,local,part,false,false,pulse));
+        assertTrue(g.fills.isEmpty());
+        var patient=local.withBrainHealth(.19f);
+        assertTrue(PartCallouts.issues(patient,BodyPart.HEAD).isEmpty());
+        assertEquals(MedicalOrgan.BRAIN,FieldAnatomy.criticalOrgan(patient,BodyPart.HEAD));
+        assertTrue(FieldAnatomy.warning(g,patient,BodyPart.HEAD,true,false,pulse));
+        assertFalse(FieldAnatomy.warning(g,patient,BodyPart.TORSO,true,false,pulse));
+        var cardiac=local.withCardiacTicks(-1);
+        assertEquals(MedicalOrgan.HEART,FieldAnatomy.criticalOrgan(cardiac,BodyPart.TORSO));
+        assertTrue(FieldAnatomy.warning(g,cardiac,BodyPart.TORSO,true,false,pulse));
+        for(var part:BodyPart.values())if(part.isLimb()) {
+            var model=new BodyModel();
+            assertTrue(model.amputate(part));
+            var stump=Graphics.create();
+            assertTrue(FieldAnatomy.warning(stump,model.snapshot(),part,false,false,pulse));
+            var box=FieldLayout.box(part,false);
+            for(var f:stump.fills)if(box.contains(f.x0,f.y0))assertTrue(f.y1<=box.y()+18);
+            assertTrue(model.treat(part,TreatmentKind.TOURNIQUET,1));
+            assertFalse(FieldAnatomy.warning(stump,model.snapshot(),part,false,false,pulse));
+        }
+    }
+
+    @Test void fieldAndPatientPlatesReserveTheTrailingEdgeForRealWoundGlyphs() throws Exception {
+        var mixed=new BodySnapshot.PartSnapshot(.19f,.21f,0,true,true,false,false,.88f,true,false);
+        for(var part:BodyPart.values()) {
+            var box=FieldLayout.callout(part);
+            var icons=MedicalStatusIcons.plateIcons(mixed,box);
+            assertEquals(List.of("bleeding_covered_arterial","fracture","infection_decreasing","disinfected"),
+                    icons.stream().map(icon->icon.icon().name()).toList());
+            var g=Graphics.create();
+            int text=MedicalStatusIcons.plate(g,mixed,box);
+            assertEquals(5,g.icons.size()); // Includes the vessel type on the blood droplet.
+            assertTrue(text>=45 && text<box.width());
+            assertTrue(MedicalStatusIcons.plateIcons(new BodyModel().snapshot().part(part),box).isEmpty());
+        }
+        for(int h:new int[]{7,9,11,15,18,23,25,27})for(int mask=1;mask<16;mask++) {
+            var wound=new BodySnapshot.PartSnapshot(.2f,(mask&1)==0?0:.25f,0,(mask&2)!=0,
+                    false,false,false,(mask&4)==0?0:.82f,(mask&8)!=0,false);
+            var box=new MinecraftBodyLayout.Box(147,20,56,h);
+            var icons=MedicalStatusIcons.plateIcons(wound,box);
+            assertEquals(Integer.bitCount(mask),icons.size());
+            int text=MedicalStatusIcons.plate(Graphics.create(),wound,box);
+            for(var glyph:icons) {
+                int size=glyph.size(),x=glyph.x()-size/2,y=glyph.y()-size/2;
+                assertTrue(x>box.x()+text-4 && box.contains(x,y) && box.contains(x+size-1,y+size-1));
+                for(var other:icons)if(other!=glyph)
+                    assertTrue(Math.abs(glyph.x()-other.x())>size || Math.abs(glyph.y()-other.y())>size);
+            }
+        }
+    }
+
     @Test void extremeFramesReserveSpaceForAllThreeMarksInEveryRowSizeAndFlashWithoutGaps() throws Exception {
         for (int height : new int[]{7,9,11,15,18,23,27}) for (boolean right:new boolean[]{true,false}) {
             int x=1,y=4,w=66;

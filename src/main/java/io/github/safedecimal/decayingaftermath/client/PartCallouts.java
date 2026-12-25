@@ -143,11 +143,13 @@ final class PartCallouts {
         var pointed = MinecraftBodyLayout.partAt(mx,my,slim,part -> body.part(part).amputated());
         for (var label : labels) {
             boolean focus = label.part == pointed || label.contains(mx,my);
-            int color = focus ? 0xFFFFE0B4 : label.critical() ? 0xFFFF8580 : 0xFFE9AF6D;
+            boolean alert = label.critical() || CriticalInjury.part(body,label.part);
+            int color = alert ? flash.color() : focus ? 0xFFFFE0B4 : 0xFFE9AF6D;
             var box = MinecraftBodyLayout.visibleBox(label.part,slim,body.part(label.part).amputated());
-            leader(g,label,box,label.extreme() ? flash.color() : color);
+            leader(g,label,box,color);
             int x = label.x, y = label.y, w = label.width, h = label.height;
-            w = OrganCallouts.frame(g,x,y,w,h,x>box.x(),focus,label.critical(),color,label.extreme() ? flash : null);
+            w = OrganCallouts.frame(g,x,y,w,h,x>box.x(),focus,alert,color,alert ? flash : null);
+            w = MedicalStatusIcons.plate(g,body.part(label.part),new MinecraftBodyLayout.Box(x,y,w,h));
             int shown = Math.min(label.issues.size(),h>=26 ? 2 : 1);
             int extra = label.issues.size() - shown;
             String more = extra == 0 ? "" : " +" + extra;
