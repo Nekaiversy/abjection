@@ -14,6 +14,7 @@ public final class RagPhysics {
     private final RagBone[] bones;
     private final RagJoint[] joints;
     private final RagBone head;
+    private final double mass;
     private int uprightTicks, tippingTicks;
     private double tipX, tipZ;
     private Vector3d rollAxis;
@@ -30,17 +31,22 @@ public final class RagPhysics {
     private double impactSpeed;
 
     public RagPhysics(List<Segment> initial, Vec3 velocity) {
+        this(initial,velocity,1);
+    }
+
+    RagPhysics(List<Segment> initial, Vec3 velocity, double mass) {
+        this.mass=mass;
         if (initial.isEmpty()) throw new IllegalArgumentException("Missing skeleton");
         bones = new RagBone[initial.size()];
         boolean r15 = initial.getFirst().name().equals("lower_torso");
-        boolean biped = r15 || initial.stream().anyMatch(s -> s.name().equals("left_leg"))
-                && initial.stream().anyMatch(s -> s.name().equals("left_arm"));
+        boolean biped = r15 || initial.stream().anyMatch(s -> boneName(s).equals("left_leg"))
+                && initial.stream().anyMatch(s -> boneName(s).equals("left_arm"));
         RagBone skull = null;
         List<RagJoint> links = new ArrayList<>();
         for (int i = 0; i < bones.length; i++) {
             Segment part = initial.get(i);
             RagBone bone = bones[i] = new RagBone(part, velocity);
-            if (biped && part.name().equals("head")) skull = bone;
+            if (biped && boneName(part).equals("head")) skull = bone;
             if (part.parent() >= 0) links.add(new RagJoint(bones[part.parent()], bone, r15));
         }
         // A headless R15 still has a spine that can tip off the pelvis.
@@ -58,6 +64,10 @@ public final class RagPhysics {
             }
         }
         publish();
+    }
+
+    private static String boneName(Segment part) {
+        return io.github.safedecimal.decayingaftermath.anatomy.ModelRig.leaf(part.name());
     }
 
     public List<Segment> segments() { return pose; }
@@ -96,6 +106,19 @@ public final class RagPhysics {
         impulse(worldPoint, velocity, .3, 1.15);
     }
 
+    /** Pull the contacted body part toward a server-selected point with capped acceleration. */
+    void drag(int index, Vec3 local, Vec3 target) {
+        var bone=bones[index];
+        Vec3 point=pose.get(index).toWorld(local);
+        Vec3 arm=point.subtract(pose.get(index).center());
+        Vec3 speed=new Vec3(bone.velocity.x,bone.velocity.y,bone.velocity.z)
+                .add(new Vec3(bone.spin.x,bone.spin.y,bone.spin.z).cross(arm));
+        Vec3 pull=target.subtract(point).scale(.22).subtract(speed.scale(.38)).add(0,.065,0);
+        double length=pull.length();
+        if(length>.25)pull=pull.scale(.25/length);
+        applyImpulse(index,point,pull,.18,.13);
+    }
+
     /** A strike moves the contacted limb locally. The joints transfer most of the reaction. */
     void strike(Vec3 point, Vec3 direction, double speed) {
         Vec3 push = direction.normalize().scale(Math.min(.16, speed));
@@ -119,6 +142,11 @@ public final class RagPhysics {
                 index = i;
             }
         }
+        applyImpulse(index,worldPoint,velocity,transfer,maxTurn);
+    }
+
+    private void applyImpulse(int index,Vec3 worldPoint,Vec3 velocity,double transfer,double maxTurn) {
+        velocity=velocity.scale(1/mass);
         for (RagBone bone : bones) {
             double strength = bone == bones[index] ? 1 : transfer;
             bone.velocity.add(strength * velocity.x, strength * velocity.y, strength * velocity.z);
@@ -138,10 +166,10 @@ public final class RagPhysics {
      * blow, using a stable per-animal side for a head-on hit or a death without a source. */
     void collapseQuadruped(Vec3 origin, int seed) {
         var body = bones[0];
-        if (!body.source.name().equals("body")) return;
+        if (!boneName(body.source).equals("body")) return;
         int legs = 0;
         for (var bone : bones) {
-            String name = bone.source.name();
+            String name = boneName(bone.source);
             if (bone.source.parent() == 0 && (name.endsWith("_front_leg") || name.endsWith("_hind_leg"))) legs++;
         }
         if (legs != 4) return;

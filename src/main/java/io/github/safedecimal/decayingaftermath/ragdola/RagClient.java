@@ -32,14 +32,15 @@ public final class RagClient {
     private static final Map<Integer,Proxy> proxies = new HashMap<>();
     private static int nextProxyId = -22_000_000;
     private static ClientLevel level;
-    private static boolean jump,attack,following;
+    private static boolean jump,attack,following,dragging;
+    private static int dragTicks;
     private RagClient(){}
 
     private static void use(ClientLevel next) {
         if(level==next)return;
         RagWorld.clear(level);
         level=next; proxies.clear();
-        jump=attack=following=false;
+        jump=attack=following=dragging=false;
     }
     public static void register(){
         ClientPlayConnectionEvents.DISCONNECT.register((connection,mc)->use(null));
@@ -58,8 +59,14 @@ public final class RagClient {
             following=body!=null;
             boolean up=mc.options.keyJump.isDown(),hit=mc.options.keyAttack.isDown();
             if(mc.gui.screen()==null&&me.isAlive()&&!me.isSpectator()){
-                if(body!=null&&up&&!jump)ClientPlayNetworking.send(new RagWorld.Intent(true));
-                if(body==null&&hit&&!attack&&aiming(mc))ClientPlayNetworking.send(new RagWorld.Intent(false));
+                if(body!=null&&up&&!jump)ClientPlayNetworking.send(new RagWorld.Intent(RagWorld.Intent.STAND));
+                if(body==null&&hit&&!attack&&aiming(mc))ClientPlayNetworking.send(new RagWorld.Intent(RagWorld.Intent.PUNCH));
+            }
+            if(dragging) {
+                if(!mc.options.keyUse.isDown()||mc.gui.screen()!=null||body!=null||!me.isAlive()||me.isSpectator()) {
+                    ClientPlayNetworking.send(new RagWorld.Intent(RagWorld.Intent.RELEASE));
+                    dragging=false;
+                } else if(++dragTicks%5==0)ClientPlayNetworking.send(new RagWorld.Intent(RagWorld.Intent.HOLD));
             }
             jump=up;attack=hit;
             if(!proxies.isEmpty()){
@@ -71,6 +78,18 @@ public final class RagClient {
         LevelExtractionEvents.END_EXTRACTION.register(ctx->extract(Minecraft.getInstance(),
                 ctx.levelState().entityRenderStates,ctx.deltaTracker().getGameTimeDeltaPartialTick(false)));
     }
+    public static boolean startDrag(Minecraft mc) {
+        if(mc.player==null||level==null||level!=mc.level||mc.gui.screen()!=null||!mc.player.isAlive()
+                ||mc.player.isSpectator()||RagWorld.live(mc.player)!=null
+                ||!ClientPlayNetworking.canSend(RagWorld.Intent.TYPE))return false;
+        if(dragging)return true;
+        if(!aiming(mc))return false;
+        dragging=true;
+        dragTicks=0;
+        ClientPlayNetworking.send(new RagWorld.Intent(RagWorld.Intent.GRAB));
+        return true;
+    }
+
     private static boolean aiming(Minecraft mc) {
         var p=mc.player;
         Vec3 eye=p.getEyePosition();

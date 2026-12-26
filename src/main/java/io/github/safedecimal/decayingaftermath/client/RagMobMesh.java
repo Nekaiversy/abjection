@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.github.safedecimal.decayingaftermath.anatomy.ModelRig;
 import io.github.safedecimal.decayingaftermath.anatomy.Segment;
 import io.github.safedecimal.decayingaftermath.client.mixin.RagMaterialAccessor;
 import io.github.safedecimal.decayingaftermath.ragdola.RagBody;
@@ -51,10 +52,11 @@ public final class RagMobMesh {
             var lo = new Vector3f();
             var hi = new Vector3f();
             for (var cube : cubes) {
-                bind.transformAab(cube.minX / 16, cube.minY / 16, cube.minZ / 16,
-                        cube.maxX / 16, cube.maxY / 16, cube.maxZ / 16, lo, hi);
-                min.min(lo);
-                max.max(hi);
+                for (var face : cube.polygons) for (var vertex : face.vertices()) {
+                    bind.transformPosition(vertex.worldX(), vertex.worldY(), vertex.worldZ(), lo);
+                    min.min(lo);
+                    max.max(lo);
+                }
             }
         }
 
@@ -71,9 +73,7 @@ public final class RagMobMesh {
             float sx = (float)(2 * part.half().x / Math.max(.0125f, max.x - min.x));
             float sy = (float)(2 * part.half().y / Math.max(.0125f, max.y - min.y));
             float sz = (float)(2 * part.half().z / Math.max(.0125f, max.z - min.z));
-            // Thin ears, fins and sheet wings must stay thin even with generous pick volumes.
-            float cap = Math.min(sx, Math.min(sy, sz)) * 1.65f;
-            matrix.scale(Math.min(cap, sx), -Math.min(cap, sy), -Math.min(cap, sz));
+            matrix.scale(sx, -sy, -sz);
             matrix.translate(-.5f * (min.x + max.x), -.5f * (min.y + max.y), -.5f * (min.z + max.z));
         }
     }
@@ -189,7 +189,15 @@ public final class RagMobMesh {
                     int arm = names.get(cube.minX + cube.maxX > 0 ? "left_arm" : "right_arm");
                     groups.computeIfAbsent(arm, Group::new).add(transform, List.of(cube));
                 }
-            } else groups.computeIfAbsent(target, Group::new).add(transform, entry.getValue());
+            } else {
+                boolean hasPathKeys = names.keySet().stream().anyMatch(name -> name.startsWith("/"));
+                for (int cubeIndex = 0; cubeIndex < entry.getValue().size(); cubeIndex++) {
+                    var cube = entry.getValue().get(cubeIndex);
+                    Integer exact = names.get(ModelRig.key(path, cubeIndex));
+                    if (exact != null) groups.computeIfAbsent(exact, Group::new).add(new Matrix4f(), List.of(cube));
+                    else if (!hasPathKeys) groups.computeIfAbsent(target, Group::new).add(transform, List.of(cube));
+                }
+            }
         }
         return new Mesh(pose.stream().map(Segment::name).toList(), List.copyOf(groups.values()));
     }

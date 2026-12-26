@@ -91,7 +91,25 @@ tasks.register('verifyMedicalPresentation', Test) {
     }
 }
 
+// Keep client model discovery out of the mod and the dedicated server. Neither classpath
+// includes main.output, which itself depends on processResources.
+def compileRigGenerator = tasks.register('compileRigGenerator', JavaCompile) {
+    source = fileTree('src/riggen/java') { include '**/*.java' }
+    classpath = configurations.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('classes/riggen')
+}
+def collisionMetadata = layout.buildDirectory.file('generated/rigs/abjection-rigs.json')
+def generateRigBounds = tasks.register('generateRigBounds', JavaExec) {
+    description = 'Bake local collision bounds and joint pivots from the configured Minecraft version.'
+    classpath = files(compileRigGenerator.flatMap { it.destinationDirectory }) + configurations.runtimeClasspath
+    mainClass = 'io.github.safedecimal.decayingaftermath.tools.RigGenerator'
+    args collisionMetadata.get().asFile.absolutePath
+    outputs.file(collisionMetadata)
+    workingDir = layout.buildDirectory.get().asFile
+    systemProperty 'java.awt.headless', 'true'
+}
 processResources {
+    from(generateRigBounds)
     def modVersion = project.version
     inputs.property 'version', modVersion
     filesMatching('fabric.mod.json') {

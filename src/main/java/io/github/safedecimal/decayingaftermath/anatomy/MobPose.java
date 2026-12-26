@@ -50,6 +50,11 @@ final class MobPose {
 
     private void build() {
         if (entity instanceof EnderDragon dragon) { dragon(dragon); return; }
+        var nativeModel=Profiles.model(entity);
+        if(!nativeModel.isEmpty()) {
+            bones.addAll(ModelRig.segments(origin,nativeModel,frame,gaze,step,phase));
+            if(!bones.isEmpty())return;
+        }
         var profile = Profiles.of(entity);
         if (!profile.bones().isEmpty()) {
             for (var b : profile.bones()) {
