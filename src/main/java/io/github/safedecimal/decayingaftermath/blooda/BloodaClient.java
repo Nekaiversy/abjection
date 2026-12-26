@@ -163,7 +163,10 @@ public final class BloodaClient {
     private static void emit(Vec3 p,Vec3 v,int rgb) {
         if (drops.size()>=MAX_DROPS) return;
         Drop d=recycled.isEmpty()?new Drop():recycled.pop();
-        d.prev=d.at=p; d.velocity=v; d.age=0; d.rgb=rgb; d.radius=.009f+world.getRandom().nextFloat()*.014f;
+        float thickness=world.getRandom().nextFloat();
+        d.prev=d.at=p; d.velocity=v; d.age=0; d.radius=.009f+thickness*.014f;
+        // Sample once. The stain inherits the drop's tint when it lands.
+        d.rgb=BloodColor.vary(rgb,thickness);
         drops.add(d);
     }
     private static LivingEntity live(Subject s) {

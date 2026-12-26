@@ -16,6 +16,8 @@ public final class RagPhysics {
     private final RagBone head;
     private int uprightTicks, tippingTicks;
     private double tipX, tipZ;
+    private Vector3d rollAxis;
+    private int rollSteps;
     private final RagTerrain terrain = new RagTerrain();
     private final Vector3d offset = new Vector3d(), torque = new Vector3d();
     private AABB bounds;
@@ -130,6 +132,59 @@ public final class RagPhysics {
         wake();
     }
 
+    /** Four planted feet are a stable base even after death. Roll away from the killing
+     * blow, using a stable per-animal side for a head-on hit or a death without a source. */
+    void collapseQuadruped(Vec3 origin, int seed) {
+        var body = bones[0];
+        if (!body.source.name().equals("body")) return;
+        int legs = 0;
+        for (var bone : bones) {
+            String name = bone.source.name();
+            if (bone.source.parent() == 0 && (name.endsWith("_front_leg") || name.endsWith("_hind_leg"))) legs++;
+        }
+        if (legs != 4) return;
+        var left = body.source.rotate(Vec3.X_AXIS);
+        double side = origin == null ? 0 : left.dot(body.source.center().subtract(origin));
+        double lateral = body.velocity.x * left.x + body.velocity.z * left.z;
+        if (Math.abs(lateral) > .025) side = lateral;
+        else if (Math.abs(side) < .025) side = (seed & 1) == 0 ? 1 : -1;
+        // +Z rotation takes the top of the torso towards -X in the model frame.
+        if (Math.hypot(left.x, left.z) < .5) return;
+        rollAxis = new Vector3d(-left.z, 0, left.x).normalize().mul(-Math.signum(side));
+        rollSteps = 24;
+    }
+
+    private void rollOnContact() {
+        if (rollAxis == null) return;
+        var body = bones[0];
+        if (body.submerged > .2 || body.ay.y < .24 * body.source.half().y || rollSteps == 0) {
+            rollAxis = null;
+            return;
+        }
+        if (!landed) return;
+        rollSteps--;
+        // Ramp up over the first contacts and let gravity finish the roll. Stop after
+        // 12 ticks even against a wall. Waking the corpse never restarts this impulse.
+        double target = .30 * Math.min(1, body.ay.y / (.55 * body.source.half().y));
+        double turn = Math.clamp(target - body.spin.dot(rollAxis), 0, .16);
+        if (turn == 0) return;
+        // Distribute the angular impulse about the centre of mass. The feet can slip
+        // and fold at their joints without adding any net linear kick to the animal.
+        double mass = 0;
+        offset.zero();
+        for (var bone : bones) {
+            mass += 1 / bone.invMass;
+            offset.fma(1 / bone.invMass, bone.p);
+        }
+        offset.div(mass);
+        for (var bone : bones) {
+            bone.p.sub(offset, torque);
+            torque.cross(rollAxis);
+            bone.velocity.fma(-turn, torque);
+            bone.spin.fma(turn, rollAxis);
+        }
+    }
+
     private void wake() {
         still = 0;
         uprightTicks = tippingTicks = 0;
@@ -195,11 +250,26 @@ public final class RagPhysics {
             spawnFeetY = Double.NaN;
         }
         var nearby = RagSpace.near(world, area);
+        double energy = solve(terrain, self, nearby, reduced);
+        if (tipIfUpright(energy) || !landed || energy > bones.length * .00034) still = 0;
+        else if (++still >= 15) {
+            asleep = true;
+            restingTerrain = supports(world, self);
+            for (RagBone b : bones) {
+                b.velocity.zero();
+                b.spin.zero();
+            }
+        }
+    }
+
+    /** Advance the articulated body against this tick's collected collision geometry. */
+    double solve(RagTerrain contacts, RagBody self, Collection<RagBody> nearby, boolean reduced) {
         int passes = reduced ? 3 : 6;
         double dt = .5;
         boolean supported = false;
         double energy = 0;
         for (int step = 0; step < 2; step++) {
+            rollOnContact();
             double predicted = 0;
             for (RagBone b : bones) {
                 b.begin(dt);
@@ -214,7 +284,7 @@ public final class RagPhysics {
                     separateSelf();
                     separateBodies(self, nearby, reduced);
                 }
-                for (RagBone bone : bones) terrain.project(bone, pass < passes - 1);
+                for (RagBone bone : bones) contacts.project(bone, pass < passes - 1);
             }
             double resolved = 0;
             for (RagBone b : bones) {
@@ -236,15 +306,7 @@ public final class RagPhysics {
         }
         publish();
         landed = supported;
-        if (tipIfUpright(energy) || !supported || energy > bones.length * .00034) still = 0;
-        else if (++still >= 15) {
-            asleep = true;
-            restingTerrain = supports(world, self);
-            for (RagBone b : bones) {
-                b.velocity.zero();
-                b.spin.zero();
-            }
-        }
+        return energy;
     }
 
     private long supports(ServerLevel world, RagBody self) {

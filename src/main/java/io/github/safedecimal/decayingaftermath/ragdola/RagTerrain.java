@@ -28,11 +28,13 @@ final class RagTerrain {
     private double enter, exit, minimum;
     private int face, nearest;
 
+    void addBox(AABB box) { boxes.add(box); }
+
     void collect(ServerLevel level, AABB area) {
         boxes.clear();
         // Vanilla's collision iterator calls getChunkForCollisions(..., create=false).
         for (var shape : level.getBlockCollisionsFromContext(CONTACT, area)) {
-            shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> boxes.add(new AABB(x0, y0, z0, x1, y1, z1)));
+            shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> addBox(new AABB(x0, y0, z0, x1, y1, z1)));
         }
         int minX = (int) Math.floor(area.minX) >> 4, maxX = (int) Math.floor(area.maxX) >> 4;
         int minZ = (int) Math.floor(area.minZ) >> 4, maxZ = (int) Math.floor(area.maxZ) >> 4;

@@ -103,7 +103,7 @@ final class BloodFloor {
                     e->(e instanceof Player || e instanceof Mob) && e.onGround() && !e.isSpectator() && e.isAlive())) {
                 if (soles.size()>128 || Math.abs(e.getY()-m.point().y)>.16) continue;
                 var steps=soles.computeIfAbsent(e,k->new Steps(e.position()));
-                int tint=BloodColor.aged(m.rgb(),age);
+                int tint=BloodColor.aged(BloodColor.deposit(m.rgb(),m.id()),age);
                 steps.rgb=steps.remaining==0 ? tint : BloodColor.mix(steps.rgb,tint,.7);
                 steps.wet=now; steps.remaining=7;
             }

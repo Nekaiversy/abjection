@@ -172,6 +172,7 @@ public final class RagWorld {
             velocity=new Vec3(velocity.x*scale,Math.min(velocity.y,.09),velocity.z*scale);
         }
         var b=w.spawn(e,true,live==null?null:live.segments(),velocity);
+        if(e instanceof Mob) b.physics.collapseQuadruped(origin,e.getUUID().hashCode());
         Blooda.death(e,b);
         if(origin!=null && velocity.horizontalDistanceSqr()<.001){
             Vec3 at=b.bounds().getCenter();
