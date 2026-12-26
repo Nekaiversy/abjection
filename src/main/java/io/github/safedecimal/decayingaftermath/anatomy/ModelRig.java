@@ -26,7 +26,8 @@ public final class ModelRig {
             float[] p=part.pose();
             String path=part.path();
             String parent=path.isEmpty()?null:path.substring(0,path.lastIndexOf('/')<0?0:path.lastIndexOf('/'));
-            Matrix4f base=path.isEmpty()?new Matrix4f(frame):new Matrix4f(transforms.getOrDefault(parent,new Matrix4f(frame)));
+            Matrix4f root=new Matrix4f().rotation(frame);
+            Matrix4f base=path.isEmpty()?root:new Matrix4f(transforms.getOrDefault(parent,root));
             Matrix4f transform=base.translate(p[0]/16,p[1]/16,p[2]/16)
                     .rotateZYX(p[5],p[4],p[3]).scale(p[6],p[7],p[8]);
             String leaf=leaf(path);
