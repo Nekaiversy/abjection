@@ -1,9 +1,8 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import io.github.safedecimal.decayingaftermath.blooda.BloodaClient;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
-import io.github.safedecimal.decayingaftermath.blooda.BloodaClient;
-import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
@@ -19,6 +18,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.component.DataComponents;
@@ -94,14 +94,18 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
             });
             world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
             System.out.println("FRACTURE_JUMP_RECOVERY_CLIENT_PASS");
+            // The medical snapshot and BLooDA marks travel independently. Verify both on the
+            // actual avatar renderer, including the removal packet after a full heal.
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 ServerMedicalSystem.get(player).damage(BodyPart.LEFT_ARM, 4, DamageKind.CUT);
                 ServerMedicalSystem.syncNow(player);
             });
-            context.waitFor(client -> hasArmWound(client));
+            context.waitFor(client -> ClientMedicalState.snapshot().part(BodyPart.LEFT_ARM).bleeding() > 0
+                    && hasLeftArmWound(client), 100);
             world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
-            context.waitFor(client -> !hasArmWound(client));
+            context.waitFor(client -> ClientMedicalState.snapshot().part(BodyPart.LEFT_ARM).bleeding() == 0
+                    && !hasLeftArmWound(client), 100);
             System.out.println("BLOODA_ANATOMICAL_BLEED_CLIENT_PASS");
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
@@ -191,9 +195,12 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 .anyMatch(sound -> sound instanceof DistortedEcho echo && echo.original() == original && engine.isActive(echo));
     }
 
-    private static boolean hasArmWound(Minecraft client) {
-        var state = new AvatarRenderState();
-        BloodaClient.extractSkin(client.player, state);
+    private static boolean hasLeftArmWound(Minecraft client) {
+        var renderer = client.getEntityRenderDispatcher().getRenderer(client.player);
+        var state = (AvatarRenderState) renderer.createRenderState(client.player, 1f);
+        if (BloodaClient.hasSkin(state, BodyPart.RIGHT_ARM)) {
+            throw new AssertionError("Left-arm wound also appeared on the healthy right arm");
+        }
         return BloodaClient.hasSkin(state, BodyPart.LEFT_ARM);
     }
 

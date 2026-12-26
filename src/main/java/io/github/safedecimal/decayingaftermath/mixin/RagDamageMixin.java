@@ -14,6 +14,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 abstract class RagDamageMixin {
+    // Vanilla advances this state only on the client. Reconstruct the gait on the server
+    // from its own movement so a leg does not stay vertical during an authoritative ray cast.
+    @Inject(method="aiStep",at=@At("TAIL"))
+    private void abjection$serverStride(CallbackInfo ci) {
+        LivingEntity entity=(LivingEntity)(Object)this;
+        if(entity.level() instanceof ServerLevel && (entity instanceof Mob || entity instanceof net.minecraft.server.level.ServerPlayer))
+            entity.calculateEntityAnimation(false);
+    }
+
     // Capture armor before vanilla takes equipment out of its slots. AFTER_DEATH is a fallback
     // for mobs whose death path does not call dropAllDeathLoot.
     @Inject(method="die",at=@At(value="INVOKE",

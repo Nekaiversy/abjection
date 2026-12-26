@@ -1,4 +1,4 @@
-# Abjection
+# <img src=".github/abjection.png" width="64" height="64" align="absmiddle" alt=""> Abjection
 
 Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
 

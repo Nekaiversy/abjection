@@ -122,8 +122,7 @@ public final class RagWorld {
                         return;
                     }
                 }
-                b.look=RagBody.Appearance.capture(p,false);
-                b.watchers.clear();
+                b.updateAppearance(RagBody.Appearance.capture(p,false));
             }
         }
     }
@@ -162,11 +161,23 @@ public final class RagWorld {
                 &&level.getGameTime()-old.born<3)return;
         var live=live(e);
         if(live!=null)w.retire(level,live);
-        var b=w.spawn(e,true,live==null?null:live.segments());
+        Vec3 velocity=e.getDeltaMovement();
+        Vec3 origin=source.getSourcePosition();
+        boolean blast=source.is(DamageTypeTags.IS_EXPLOSION);
+        if(origin!=null && !blast){
+            // Vanilla may already have applied knockback to the whole entity before die().
+            // Keep downward momentum, but don't launch every bone with a full melee impulse.
+            double speed=velocity.horizontalDistance();
+            double scale=speed>.16?.16/speed:1;
+            velocity=new Vec3(velocity.x*scale,Math.min(velocity.y,.09),velocity.z*scale);
+        }
+        var b=w.spawn(e,true,live==null?null:live.segments(),velocity);
+        if(e instanceof Mob) b.physics.collapseQuadruped(origin,e.getUUID().hashCode());
         Blooda.death(e,b);
-        if(source.getSourcePosition()!=null){
-            var at=b.bounds().getCenter();
-            b.physics.impulse(at,at.subtract(source.getSourcePosition()).normalize().scale(.18).add(0,.065,0));
+        if(origin!=null && velocity.horizontalDistanceSqr()<.001){
+            Vec3 at=b.bounds().getCenter();
+            if(blast)b.physics.impulse(at,at.subtract(origin).normalize().scale(.18).add(0,.065,0));
+            else b.physics.strike(at,at.subtract(origin),.12);
         }
     }
     public static void endDeath(ServerPlayer p,int entityId) {
@@ -176,8 +187,11 @@ public final class RagWorld {
         }
     }
     private RagBody spawn(LivingEntity entity,boolean dead,List<Segment> prior){
+        return spawn(entity,dead,prior,entity.getDeltaMovement());
+    }
+    private RagBody spawn(LivingEntity entity,boolean dead,List<Segment> prior,Vec3 velocity){
         ServerLevel world=(ServerLevel)entity.level();long now=world.getGameTime();
-        List<Segment> pose=Anatomy.rest(entity,dead);
+        List<Segment> pose=Anatomy.rest(entity);
         if(prior!=null){
             Map<String,Segment> old=new HashMap<>();
             for(var s:prior)old.put(s.name(),s);
@@ -190,7 +204,8 @@ public final class RagWorld {
         boolean player=entity instanceof ServerPlayer;
         int ttl=player?cfg.deathAftermathSeconds*20:cfg.ragdollMobSeconds*20;
         var b=new RagBody(++serial,RagBody.Appearance.capture(entity,dead),
-                new RagPhysics(pose,entity.getDeltaMovement()),now,dead?now+ttl:Long.MAX_VALUE);
+                new RagPhysics(pose,velocity),now,dead?now+ttl:Long.MAX_VALUE);
+        if(prior==null)b.physics.placeAt(entity.getY());
         b.peakY=b.bounds().minY+Math.max(0,entity.fallDistance);
         if(!player){
             long chunk=entity.chunkPosition().pack();
@@ -222,8 +237,7 @@ public final class RagWorld {
         RagBody b=live(e);
         if(b==null||source.getSourcePosition()==null||source.is(DamageTypeTags.IS_EXPLOSION))return;
         Vec3 point=Anatomy.impact(e,source).point();
-        Vec3 direction=point.subtract(source.getSourcePosition()).normalize();
-        b.physics.impulse(point,direction.scale(Math.min(.72,amount*.043)).add(0,.04,0));
+        b.physics.strike(point,point.subtract(source.getSourcePosition()),.065+amount*.009);
     }
     private void punch(ServerPlayer p){
         long now=p.level().getGameTime();
@@ -239,7 +253,7 @@ public final class RagWorld {
                 double hit=s.intersect(eye,ray,best);
                 if(hit<best){target=b;best=hit;}
             }
-        if(target!=null)target.physics.impulse(eye.add(ray.scale(best)),direction.scale(.32).add(0,.12,0));
+        if(target!=null)target.physics.strike(eye.add(ray.scale(best)),direction,.115);
     }
     public static void explosion(ServerExplosion blast){
         Vec3 at=blast.center();double r=blast.radius()*2;
@@ -260,7 +274,7 @@ public final class RagWorld {
     }
     private static void forget(ServerPlayer p,RagBody b){
         if(ServerPlayNetworking.canSend(p,RagFrame.TYPE))
-            ServerPlayNetworking.send(p,new RagFrame(p.level().dimension().identifier(),b.id(),0,null,List.of()));
+            ServerPlayNetworking.send(p,new RagFrame(p.level().dimension().identifier(),b.id(),0,p.level().getGameTime(),null,List.of()));
     }
     private void tick(ServerLevel level) {
         if(byId.isEmpty()){RagSpace.clear(level);return;}
@@ -329,7 +343,7 @@ public final class RagWorld {
                     if(look.mounts()!=b.look.mounts()||!look.equipment().keySet().equals(b.look.equipment().keySet())||
                             look.equipment().entrySet().stream().anyMatch(e->!net.minecraft.world.item.ItemStack.matches(
                                     e.getValue(),b.look.equipment().get(e.getKey())))){
-                        b.look=look;b.watchers.clear();
+                        b.updateAppearance(look);
                     }
                 }
             }
@@ -346,8 +360,8 @@ public final class RagWorld {
     private void broadcast(ServerLevel world,RagBody b,long now,boolean near) {
         int ttl=b.dead()?(int)(b.expires-now):Integer.MAX_VALUE;
         boolean heartbeat=(now+b.id())%80==0;
-        boolean send=ttl==14||heartbeat||(!b.physics.sleeping()||b.lastSent!=b.segments())&&
-                (!b.dead()||now%(near?2:4)==0);
+        // Send moving nearby bodies every tick. Distant corpses keep the low-bandwidth cadence.
+        boolean send=ttl==14||heartbeat||b.lastSent!=b.segments()&&(near||now%4==0);
         RagFrame init=null,delta=null;
         var dim=world.dimension().identifier();
         for(var p:world.players()) {
@@ -359,10 +373,10 @@ public final class RagWorld {
             }
             if(!ServerPlayNetworking.canSend(p,RagFrame.TYPE))continue;
             if(b.watchers.add(viewer)||heartbeat||b.lastSent==null){
-                if(init==null)init=RagFrame.of(dim,b,ttl,true);
+                if(init==null)init=RagFrame.of(dim,b,ttl,now,true);
                 ServerPlayNetworking.send(p,init);
             } else if(send){
-                if(delta==null)delta=RagFrame.of(dim,b,ttl,false);
+                if(delta==null)delta=RagFrame.of(dim,b,ttl,now,false);
                 if(!delta.changes().isEmpty()||ttl<=14)ServerPlayNetworking.send(p,delta);
             }
         }
@@ -381,7 +395,6 @@ public final class RagWorld {
         if(full){
             if(frame.changes().isEmpty())return;
             if(b==null)b=new RagBody(frame.id(),frame.look(),null,now,now+frame.ttl());
-            else b.look=frame.look();
         }
         if(b==null)return;
         b.expires=now+(b.dead()?frame.ttl():180);
@@ -395,7 +408,8 @@ public final class RagWorld {
                 parts.set(c.index(),new Segment(old.name(),old.part(),old.parent(),c.value().center(),old.half(),c.value().rotation()));
             }
         }
-        b.receive(List.copyOf(parts),now);
+        b.receive(List.copyOf(parts),frame.tick(),now);
+        if(full)b.updateAppearance(frame.look());
         w.byId.put(b.id(),b);
         if(!b.dead())w.live.put(b.owner(),b);
     }

@@ -78,11 +78,12 @@ public final class MedicalPanelRenderer {
     private static void extractMonitor(GuiGraphicsExtractor graphics,
             io.github.safedecimal.decayingaftermath.medical.BodySnapshot body, String name, int bpm, String moodOverride) {
         graphics.blit(GuiPipeline.TEXTURED, PANEL, 0, 0, 0f, 0f, 133, 196, 133, 196);
-        text(graphics, name, 6, 4);
-        String firmware = "UNI-HEALTH v2.08";
-        text(graphics, firmware, 3 + (128 - MedicalPanelGlyphs.width(firmware)) / 2, 24);
+        text(graphics, name, 6, 3);
+        // Keep the blood readings visible beneath the name, even during a rhythm alert.
+        String heading = body.racingHeart() ? "RHYTHM ALERT" : "UNI-HEALTH v2.08";
+        text(graphics, heading, 3 + (128 - MedicalPanelGlyphs.width(heading)) / 2, 24,
+                body.racingHeart() ? 0xFFFFA763 : TEXT_COLOR);
         extractReadouts(graphics, body, bpm, moodOverride);
-        if(body.racingHeart()) text(graphics,"RHYTHM ALERT",6,14,0xFFFFA763);
     }
 
     static void extractReadouts(GuiGraphicsExtractor graphics,
@@ -117,6 +118,8 @@ public final class MedicalPanelRenderer {
         double seconds = System.nanoTime() / 1_000_000_000.0;
         for (var readout : CuMedicalGeometry.READOUTS) {
             String value = CuMedicalMonitor.value(body, readout.field(), bpm);
+            if(readout.field().equals("IronText"))value="Fe "+value;
+            if(readout.field().equals("HemoglobinText"))value="Hb "+value;
             if(readout.field().equals("HappinessText")&&moodOverride!=null)value=moodOverride;
             var r = readout.box();
             int x = readout.alignment() == 4 ? r.x()+r.width()-MedicalPanelGlyphs.width(value) : r.x();
@@ -145,6 +148,11 @@ public final class MedicalPanelRenderer {
         var lines = new ArrayList<FormattedCharSequence>();
         lines.add(Component.literal(title).withColor(0x2BE080).getVisualOrderText());
         lines.add(Component.literal(value).getVisualOrderText());
+        if(field.equals("BloodText")||field.equals("BloodFill")) {
+            for(String detail:java.util.List.of("IronText","HemoglobinText"))
+                lines.add(Component.literal(CuMedicalMonitor.label(detail)+" "+CuMedicalMonitor.value(body,detail,bpm))
+                        .withColor(CuMedicalMonitor.critical(body,detail)?0xFF7766:0xFFFFFF).getVisualOrderText());
+        }
         if(field.equals("BleedText"))for(String flow:CuMedicalMonitor.bleedingDetails(body))
             lines.add(Component.literal(flow).getVisualOrderText());
         if(field.equals("Mood")||field.equals("HappinessText")) {

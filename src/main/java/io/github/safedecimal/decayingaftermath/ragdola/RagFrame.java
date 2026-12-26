@@ -14,12 +14,12 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /** Geometry and appearance travel once. Further packets contain only changed segment transforms. */
-record RagFrame(Identifier dimension,int id,int ttl,RagBody.Appearance look,List<Change> changes) implements CustomPacketPayload {
-    static final Type<RagFrame> TYPE=new Type<>(Identifier.fromNamespaceAndPath("abjection","ragdola_v1"));
+record RagFrame(Identifier dimension,int id,int ttl,long tick,RagBody.Appearance look,List<Change> changes) implements CustomPacketPayload {
+    static final Type<RagFrame> TYPE=new Type<>(Identifier.fromNamespaceAndPath("abjection","ragdola_v2"));
     static final StreamCodec<RegistryFriendlyByteBuf,RagFrame> CODEC=CustomPacketPayload.codec(RagFrame::write,RagFrame::read);
     @Override public Type<RagFrame> type(){return TYPE;}
     record Change(int index, Segment value) {}
-    static RagFrame of(Identifier dimension,RagBody body,int ttl,boolean full) {
+    static RagFrame of(Identifier dimension,RagBody body,int ttl,long tick,boolean full) {
         var pose=body.segments();
         var edits=new ArrayList<Change>();
         for(int i=0;i<pose.size()&&ttl>0;i++) {
@@ -30,10 +30,10 @@ record RagFrame(Identifier dimension,int id,int ttl,RagBody.Appearance look,List
             }
             edits.add(new Change(i,s));
         }
-        return new RagFrame(dimension,body.id(),ttl,full?body.look:null,List.copyOf(edits));
+        return new RagFrame(dimension,body.id(),ttl,tick,full?body.look:null,List.copyOf(edits));
     }
     private void write(RegistryFriendlyByteBuf b) {
-        b.writeIdentifier(dimension); b.writeVarInt(id); b.writeVarInt(ttl);
+        b.writeIdentifier(dimension); b.writeVarInt(id); b.writeVarInt(ttl); b.writeVarLong(tick);
         b.writeBoolean(look!=null);
         if(look!=null){
             b.writeUUID(look.owner()); b.writeVarInt(look.entity()); b.writeIdentifier(look.type());
@@ -70,7 +70,7 @@ record RagFrame(Identifier dimension,int id,int ttl,RagBody.Appearance look,List
         return n;
     }
     private static RagFrame read(RegistryFriendlyByteBuf b) {
-        Identifier dimension=b.readIdentifier();int id=b.readVarInt(),ttl=b.readVarInt();
+        Identifier dimension=b.readIdentifier();int id=b.readVarInt(),ttl=b.readVarInt();long tick=b.readVarLong();
         RagBody.Appearance look=null;
         if(b.readBoolean()) {
             UUID owner=b.readUUID();int entity=b.readVarInt();Identifier type=b.readIdentifier();
@@ -99,6 +99,6 @@ record RagFrame(Identifier dimension,int id,int ttl,RagBody.Appearance look,List
                 edits.add(new Change(index,new Segment(name,part,parent,center,half,q)));
             }
         }
-        return new RagFrame(dimension,id,ttl,look,edits);
+        return new RagFrame(dimension,id,ttl,tick,look,edits);
     }
 }

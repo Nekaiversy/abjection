@@ -87,6 +87,12 @@ public final class R15BodyLayer extends RenderLayer<AvatarRenderState,PlayerMode
             }
             pose.pushPose();
             anchor.translateAndRotate(pose);
+            // Match MedicalBodyVoxelLayer: the vanilla shoulder pivot is inset from
+            // the arm centre. Translate the entire chain, including the elbow hinge.
+            if (part.isArm()) {
+                float offset = (slim ? .5f : 1f) / 16;
+                pose.translate(part==BodyPart.LEFT_ARM ? offset : -offset,0,0);
+            }
             draw(segments,pose,collector,render,light);
             pose.popPose();
         }
@@ -112,26 +118,26 @@ public final class R15BodyLayer extends RenderLayer<AvatarRenderState,PlayerMode
                 .addBox(-4,0,-2,8,6,4,new CubeDeformation(.25f)),PartPose.ZERO);
 
         var limbParts=new EnumMap<BodyPart,ModelPart>(BodyPart.class);
-        addLimb(root,BodyPart.RIGHT_ARM,40,16,40,32,x,arm,limbParts);
-        addLimb(root,BodyPart.LEFT_ARM,32,48,48,48,x,arm,limbParts);
-        addLimb(root,BodyPart.RIGHT_LEG,0,16,0,32,-2,4,limbParts);
-        addLimb(root,BodyPart.LEFT_LEG,16,48,0,48,-2,4,limbParts);
+        addLimb(root,BodyPart.RIGHT_ARM,40,16,40,32,x,arm);
+        addLimb(root,BodyPart.LEFT_ARM,32,48,48,48,x,arm);
+        addLimb(root,BodyPart.RIGHT_LEG,0,16,0,32,-2,4);
+        addLimb(root,BodyPart.LEFT_LEG,16,48,0,48,-2,4);
         var baked=LayerDefinition.create(mesh,64,64).bakeRoot();
         for(BodyPart part:BodyPart.values())
             if(part.isLimb()) limbParts.put(part,baked.getChild(part.name().toLowerCase(java.util.Locale.ROOT)));
         return new Geometry(baked.getChild("torso"),limbParts);
     }
 
-    private static void addLimb(PartDefinition root,BodyPart part,int u,int v,int outerU,int outerV,float x,int width,
-            EnumMap<BodyPart,ModelPart> parts) {
+    private static void addLimb(PartDefinition root,BodyPart part,int u,int v,int outerU,int outerV,float x,int width) {
+        float top=part.isArm() ? -2 : 0;
         PartDefinition limb=root.addOrReplaceChild(part.name().toLowerCase(java.util.Locale.ROOT),
                 CubeListBuilder.create(),PartPose.ZERO);
         PartDefinition upper=limb.addOrReplaceChild("upper",CubeListBuilder.create().texOffs(u,v)
-                .addBox(x,-2,-2,width,6,4),PartPose.ZERO);
+                .addBox(x,top,-2,width,6,4),PartPose.ZERO);
         upper.addOrReplaceChild("outer",CubeListBuilder.create().texOffs(outerU,outerV)
-                .addBox(x,-2,-2,width,6,4,new CubeDeformation(.25f)),PartPose.ZERO);
+                .addBox(x,top,-2,width,6,4,new CubeDeformation(.25f)),PartPose.ZERO);
         PartDefinition lower=upper.addOrReplaceChild("lower",CubeListBuilder.create().texOffs(u,v+6)
-                .addBox(x,0,-2,width,4,4),PartPose.offset(0,4,0));
+                .addBox(x,0,-2,width,4,4),PartPose.offset(0,top+6,0));
         lower.addOrReplaceChild("outer",CubeListBuilder.create().texOffs(outerU,outerV+6)
                 .addBox(x,0,-2,width,4,4,new CubeDeformation(.25f)),PartPose.ZERO);
         PartDefinition end=lower.addOrReplaceChild("end",CubeListBuilder.create().texOffs(u,v+10)

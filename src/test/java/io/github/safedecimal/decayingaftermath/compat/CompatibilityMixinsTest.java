@@ -53,18 +53,67 @@ class CompatibilityMixinsTest {
   assertFalse(medical.contains("getHealth("));
   assertTrue(code.contains("!body.dead()) return"));
  }
- @Test void optionalSendDescriptorMatchesByteInspectedNativeApi()throws Exception{
-  var a=annotations("io.github.safedecimal.decayingaftermath.compat.mixin.CruorNetworkCompatMixin");var i=a.get("Lorg/spongepowered/asm/mixin/injection/Inject;").getFirst();
-  assertEquals(List.of("send(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;FZ)V"),i.get("method"));assertEquals(false,i.get("remap"));assertEquals(true,i.get("cancellable"));
+ @Test void bloodTransfersToAnActualDeadRagdollNeverMirroredHp() throws IOException {
+  var calls = new HashSet<String>();
+  try (var in = CompatibilityMixinsTest.class.getResourceAsStream(
+          "/io/github/safedecimal/decayingaftermath/blooda/Blooda.class")) {
+   assertNotNull(in);
+   new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9) {
+    @Override public MethodVisitor visitMethod(int access,String name,String descriptor,String signature,String[] exceptions) {
+     if (!name.equals("death")) return null;
+     return new MethodVisitor(Opcodes.ASM9) {
+      @Override public void visitMethodInsn(int op,String owner,String name,String desc,boolean itf) {
+       calls.add(owner + "." + name);
+      }
+     };
+    }
+   },ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);
+  }
+  assertTrue(calls.contains("io/github/safedecimal/decayingaftermath/ragdola/RagBody.dead"));
+  assertTrue(calls.contains("io/github/safedecimal/decayingaftermath/ragdola/RagBody.id"));
+  assertFalse(calls.stream().anyMatch(c -> c.endsWith(".getHealth")));
  }
- @Test void suppressDuplicateCruorDripWithoutReplacingStainTick()throws Exception{
-  var a=annotations("io.github.safedecimal.decayingaftermath.compat.mixin.CruorBodyBloodCompatMixin");
-  var injections=a.get("Lorg/spongepowered/asm/mixin/injection/Inject;");
-  assertEquals(1,injections.size());
-  var drip=injections.getFirst();
-  assertEquals(List.of("drip(Lnet/minecraft/world/entity/LivingEntity;Lcom/raiiiden/cruor/client/body/BodyBlood$Body;F)V"),drip.get("method"));
-  assertEquals(true,drip.get("cancellable"));
-  assertEquals(false,drip.get("remap"));
-  assertEquals("HEAD",((Map<?,?>)((List<?>)drip.get("at")).getFirst()).get("value"));
+ @Test void optionalSendDescriptorMatchesByteInspectedNativeApi() throws IOException {
+  assertDuplicateSuppression("CruorNetworkCompatMixin",
+          "send(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;FZ)V");
+ }
+ @Test void onlyDuplicateDripsAreCancelledLeavingStainHealingUntouched() throws IOException {
+  assertDuplicateSuppression("CruorBodyBloodCompatMixin",
+          "drip(Lnet/minecraft/world/entity/LivingEntity;Lcom/raiiiden/cruor/client/body/BodyBlood$Body;F)V");
+ }
+ private static void assertDuplicateSuppression(String mixin, String target) throws IOException {
+  String name = "io.github.safedecimal.decayingaftermath.compat.mixin." + mixin;
+  var hooks = annotations(name);
+  assertFalse(hooks.containsKey("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"));
+  var injections = hooks.get("Lorg/spongepowered/asm/mixin/injection/Inject;");
+  assertNotNull(injections);
+  assertEquals(1, injections.size());
+  var inject = injections.getFirst();
+  assertEquals(List.of(target), inject.get("method"));
+  assertEquals(List.of(Map.of("value", "HEAD")), inject.get("at"));
+  assertEquals(false, inject.get("remap"));
+  assertEquals(true, inject.get("cancellable"));
+  assertEquals(0, inject.get("require"));
+
+  var victims = new HashSet<String>();
+  var calls = new HashSet<String>();
+  try (var in = CompatibilityMixinsTest.class.getResourceAsStream("/" + name.replace('.', '/') + ".class")) {
+   assertNotNull(in);
+   new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9) {
+    @Override public MethodVisitor visitMethod(int access,String name,String descriptor,String signature,String[] exceptions) {
+     if (!descriptor.endsWith("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V")) return null;
+     return new MethodVisitor(Opcodes.ASM9) {
+      @Override public void visitTypeInsn(int op,String type) {
+       if (op == Opcodes.INSTANCEOF) victims.add(type);
+      }
+      @Override public void visitMethodInsn(int op,String owner,String name,String desc,boolean itf) {
+       calls.add(owner + "." + name);
+      }
+     };
+    }
+   },ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);
+  }
+  assertEquals(Set.of("net/minecraft/world/entity/player/Player", "net/minecraft/world/entity/Mob"), victims);
+  assertTrue(calls.contains("org/spongepowered/asm/mixin/injection/callback/CallbackInfo.cancel"));
  }
 }

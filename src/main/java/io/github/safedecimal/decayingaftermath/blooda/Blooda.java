@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.blooda;
 
 import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
 import io.github.safedecimal.decayingaftermath.anatomy.Segment;
+import io.github.safedecimal.decayingaftermath.medical.BleedProfile;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.ragdola.RagBody;
@@ -69,6 +70,7 @@ public final class Blooda {
         boolean flesh="flesh".equals(material);
         int kind=injury(source,damage);
         long now=level.getGameTime();
+        int rgb=BloodColor.DEFAULT;
         if (flesh) {
             Vec3 local=s.toLocal(hit.point()), h=s.half();
             Vec3 pos=new Vec3(ratio(local.x,h.x),ratio(local.y,h.y),ratio(local.z,h.z));
@@ -77,17 +79,25 @@ public final class Blooda {
             Track track=f.afterDeath(entity);
             if (track==null) track=f.track(entity);
             if (kind==BURN) track.list.removeIf(w->w.part()==s.part() && w.kind()==BURN);
-            track.list.removeIf(w->w.part()==s.part() && w.bone().isEmpty());
-            int stream=kind==BURN || kind==BRUISE ? 0 : size>=16 ? ARTERY : size>=9 ? VEIN : CAPILLARY;
-            track.add(new Wound(s.name(),s.part(),pos,face,kind,size,stream,stream==0?0:size,0,now));
-            if (entity instanceof ServerPlayer p) track.update(ServerMedicalSystem.get(p).snapshot(),now);
+            BodySnapshot body=entity instanceof ServerPlayer p ? track.snapshot(p,now) : null;
+            int stream=kind==BURN || kind==BRUISE ? 0 : body!=null ? track.hitStream(s.part(),body,now)
+                    : size>=16 && kind!=SCRAPE ? ARTERY : size>=9 ? VEIN : CAPILLARY;
+            if (body!=null && stream==0 && kind==SCRAPE) kind=BRUISE;
+            if (stream!=0) track.list.removeIf(w->w.part()==s.part() && w.bone().isEmpty() && w.stream()==stream);
+            rgb=body==null ? BloodColor.mob(entity,stream) : BloodColor.player(body,body.part(s.part()).externalBleeding());
+            track.add(new Wound(s.name(),s.part(),pos,face,kind,size,stream,stream==0?0:size,0,now,rgb));
+            if (body!=null) track.update(body,now);
             else track.clot(now);
-            if (track.list.isEmpty() || track.list.getLast().pressure()==0) return;
+            // A burst must use this exact contact, even if another wound opened on the same tick.
+            if (stream==0) return;
+            rgb=track.contactTint(pos);
+            if (rgb<0) return;
         } else if ("slime".equals(material)) {
-            f.floor.deposit(hit.point(),size*.003f,SLIME,now);
+            rgb=BloodColor.SLIME;
+            f.floor.deposit(hit.point(),size*.003f,SLIME,now,rgb);
         }
         if (f.sprays.size()<96 && !entity.isInvisible())
-            f.sprays.add(new Burst(hit.point(),hit.normal(),material,size));
+            f.sprays.add(new Burst(hit.point(),hit.normal(),material,size,rgb));
     }
 
     private static double ratio(double v,double h) { return Math.clamp(v/Math.max(.001,h),-1,1); }
@@ -101,7 +111,7 @@ public final class Blooda {
             if (weapon.is(ItemTags.SWORDS) || weapon.is(ItemTags.AXES)) return CUT;
             switch(BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()).getPath()) {
                 case "cave_spider","bee","pufferfish": return PUNCTURE;
-                case "zombie","husk","drowned","zombie_villager","zombified_piglin","wolf","spider",
+                case "zombie","husk","drowned","zombie_villager","zombified_piglin","wolf","spider","vindicator","piglin_brute",
                         "wither_skeleton","phantom","silverfish": return CUT;
             }
         }
@@ -120,7 +130,7 @@ public final class Blooda {
                 if (p.bleeding()>0 || p.openWound() || p.burn()>.05f) {t=field(level).track(player);break;}
             }
         }
-        if (t!=null) t.update(snapshot,level.getGameTime());
+        if (t!=null) t.medical(snapshot,level.getGameTime());
     }
 
     public static void death(LivingEntity entity,RagBody body) {
@@ -158,7 +168,10 @@ public final class Blooda {
         final ArrayList<Wound> list=new ArrayList<>();
         LivingEntity living;
         RagBody dead;
-        int pulse=80;
+        int pulse=80, nextDrip;
+        BodySnapshot lastMedical;
+        int[] increased;
+        long syncedAt,nextCapillary;
         long diedAt;
         boolean dirty=true, drained;
         Subject cached;
@@ -174,32 +187,86 @@ public final class Blooda {
             list.add(w); dirty=true;
         }
         void replace(int i,Wound next) { if (list.set(i,next)!=next) dirty=true; }
+        int contactTint(Vec3 position) {
+            // Wound.flow keeps the contact vector through all replacements.
+            for (int i=list.size()-1;i>=0;i--) {
+                Wound w=list.get(i);
+                if (w.position()==position && w.pressure()>0) return w.rgb();
+            }
+            return -1;
+        }
+        BodySnapshot snapshot(ServerPlayer player,long now) {
+            return lastMedical!=null && syncedAt==now ? lastMedical : ServerMedicalSystem.get(player).snapshot();
+        }
+        // syncBody runs just before hurt. Use the channel that actually increased, including
+        // armour mitigation and medical modifiers, instead of inferring it from wound size.
+        void medical(BodySnapshot snapshot,long now) {
+            if (increased==null) increased=new int[PARTS.length];
+            for (BodyPart part:PARTS) {
+                var p=snapshot.part(part);
+                var prior=lastMedical==null ? BleedProfile.NONE : lastMedical.part(part).externalBleeding();
+                float scale=p.bandaged() && !p.amputated() ? .7f : 1f;
+                var flow=p.externalBleeding();
+                increased[part.ordinal()]=flow.arterial()>scale*prior.arterial() ? ARTERY :
+                        flow.venous()>scale*prior.venous() ? VEIN : flow.capillary()>scale*prior.capillary() ? CAPILLARY : 0;
+            }
+            lastMedical=snapshot;
+            syncedAt=now;
+            update(snapshot,now);
+        }
+        int hitStream(BodyPart part,BodySnapshot body,long now) {
+            if (lastMedical!=null && syncedAt==now) return increased[part.ordinal()];
+            return stream(body.part(part).externalBleeding());
+        }
+        static int stream(BleedProfile flow) {
+            return flow.arterial()>0 ? ARTERY : flow.venous()>0 ? VEIN : flow.capillary()>0 ? CAPILLARY : 0;
+        }
+        static int pressure(BleedProfile flow) {
+            return flow.total()==0 ? 0 : Math.clamp(Math.round(flow.flow()*85),2,24);
+        }
         void update(BodySnapshot snapshot,long now) {
             int rate=dead!=null || snapshot.cardiacArrest()?0:Math.clamp(Math.round(snapshot.bpm()/5)*5,0,250);
             if (rate!=pulse) {pulse=rate;dirty=true;}
             for (BodyPart part : PARTS) {
                 var p=snapshot.part(part);
-                var flow=p.externalBleeding();
-                int stream=p.tourniquet() || p.bleeding()<.001f ? 0 :
-                        flow.arterial()>0 ? ARTERY : flow.venous()>0 ? VEIN : CAPILLARY;
-                int pressure=stream==0?0:Math.clamp(Math.round(flow.flow()*85),2,24);
-                int wrap=p.bandaged()?1+(p.bandageSoak()>=.5f?2:p.bandageSoak()>=.12f||pressure>0?1:0):0;
-                boolean closed=stream==0 && !p.openWound() && p.burn()<.05f;
-                boolean active=false;
+                var flow=p.tourniquet() || p.bleeding()<.001f ? BleedProfile.NONE : p.externalBleeding();
+                int wrap=p.bandaged()?1+(p.bandageSoak()>=.5f?2:p.bandageSoak()>=.12f||flow.total()>0?1:0):0;
+                boolean closed=flow.total()==0 && !p.openWound() && p.burn()<.05f;
+                int fallback=-1;
+                boolean located=false;
+                // Each medical channel belongs to its newest matching contact on this part.
+                // A new scratch must not turn into an older arterial wound on the same arm.
+                float cap=flow.capillary(),vein=flow.venous(),artery=flow.arterial();
                 for (int i=list.size()-1;i>=0;i--) {
                     var w=list.get(i);
                     if (w.part()!=part) continue;
                     if (closed && (p.integrity()>=.999f || now-w.born()>600)) {
-                        list.remove(i); dirty=true; continue;
+                        list.remove(i); dirty=true;
+                        if (fallback>i) fallback--;
+                        continue;
                     }
-                    boolean flows=!active && w.kind()!=BURN && w.kind()!=BRUISE;
-                    replace(i,w.flow(flows ? stream:0,flows ? pressure:0,wrap));
-                    active|=flows;
+                    if (w.bone().isEmpty()) { fallback=i; continue; }
+                    located=true;
+                    BleedProfile channel=BleedProfile.NONE;
+                    if (w.stream()==ARTERY && artery>0) { channel=new BleedProfile(0,0,artery); artery=0; }
+                    if (w.stream()==VEIN && vein>0) { channel=new BleedProfile(0,vein,0); vein=0; }
+                    if (w.stream()==CAPILLARY && cap>0) { channel=new BleedProfile(cap,0,0); cap=0; }
+                    int rgb=channel==BleedProfile.NONE ? w.rgb() : BloodColor.player(snapshot,channel);
+                    replace(i,w.flow(w.stream(),pressure(channel),wrap,rgb));
                 }
                 // Legacy saves, non-combat amputation and environmental damage have no exact contact.
-                if (!active && !closed && (stream>0 || list.stream().noneMatch(w->w.part()==part))) {
+                BleedProfile rest=cap+vein+artery==0 ? BleedProfile.NONE : new BleedProfile(cap,vein,artery);
+                int stream=stream(rest), pressure=pressure(rest);
+                if (fallback>=0 && stream==0 && located) {
+                    list.remove(fallback); dirty=true;
+                } else if (fallback>=0 || !closed && (stream>0 || !located)) {
+                    int rgb=BloodColor.player(snapshot,rest);
+                    if (fallback>=0) {
+                        replace(fallback,list.get(fallback).flow(stream,pressure,wrap,rgb));
+                        continue;
+                    }
                     add(new Wound("",part,new Vec3(0,0,1),Direction.SOUTH,
-                            p.burn()>.05f && stream==0?BURN:SCRAPE,10,stream,pressure,wrap,now));
+                            p.burn()>.05f && stream==0?BURN:SCRAPE,10,stream,pressure,wrap,now,rgb));
                 }
             }
         }
@@ -212,7 +279,8 @@ public final class Blooda {
                 if (age>duration+200) {list.remove(i);dirty=true;continue;}
                 if (w.stream()==0) continue;
                 int force=Math.round(w.size()*Math.max(0,1f-(float)age/duration));
-                replace(i,w.flow(force==0 ? 0:w.stream(),force,0));
+                int rgb=living==null ? w.rgb() : BloodColor.mob(living,w.stream());
+                replace(i,w.flow(force==0 ? 0:w.stream(),force,0,rgb));
                 loss+=force*(w.stream()==ARTERY?.082f:w.stream()==VEIN?.048f:.022f);
             }
             return Math.min(loss,4);
@@ -226,12 +294,21 @@ public final class Blooda {
         }
         Vec3 location() { return dead!=null?dead.bounds().getCenter():living.position(); }
         void drip(Field f,long now) {
-            Wound source=null;
-            for (var w:list) if (w.pressure()>0 && (source==null || w.pressure()>source.pressure())) source=w;
-            if (source==null || f.floor.full() || living!=null && (living.isInWater() || living.isInvisible())) return;
-            if (source.stream()==CAPILLARY && (now+id)%30!=0) return;
-            var s=find(dead!=null?dead.segments():Anatomy.pose(living),source);
-            if (s!=null) f.floor.deposit(source.point(s),.003f+source.pressure()*.0019f,POOL,now);
+            if (f.floor.full() || living!=null && (living.isInWater() || living.isInvisible())) return;
+            // Rotate sources within the existing one-deposit budget, keeping capillary drips slow.
+            List<Segment> pose=null;
+            for (int i=0;i<list.size();i++) {
+                int index=(nextDrip+i)%list.size();
+                Wound source=list.get(index);
+                if (source.pressure()==0 || source.stream()==CAPILLARY && now<nextCapillary) continue;
+                if (pose==null) pose=dead!=null ? dead.segments() : Anatomy.pose(living);
+                var s=find(pose,source);
+                if (s==null) continue;
+                f.floor.deposit(source.point(s),.003f+source.pressure()*.0019f,POOL,now,source.rgb());
+                if (source.stream()==CAPILLARY) nextCapillary=now+30;
+                nextDrip=index+1;
+                break;
+            }
         }
     }
 
@@ -278,7 +355,7 @@ public final class Blooda {
                 if (now-t.diedAt>120) {
                     t.drained=true;
                     for (int i=0;i<t.list.size();i++) {
-                        var w=t.list.get(i); if (w.stream()!=0) t.replace(i,w.flow(0,0,w.dressing()));
+                        var w=t.list.get(i); if (w.stream()!=0) t.replace(i,w.flow(0,0,w.dressing(),w.rgb()));
                     }
                 } else if ((now+t.id)%10==0 && !level.players().isEmpty()) t.drip(this,now);
             }

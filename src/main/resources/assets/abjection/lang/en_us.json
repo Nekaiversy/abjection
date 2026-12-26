@@ -142,7 +142,7 @@
   "abjection.status.remove_tourniquet": " / Shift+RMB: remove tourniquet",
   "abjection.procedure.reusable": "Reusable tool / durability",
   "abjection.procedure.guide.tool": "Drag the tool onto the marked game body region and hold steady. Esc cancels; completed extraction wears the tool once.",
-  "abjection.report.vitals": "Blood %s%%; O2 %s%%; water %s%%; nutrition %s%%; body %s C; load %s%%; red cells %s%%; plasma %s%%",
+  "abjection.report.vitals": "Blood %s%%, O2 %s%%, water %s%%, nutrition %s%%, body %s°C, load %s%%, red cells %s%%, plasma %s%%, iron reserves %s%%, hemoglobin %s%%",
   "abjection.report.part": "%s: tissue %s%%; bleeding %s%%; infection %s%%; %s; %s",
   "abjection.report.fractured": "fractured",
   "abjection.report.no_fracture": "no fracture",

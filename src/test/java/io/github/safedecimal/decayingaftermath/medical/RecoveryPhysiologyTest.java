@@ -100,7 +100,7 @@ class RecoveryPhysiologyTest {
             assertEquals(expected.part(BodyPart.RIGHT_ARM).limb(),read.part(BodyPart.RIGHT_ARM).limb());
             assertEquals(b.writerIndex(),b.readerIndex());}
         finally {b.release();}
-        assertTrue(BodyPayload.TYPE.id().getPath().equals("body_v17"));
+        assertTrue(BodyPayload.TYPE.id().getPath().equals("body_v18"));
     }
     @Test void monitorShowsBrainReserveSeparatelyFromConsciousness() {
         var b=new BodyModel().snapshot().withBrainHealth(.6f);

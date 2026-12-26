@@ -19,10 +19,16 @@ public record Segment(String name, BodyPart part, int parent, Vec3 center, Vec3 
         return new Vec3(v.x + w*a + y*c-z*b, v.y + w*b + z*a-x*c, v.z + w*c + x*b-y*a);
     }
 
+    public double verticalExtent(Quaternionf q, double padding) {
+        double x=q.x, y=q.y, z=q.z, w=q.w;
+        return 2*Math.abs(x*y+z*w)*(half.x+padding) + Math.abs(1-2*(x*x+z*z))*(half.y+padding)
+                + 2*Math.abs(y*z-x*w)*(half.z+padding);
+    }
+
     public AABB bounds() {
         double x = rotation.x, y = rotation.y, z = rotation.z, w = rotation.w;
         double dx = Math.abs(1-2*(y*y+z*z))*half.x + 2*Math.abs(x*y-z*w)*half.y + 2*Math.abs(x*z+y*w)*half.z;
-        double dy = 2*Math.abs(x*y+z*w)*half.x + Math.abs(1-2*(x*x+z*z))*half.y + 2*Math.abs(y*z-x*w)*half.z;
+        double dy = verticalExtent(rotation,0);
         double dz = 2*Math.abs(x*z-y*w)*half.x + 2*Math.abs(y*z+x*w)*half.y + Math.abs(1-2*(x*x+y*y))*half.z;
         return AABB.ofSize(center, 2*dx, 2*dy, 2*dz);
     }

@@ -13,8 +13,27 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         int acquiredPhobiasMask, int acquiredDislikesMask,
         OrganSnapshot organs, float carriedMassKg, float carryingCapacityKg,
         int nightMonsterKills, boolean nyctophobiaOvercome, float combatMoraleBonus,
-        float nightCombatConfidence, float recentCombatSuffering) {
+        float nightCombatConfidence, float recentCombatSuffering,
+        float iron, float hemoglobin) {
     public static final float DEFAULT_BODY_MASS_KG=75;
+    /** Legacy bodies have normal iron reserves and fully supplied red cells. */
+    public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
+            float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
+            float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
+            float bodyMassKg, float radiationGy, float bloodLostLiters,
+            float moodReserve, DepressionType depression, float antidepressant, float anxiolytic,
+            float therapyProgress, int moodFactors, float ptsdLoad, int rememberedDeaths, boolean ptsdFlashback,
+            int acquiredPhobiasMask, int acquiredDislikesMask, OrganSnapshot organs,
+            float carriedMassKg, float carryingCapacityKg,
+            int nightMonsterKills, boolean nyctophobiaOvercome, float combatMoraleBonus,
+            float nightCombatConfidence, float recentCombatSuffering) {
+        this(hydration,nutrition,temperature,fatigue,toxin,plasma,redCells,antibiotic,stimulant,antagonist,
+                coagulant,internalBleeding,lungFunction,encumbrance,gutInfection,bodyMassKg,radiationGy,bloodLostLiters,
+                moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
+                ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
+                organs,carriedMassKg,carryingCapacityKg,nightMonsterKills,nyctophobiaOvercome,combatMoraleBonus,
+                nightCombatConfidence,recentCombatSuffering,1,redCells);
+    }
     public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
             float toxin, float plasma, float redCells, float antibiotic, float stimulant, float antagonist,
             float coagulant, float internalBleeding, float lungFunction, float encumbrance, float gutInfection,
@@ -64,7 +83,7 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
                 moodReserve,depression,antidepressant,anxiolytic,therapyProgress,moodFactors,
                 ptsdLoad,rememberedDeaths,ptsdFlashback,acquiredPhobiasMask,acquiredDislikesMask,
                 state,carriedMassKg,carryingCapacityKg,nightMonsterKills,nyctophobiaOvercome,combatMoraleBonus,
-                nightCombatConfidence,recentCombatSuffering);
+                nightCombatConfidence,recentCombatSuffering,iron,hemoglobin);
     }
 
     public SurvivalSnapshot(float hydration, float nutrition, float temperature, float fatigue,
@@ -117,6 +136,7 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
         hydration=range(hydration,0,1); nutrition=range(nutrition,0,1);
         temperature=range(temperature,25,45); fatigue=range(fatigue,0,1);
         toxin=range(toxin,0,3); plasma=range(plasma,0,1); redCells=range(redCells,0,1);
+        iron=range(iron,0,1); hemoglobin=range(hemoglobin,0,redCells);
         antibiotic=range(antibiotic,0,3); stimulant=range(stimulant,0,3);
         antagonist=range(antagonist,0,3); coagulant=range(coagulant,0,3);
         internalBleeding=range(internalBleeding,0,6); lungFunction=range(lungFunction,0,1);
@@ -148,8 +168,8 @@ public record SurvivalSnapshot(float hydration, float nutrition, float temperatu
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
     /** Chest-wide impairment and side-specific damage are distinct, including in legacy saves. */
     public float ventilation() { return lungFunction * organs.lungFunction(); }
-    /** Saline can improve perfusion, but cannot recreate lost erythrocytes. */
-    public float oxygenDelivery() { return Math.min(1,bloodVolume()/.5f)*Math.min(1,redCells/.5f)*ventilation()*organs.cardiacFunction(); }
+    /** Saline can improve perfusion, but cannot recreate lost hemoglobin. */
+    public float oxygenDelivery() { return Math.min(1,bloodVolume()/.5f)*Math.min(1,hemoglobin/.5f)*ventilation()*organs.cardiacFunction(); }
     public float thermalStress() { return Math.clamp((Math.abs(temperature-37)-1)/4,0,1); }
     private static float range(float v,float min,float max) {
         if (!Float.isFinite(v)) throw new IllegalArgumentException("Non-finite survival state");

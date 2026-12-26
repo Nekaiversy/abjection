@@ -68,11 +68,12 @@ class SuicideCommandTest {
         assertTrue(server.contains("body.setHeadBlownOff(true)"));
         assertTrue(server.contains("\"headgib\""));
 
-        var root = Path.of("src/main/java/io/github/safedecimal/decayingaftermath");
-        assertTrue(Files.readString(root.resolve("ragdola/RagWorld.java")).contains("Anatomy.rest(entity,dead)"));
-        String pose = Files.readString(root.resolve("anatomy/PlayerPose.java"));
-        assertTrue(pose.contains("corpse && player instanceof ServerPlayer server && ServerMedicalSystem.get(server).headBlownOff()"));
-        assertTrue(pose.indexOf("headBlownOff()") < pose.indexOf("add(\"head\""));
+        String rig = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/anatomy/PlayerPose.java"));
+        assertTrue(rig.contains("headMissing = body != null && body.headBlownOff()"));
+        assertTrue(rig.contains("if (!headMissing) add(\"head\",BodyPart.HEAD"));
+        String ragdoll = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/ragdola/RagWorld.java"));
+        assertTrue(ragdoll.contains("List<Segment> pose=Anatomy.rest(entity)"));
+        assertTrue(ragdoll.contains("pose=pose.stream().map"), "prior pose must not restore missing parts");
     }
 
     @Test

@@ -78,8 +78,10 @@ public final class RagClient {
         if(mc.hitResult!=null&&mc.hitResult.getType()!=HitResult.Type.MISS)
             range=Math.min(range,eye.distanceTo(mc.hitResult.getLocation()));
         Vec3 ray=p.getLookAngle().scale(range);
-        for(var body:RagSpace.near(level,new AABB(eye,eye.add(ray)).inflate(.01)))
-            if(body.dead())for(var s:body.segments())if(s.intersect(eye,ray,1)<=1)return true;
+        // This runs only on the attack edge. A moving body can already be outside its
+        // displayed bounds in the simulation grid. The server still verifies range and walls.
+        for(var body:RagWorld.bodies(level))
+            if(body.dead())for(var s:body.visiblePose())if(s.intersect(eye,ray,1)<=1)return true;
         return false;
     }
     public static Vec3 camera(Minecraft mc,DeltaTracker delta){

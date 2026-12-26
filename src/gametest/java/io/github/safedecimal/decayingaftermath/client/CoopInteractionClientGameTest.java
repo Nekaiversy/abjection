@@ -1,12 +1,13 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import com.mojang.authlib.GameProfile;
+import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
-import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
-import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
+import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
+import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
-import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
+import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.List;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -75,20 +76,27 @@ public final class CoopInteractionClientGameTest implements FabricClientGameTest
                     }
                 });
                 context.takeScreenshot("coop-gaze-white-outline");
-                world.getServer().runOnServer(server -> {
-                    ServerMedicalSystem.get(patient).adminSetMode(
-                            io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode.UNCONSCIOUS);
+                int serial = world.getServer().computeOnServer(server -> {
+                    ServerMedicalSystem.get(patient).adminSetMode(BodySnapshot.Mode.UNCONSCIOUS);
                     ServerMedicalSystem.syncNow(patient);
+                    var body = RagWorld.live(patient);
+                    if (body == null || body.dead()) throw new AssertionError("No live RAgDOLA body after collapse");
+                    return body.id();
                 });
-                verifyRagdollTarget(context, patient);
+                verifyRagdollTarget(context, patient.getId(), serial);
                 world.getServer().runOnServer(server -> {
                     ServerMedicalSystem.healFully(patient);
-                    ServerMedicalSystem.syncNow(patient);
+                    if (RagWorld.live(patient) != null) throw new AssertionError("Healing left the patient in RAgDOLA");
+                    // RAgDOLA moved the player with the pelvis. Restore the standing gaze fixture.
                     patient.setPos(.5, 99, 3);
                 });
                 context.getInput().lookAt(0, 0);
-                context.waitFor(c -> c.level.getEntity(patient.getId()) instanceof Player player
-                        && RagWorld.live(player) == null && CoopInteractionClient.target(c) == player);
+                context.waitFor(c -> {
+                    if (!(c.level.getEntity(patient.getId()) instanceof Player player)) return false;
+                    var visual = ClientMedicalVisuals.forLiving(player);
+                    return RagWorld.live(player) == null && visual != null && !visual.collapsed()
+                            && CoopInteractionClient.target(c) == player;
+                });
                 context.getInput().holdKey(options -> options.keyInventory);
                 try {
                     context.waitFor(c -> thought().active());
@@ -139,23 +147,36 @@ public final class CoopInteractionClientGameTest implements FabricClientGameTest
         }
     }
 
-    private static void verifyRagdollTarget(ClientGameTestContext context, ServerPlayer patient) {
-        context.waitFor(c -> c.level.getEntity(patient.getId()) instanceof Player player
-                && RagWorld.live(player) != null);
-        context.waitTicks(35);
-        context.runOnClient(c -> {
-            var player = (Player)c.level.getEntity(patient.getId());
+    private static void verifyRagdollTarget(ClientGameTestContext context, int patientId, int serial) {
+        context.waitFor(c -> {
+            if (!(c.level.getEntity(patientId) instanceof Player player)) return false;
             var body = RagWorld.live(player);
-            if (body == null || body.dead() || !body.owner().equals(patient.getUUID()))
-                throw new AssertionError("Missing live medical ragdoll for patient");
-            var chest = body.segments().stream().filter(s -> s.name().equals("upper_torso")).findFirst().orElseThrow();
-            c.player.lookAt(Anchor.EYES, chest.center());
+            var visual = ClientMedicalVisuals.forLiving(player);
+            return body != null && body.id() == serial && !body.dead() && body.appearance().entity() == patientId
+                    && visual != null && visual.collapsed() && visual.ragdollSerial() == serial;
+        });
+        // Aim at the simulated pelvis once the body has fallen, not the old standing eye height.
+        context.waitTicks(30);
+        var delta = context.computeOnClient(c -> {
+            if (!(c.level.getEntity(patientId) instanceof Player player))
+                throw new AssertionError("Remote patient disappeared during the fall");
+            var body = RagWorld.live(player);
+            if (body == null || body.id() != serial) throw new AssertionError("Lost the patient's live RAgDOLA body");
+            return body.segments().getFirst().center().subtract(c.player.getEyePosition());
+        });
+        context.getInput().lookAt((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)),
+                (float) Math.toDegrees(Math.atan2(-delta.y, delta.horizontalDistance())));
+        context.runOnClient(c -> {
+            if (!(c.level.getEntity(patientId) instanceof Player player))
+                throw new AssertionError("Remote ragdoll player disappeared from the client level");
             c.hitResult = null;
             var eye = c.player.getEyePosition();
-            if (Anatomy.clip(player, eye, eye.add(c.player.getViewVector(1).scale(4))) == null)
-                throw new AssertionError("No hit on the patient's physical segments");
+            var end = eye.add(c.player.getViewVector(1).scale(Math.sqrt(CoopInteractionClient.REACH_SQUARED)));
+            var hit = Anatomy.clip(player, eye, end);
+            if (hit == null || !RagWorld.pose(player).contains(hit.segment()))
+                throw new AssertionError("Gaze failed to hit a physical RAgDOLA segment");
             if (CoopInteractionClient.target(c) != player)
-                throw new AssertionError("RagDOLA body did not resolve to the original patient");
+                throw new AssertionError("RAgDOLA segment did not resolve to its original patient");
             CoopInteractionClient.clearFeedback();
         });
         context.takeScreenshot("coop-ragdoll-target-indicator");
@@ -169,10 +190,8 @@ public final class CoopInteractionClientGameTest implements FabricClientGameTest
             context.getInput().releaseKey(options -> options.keyInventory);
         }
         context.waitTicks(10);
-        context.runOnClient(c -> {
-            CoopInteractionClient.clearFeedback();
-        });
-        System.out.println("REAL_COOP_RAGDOLL_TARGET_PASS: native_part_hit;original_player_resolution;hidden_player_entity_fallback;inventory_key_cancelled");
+        context.runOnClient(c -> CoopInteractionClient.clearFeedback());
+        System.out.println("REAL_COOP_RAGDOLL_TARGET_PASS: ragdola_serial;physical_segment_hit;original_player_resolution;inventory_key_cancelled");
     }
 
     private static CinematicThought thought() {
