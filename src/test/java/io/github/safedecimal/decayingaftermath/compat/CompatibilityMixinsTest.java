@@ -46,22 +46,25 @@ class CompatibilityMixinsTest {
   var a=annotations("io.github.safedecimal.decayingaftermath.mixin.PlayerBodyMixin");assertFalse(a.containsKey("Lorg/spongepowered/asm/mixin/injection/Redirect;"));
   var w=a.get("Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;");assertNotNull(w);assertEquals(List.of("actuallyHurt"),w.getFirst().get("method"));
  }
- @Test void nativeFatalFlagUsesActualBodyDeathNeverMirroredHp()throws Exception{
-  Set<String> calls=new HashSet<>();Set<String> fields=new HashSet<>();
-  try(InputStream in=CompatibilityMixinsTest.class.getResourceAsStream("/io/github/safedecimal/decayingaftermath/compat/OptionalMedicalCompatibility.class")){
-   assertNotNull(in);new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9){@Override public MethodVisitor visitMethod(int access,String name,String descriptor,String signature,String[] exceptions){if(!name.equals("emitCruorHit"))return null;return new MethodVisitor(Opcodes.ASM9){@Override public void visitMethodInsn(int op,String owner,String name,String desc,boolean itf){calls.add(owner+"."+name);}@Override public void visitFieldInsn(int op,String owner,String name,String desc){fields.add(owner+"."+name);}};}},ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);
-  }
-  assertTrue(fields.contains("io/github/safedecimal/decayingaftermath/medical/BodySnapshot$Mode.DEAD"));assertTrue(calls.contains("io/github/safedecimal/decayingaftermath/medical/BodySnapshot.mode"));
-  assertFalse(calls.stream().anyMatch(c->c.endsWith(".getHealth")));
+ @Test void bloodaChecksActualBodyDeathNeverMirroredHp()throws Exception{
+  var code=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/io/github/safedecimal/decayingaftermath/blooda/Blooda.java"));
+  var medical=code.substring(code.indexOf("void medical("),code.indexOf("void death("));
+  assertTrue(medical.contains("snapshot.mode()==BodySnapshot.Mode.DEAD"));
+  assertFalse(medical.contains("getHealth("));
+  assertTrue(code.contains("!body.dead()) return"));
  }
  @Test void optionalSendDescriptorMatchesByteInspectedNativeApi()throws Exception{
   var a=annotations("io.github.safedecimal.decayingaftermath.compat.mixin.CruorNetworkCompatMixin");var i=a.get("Lorg/spongepowered/asm/mixin/injection/Inject;").getFirst();
   assertEquals(List.of("send(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;FZ)V"),i.get("method"));assertEquals(false,i.get("remap"));assertEquals(true,i.get("cancellable"));
  }
- @Test void onlyNativeBleedFallbackReadsAreWrappedStainHealingIsPreserved()throws Exception{
-  var a=annotations("io.github.safedecimal.decayingaftermath.compat.mixin.CruorBodyBloodCompatMixin");var w=a.get("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;").getFirst();
-  assertEquals(List.of("tick(Lnet/minecraft/client/multiplayer/ClientLevel;JLnet/minecraft/world/phys/Vec3;)V"),w.get("method"));
-  List<?> ats=(List<?>)w.get("at");assertEquals(2,ats.size());assertEquals(0,((Map<?,?>)ats.get(0)).get("ordinal"));assertEquals(2,((Map<?,?>)ats.get(1)).get("ordinal"));
-  for(Object at:ats)assertEquals("Lnet/minecraft/world/entity/LivingEntity;getHealth()F",((Map<?,?>)at).get("target"));
+ @Test void suppressDuplicateCruorDripWithoutReplacingStainTick()throws Exception{
+  var a=annotations("io.github.safedecimal.decayingaftermath.compat.mixin.CruorBodyBloodCompatMixin");
+  var injections=a.get("Lorg/spongepowered/asm/mixin/injection/Inject;");
+  assertEquals(1,injections.size());
+  var drip=injections.getFirst();
+  assertEquals(List.of("drip(Lnet/minecraft/world/entity/LivingEntity;Lcom/raiiiden/cruor/client/body/BodyBlood$Body;F)V"),drip.get("method"));
+  assertEquals(true,drip.get("cancellable"));
+  assertEquals(false,drip.get("remap"));
+  assertEquals("HEAD",((Map<?,?>)((List<?>)drip.get("at")).getFirst()).get("value"));
  }
 }

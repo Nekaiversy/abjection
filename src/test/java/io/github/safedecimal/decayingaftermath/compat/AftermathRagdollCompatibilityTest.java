@@ -11,16 +11,21 @@ class AftermathRagdollCompatibilityTest {
         assertEquals(1200,AftermathRagdollCompatibility.lifetime(-1));
         assertEquals(73200,AftermathRagdollCompatibility.lifetime(Integer.MAX_VALUE));
     }
-    @Test void corpseRegistrationUsesDeadPacketNotLiveRagdollAndKeepsItsOriginalAppearance() throws Exception {
-        String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/compat/AftermathRagdollCompatibility.java"));
-        assertTrue(code.contains("getMethod(\"copy\")"));
-        assertTrue(code.contains("getMethod(\"register\",LivingEntity.class,packet,int.class)"));
-        assertFalse(code.contains("getMethod(\"registerLive\""));
+    @Test void deathReplacesLiveBodyAndCapturesAppearanceBeforeBackpackDrop() throws Exception {
+        var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath");
+        String hook=Files.readString(root.resolve("mixin/AftermathDeathMixin.java"));
+        assertTrue(hook.contains("RagWorld.death("));
+        assertTrue(hook.indexOf("RagWorld.death(")<hook.indexOf("ServerBackpackSystem.dropOnDeath("));
+        String code=Files.readString(root.resolve("ragdola/RagWorld.java"));
+        assertTrue(code.contains("if(live!=null)w.retire(level,live)"));
+        assertTrue(code.contains("w.spawn(e,true,live==null?null:live.segments())"));
+        assertTrue(code.contains("RagBody.Appearance.capture(entity,dead)"));
+        assertTrue(code.contains("Blooda.death(e,b)"));
     }
-    @Test void nativePendingBodiesNeverCreateDuplicateDefaultPlayer() throws Exception {
+    @Test void nativeBodyReplacesFallbackWithoutDuplication() throws Exception {
         String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/AftermathClient.java"));
-        assertTrue(code.contains("nativeBody || io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility.ragdollifiedSupported()"));
-        assertTrue(code.contains("removeCorpse(client); return;"));
+        assertTrue(code.contains("ClientMedicalRagdolls.pinDeath(state.corpseId(),victim)"));
+        assertTrue(code.replace("\r","").contains("if (nativeBody) {\n            removeCorpse(client); return;"));
     }
     @Test void internalNullToDeathScreenPathIsGatedNotOnlyExplicitScreenArguments() throws Exception {
         String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/mixin/AftermathGuiMixin.java"));

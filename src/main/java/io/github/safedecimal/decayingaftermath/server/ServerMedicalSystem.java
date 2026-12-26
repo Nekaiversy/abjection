@@ -121,7 +121,7 @@ public final class ServerMedicalSystem {
             LAST_SOURCE.remove(player);
             MOB_RECOVERY.remove(player);
             CARRIED_MASS.remove(player);SLEEP_TICKS.remove(player);FALL_TRACKERS.remove(player);
-            io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
+            io.github.safedecimal.decayingaftermath.ragdola.RagWorld.release(player);
         });
     }
 
@@ -139,7 +139,8 @@ public final class ServerMedicalSystem {
         syncBody(player, get(player).snapshot());
     }
     private static void syncBody(ServerPlayer player, BodySnapshot snapshot) {
-        io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.update(player, snapshot);
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.medical(player,snapshot);
+        io.github.safedecimal.decayingaftermath.blooda.Blooda.medical(player,snapshot);
         syncHandler.accept(player, snapshot);
         io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.sync(player, snapshot);
     }
@@ -154,6 +155,7 @@ public final class ServerMedicalSystem {
     }
 
     public static boolean canAct(ServerPlayer player) {
+        if (io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(player)!=null) return false;
         if (ServerLifeSystem.exhausted(player)) return false;
         if (ServerAftermathSystem.active(player)) return false;
         if (player.isCreative() || player.isSpectator()) return true;
@@ -253,7 +255,7 @@ public final class ServerMedicalSystem {
         io.github.safedecimal.decayingaftermath.network.MedicalNetwork.cancelProcedures(player);
         io.github.safedecimal.decayingaftermath.network.DefibNetwork.cancelFor(player);
         io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
-        io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.release(player);
         player.removeAllEffects();player.clearFire();player.setTicksFrozen(0);
         player.deathTime = 0; player.hurtTime = 0;
         player.setAirSupply(player.getMaxAirSupply());player.resetFallDistance();
@@ -337,6 +339,7 @@ public final class ServerMedicalSystem {
         }
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
         applyDamageToPart(player, hit, source, mitigated);
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.hurt(player,source,mitigated);
         return mitigated;
     }
 
@@ -525,6 +528,8 @@ public final class ServerMedicalSystem {
         else model.survival().mental().setBerserkMood(false);
         ServerCombatMorale.observeSuffering(model);
         BodySnapshot snapshot = model.snapshot();
+        if (snapshot.mode() != Mode.DEAD)
+            ServerBackpackSystem.tick(player, CARRIED_MASS.get(player), snapshot.survival().carryingCapacityKg());
         float bodyTemp = snapshot.survival().temperature();
         if (bodyTemp <= 35.5f && !player.isInPowderSnow) {
             int targetFrozen = Math.round(Math.clamp((35.5f - bodyTemp) / 5.5f, 0f, 1f) * player.getTicksRequiredToFreeze());
@@ -764,44 +769,31 @@ public final class ServerMedicalSystem {
     }
 
     private record BodyHit(BodyPart part, TorsoRegion region, int site) {
-        BodyHit(BodyPart part,TorsoRegion region) { this(part,region,LimbState.JOINT); }
-        BodyHit(BodyPart part,double height) { this(part,TorsoRegion.UNKNOWN,LimbState.site(part,height)); }
-        BodyHit(BodyPart part) { this(part, TorsoRegion.UNKNOWN); }
+        BodyHit(BodyPart part) { this(part,TorsoRegion.UNKNOWN,LimbState.UNKNOWN); }
     }
 
     private static BodyHit resolveHit(ServerPlayer player, DamageSource source) {
         if (source.is(DamageTypeTags.DAMAGES_HELMET)) return new BodyHit(BodyPart.HEAD);
-        Entity direct = source.getDirectEntity(); AABB box = player.getBoundingBox(); Vec3 hit = null;
-        if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null)
-            hit = box.inflate(.15).clip(direct.oldPosition(), direct.position()).orElse(direct.position());
-        Entity attacker = source.getEntity();
-        if (hit == null && attacker != null) {
-            if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(get(player).snapshot())) {
-                return new BodyHit(BodyPart.values()[player.getRandom().nextInt(BodyPart.values().length)]);
-            }
-            if (attacker.getBbHeight() < 1.15f) {
-                int r = player.getRandom().nextInt(4);
-                return new BodyHit(r == 0 ? BodyPart.TORSO : (r <= 2 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG));
-            }
-            Vec3 eye = attacker.getEyePosition();
-            hit = box.clip(eye, eye.add(attacker.getLookAngle().scale(6))).orElse(null);
-            if (hit == null) hit = new Vec3(attacker.getX(), Math.clamp(eye.y, box.minY, box.maxY), attacker.getZ());
+        if (source.getEntity()==null && !source.is(DamageTypeTags.IS_PROJECTILE)) return new BodyHit(BodyPart.TORSO);
+        var hit = io.github.safedecimal.decayingaftermath.anatomy.Anatomy.impact(player,source);
+        var bone = hit.segment();
+        Vec3 local = bone.toLocal(hit.point());
+        if (bone.part()==BodyPart.TORSO) {
+            var region = bone.name().equals("upper_torso")
+                    ? (local.x >= 0 ? TorsoRegion.LEFT_CHEST : TorsoRegion.RIGHT_CHEST)
+                    : (local.x >= 0 ? TorsoRegion.LEFT_ABDOMEN : TorsoRegion.RIGHT_ABDOMEN);
+            return new BodyHit(BodyPart.TORSO,region,LimbState.UNKNOWN);
         }
-        if (hit == null) return new BodyHit(BodyPart.TORSO);
-        double relativeHeight = Math.clamp((hit.y - box.minY) / Math.max(.01, box.maxY - box.minY), 0, 1);
-        double yaw = Math.toRadians(player.getYRot());
-        double side = (hit.x - player.getX()) * Math.cos(yaw) + (hit.z - player.getZ()) * Math.sin(yaw);
-        if (relativeHeight > .80) return new BodyHit(BodyPart.HEAD);
-        if (relativeHeight < .42) return new BodyHit(side >= 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG,relativeHeight);
-        if (Math.abs(side) > (box.maxX - box.minX) * .30)
-            return new BodyHit(side >= 0 ? BodyPart.LEFT_ARM : BodyPart.RIGHT_ARM,relativeHeight);
-        if (attacker != null && !source.is(DamageTypeTags.IS_PROJECTILE)) {
-            int roll = player.getRandom().nextInt(10);
-            if (roll < 2) return new BodyHit(BodyPart.LEFT_ARM,relativeHeight);
-            if (roll < 4) return new BodyHit(BodyPart.RIGHT_ARM,relativeHeight);
-            if (roll == 4 && attacker.getBbHeight() >= 2.2f) return new BodyHit(BodyPart.HEAD);
-        }
-        return new BodyHit(BodyPart.TORSO, TorsoRegion.fromHit(relativeHeight,side));
+        // The hinge spans one skin pixel on either side, even when the limb is bent or horizontal.
+        int site = switch (bone.name()) {
+            case "left_thigh","right_thigh","left_upper_arm","right_upper_arm" ->
+                    local.y <= -bone.half().y * 2 / 3 ? LimbState.JOINT : LimbState.UPPER;
+            case "left_shin","right_shin","left_lower_arm","right_lower_arm" ->
+                    local.y >= bone.half().y * .5 ? LimbState.JOINT : LimbState.LOWER;
+            case "left_hand","right_hand","left_foot","right_foot" -> LimbState.END;
+            default -> LimbState.UNKNOWN;
+        };
+        return new BodyHit(bone.part(),TorsoRegion.UNKNOWN,site);
     }
 
     public static void save(ServerPlayer player, ValueOutput output) {

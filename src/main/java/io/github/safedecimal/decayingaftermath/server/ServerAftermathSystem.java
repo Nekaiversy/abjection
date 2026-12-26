@@ -78,7 +78,6 @@ public final class ServerAftermathSystem {
             if (session!=null && !session.finishing) {
                 session.pendingRespawn=false;
                 rebindConnection(player);
-                io.github.safedecimal.decayingaftermath.compat.AftermathRagdollCompatibility.retainDeath(oldPlayer,session.remainingTicks);
                 ServerMedicalSystem.restoreAfterDeath(player);
                 hold(player,session); sync(player,session,true);
                 sendHealth(player);
@@ -160,6 +159,7 @@ public final class ServerAftermathSystem {
     }
     private static void finish(ServerPlayer player, Session session,boolean respawnAtSpawn) {
         session.finishing=true;
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.endDeath(player,session.corpseId);
         SESSIONS.remove(player.getUUID());LIVE_MOOD.remove(player.getUUID());
         ServerMedicalSystem.restoreAfterDeath(player);
         player.setCamera(player);player.setLastClientInput(Input.EMPTY);

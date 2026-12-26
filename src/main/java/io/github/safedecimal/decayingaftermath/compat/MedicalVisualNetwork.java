@@ -24,7 +24,7 @@ public final class MedicalVisualNetwork {
         boolean collapse = posture == MedicalCollapsePolicy.Posture.COLLAPSED || posture == MedicalCollapsePolicy.Posture.SLEEPING;
         var payload = new MedicalVisualPayload(victim.getId(), victim.getUUID(), Math.clamp(bleeding, 0, 6),
                 snapshot.mode() == BodySnapshot.Mode.DEAD, parts,
-                collapse ? MedicalRagdollCompatibility.bodySerial(victim) : 0,
+                collapse && io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(victim)!=null ? io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(victim).id() : 0,
                 posture.ordinal(), flags);
         var watchers = MedicalVisualAudience.select(PlayerLookup.tracking(victim), victim,
                 watcher -> ServerPlayNetworking.canSend(watcher, MedicalVisualPayload.TYPE));

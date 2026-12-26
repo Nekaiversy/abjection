@@ -31,7 +31,7 @@ public final class MedicalBleedOrigins {
         }
         return last;
     }
-    /** Rest-pose part centres derived from shipped Ragdollified LimbAnchors.localOffset. */
+    /** Legacy rest-pose offsets for six-zone medical data. */
     public static double[] restOffset(BodyPart part) {
         return switch (part) {
             case HEAD -> new double[]{0, 1.825, 0};

@@ -68,8 +68,7 @@ public abstract class PlayerBodyMixin {
         if ((Object) this instanceof ServerPlayer player) {
             if (player.isInvulnerableTo(level, source)) return;
             try (var scope = MedicalDamageContext.begin(player, source)) {
-                float delivered = ServerMedicalSystem.applyIncomingHit(player, level, source, unmitigatedAmount);
-                MedicalDamageContext.captureCruorHit(player, source, delivered);
+                ServerMedicalSystem.applyIncomingHit(player, level, source, unmitigatedAmount);
                 scope.complete();
             }
         } else original.call(level, source, unmitigatedAmount);

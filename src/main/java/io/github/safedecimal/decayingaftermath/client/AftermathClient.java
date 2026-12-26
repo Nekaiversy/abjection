@@ -160,9 +160,7 @@ public final class AftermathClient {
     private static void maintainCorpse(Minecraft client) {
         boolean nativeBody=ClientMedicalRagdolls.pinDeath(state.corpseId(),victim);
         if (corpseLevel!=client.level) { corpse=null; corpseLevel=client.level; }
-        // A streamed native body may still be queued on the physics thread. Never show
-        // a duplicate flat player while Ragdollified is present.
-        if (nativeBody || io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility.ragdollifiedSupported()) {
+        if (nativeBody) {
             removeCorpse(client); return;
         }
         if (corpse!=null && !corpse.isRemoved()) return;
@@ -229,7 +227,6 @@ public final class AftermathClient {
     }
     private static void reset(Minecraft client) {
         if (music!=null) music.close(); music=null;
-        if (state!=null && victim!=null) {ClientMedicalRagdolls.unpinDeath(state.corpseId(),victim);ClientMedicalRagdolls.detachDeathCamera();}
         removeCorpse(client); corpseLevel=null;
         if (previousCamera!=null) client.options.setCameraType(previousCamera);
         if(client.player!=null) client.setCameraEntity(client.player);

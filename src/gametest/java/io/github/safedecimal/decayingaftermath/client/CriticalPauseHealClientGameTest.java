@@ -40,7 +40,11 @@ public final class CriticalPauseHealClientGameTest implements FabricClientGameTe
                 dirty.treat(BodyPart.LEFT_ARM,TreatmentKind.FENTANYL,1);dirty.poison(1);dirty.irradiate(2);
                 p.addEffect(new MobEffectInstance(MobEffects.POISON,600));p.setRemainingFireTicks(200);p.setTicksFrozen(100);
                 p.getFoodData().setFoodLevel(5);p.getFoodData().setSaturation(0);
-                commands.performPrefixedCommand(p.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER), "heal");
+                var result=new java.util.concurrent.atomic.AtomicInteger();
+                var admin=p.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER)
+                        .withCallback((success,value)->result.set(success?value:0));
+                commands.performPrefixedCommand(admin,"heal");
+                if(result.get()!=1)throw new AssertionError("Admin heal failed");
                 var b=ServerMedicalSystem.get(p).snapshot();
                 if(b.mode()!=BodySnapshot.Mode.CONSCIOUS||b.blood()!=1||b.oxygen()!=1||b.brainHealth()!=1||b.energy()!=1||b.drug()!=0||b.pain()!=0||b.survival().toxin()!=0||b.survival().radiationGy()!=0)throw new AssertionError("Medical state not clean");
                 for(var part:b.parts())if(part.integrity()!=1||part.bleeding()!=0||part.infection()!=0||part.burn()!=0||part.fractured()||part.foreignBody()||part.tourniquet())throw new AssertionError("Wound state not clean");

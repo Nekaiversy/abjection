@@ -11,7 +11,8 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.EntityHitResult;
+import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
+import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ClipContext;
@@ -72,27 +73,22 @@ public final class CoopInteractionClient {
                 || !ClientPlayNetworking.canSend(CoopCareNetwork.Inspect.TYPE)) return null;
 
         Vec3 eye = client.player.getEyePosition();
+        Vec3 rayEnd = eye.add(client.player.getViewVector(1).normalize().scale(Math.sqrt(REACH_SQUARED)));
         Selection best = null;
-        if (client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof Player player
-                && validPlayer(client, player) && client.player.distanceToSqr(player) <= REACH_SQUARED
-                && client.player.hasLineOfSight(player)) {
-            double distance = eye.distanceTo(hit.getLocation());
-            if (distance <= Math.sqrt(REACH_SQUARED)) best = new Selection(player, false, distance);
-        }
-
-        Vec3 direction = client.player.getViewVector(1.0F).normalize();
-        Vec3 rayEnd = eye.add(direction.scale(Math.sqrt(REACH_SQUARED) + .5));
         for (Player player : client.level.players()) {
-            if (!validPlayer(client, player)) continue;
-            var hit = io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls
-                    .aimedPart(player, eye, rayEnd, Math.sqrt(REACH_SQUARED));
-            if (hit == null || best != null && hit.distance() >= best.distance()) continue;
-            Vec3 contact = eye.add(direction.scale(hit.distance()));
-            HitResult obstruction = client.level.clip(new ClipContext(eye, contact,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, client.player));
-            if (obstruction.getType() == HitResult.Type.BLOCK
-                    && CoopRagdollAim.blockedBefore(hit.distance(), eye.distanceTo(obstruction.getLocation()))) continue;
-            best = new Selection(player, true, hit.distance());
+            if (!validPlayer(client,player)) continue;
+            var body = RagWorld.live(player);
+            var bounds = body == null ? player.getBoundingBox().inflate(.75*player.getScale()) : body.bounds();
+            if (!bounds.contains(eye) && bounds.clip(eye,rayEnd).isEmpty()) continue;
+            var hit = Anatomy.clip(player,eye,rayEnd);
+            if (hit == null) continue;
+            double distance = eye.distanceTo(hit.point());
+            if (distance>Math.sqrt(REACH_SQUARED) || best != null && best.distance() <= distance) continue;
+            var obstruction = client.level.clip(new ClipContext(eye,hit.point(),
+                    ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,client.player));
+            if (obstruction.getType()==HitResult.Type.BLOCK
+                    && CoopRagdollAim.blockedBefore(distance,eye.distanceTo(obstruction.getLocation()))) continue;
+            best = new Selection(player,body!=null,distance);
         }
         return best;
     }
@@ -103,7 +99,7 @@ public final class CoopInteractionClient {
     }
 
     public static boolean highlight(Entity entity) {
-        return entity != null && entity == target(Minecraft.getInstance());
+        return entity instanceof Player && entity == target(Minecraft.getInstance());
     }
 
     public static void extractTargetHint(GuiGraphicsExtractor graphics) {

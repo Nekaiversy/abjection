@@ -5,10 +5,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 
-/** Source lock surrounding vanilla/Cruor's original, single post-mitigation HP write. */
+/** Source lock surrounding vanilla's original, single post-mitigation HP write. */
 public final class MedicalDamageContext {
     private static final DeferredHitContext<ServerPlayer, DamageSource> CHAIN =
-            new DeferredHitContext<>(OptionalMedicalCompatibility::emitCruorHit);
+            new DeferredHitContext<>(hit -> {});
     private MedicalDamageContext() {}
     public static DeferredHitContext<ServerPlayer, DamageSource>.Frame begin(ServerPlayer player, DamageSource source) {
         ServerMedicalSystem.get(player); // Ensure first-hit health interception is ready too.

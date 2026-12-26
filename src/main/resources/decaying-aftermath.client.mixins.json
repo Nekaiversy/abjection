@@ -4,6 +4,11 @@
   "package": "io.github.safedecimal.decayingaftermath.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "RagMaterialAccessor",
+    "RagMaterialAccessor$Setup",
+    "RagMaterialAccessor$Texture",
+    "RagSubmitMixin",
+    "PartHitboxDebugMixin",
     "ConditionHeartsMixin",
     "MedicalInventoryOpenMixin",
     "CoopInventoryKeyMixin",

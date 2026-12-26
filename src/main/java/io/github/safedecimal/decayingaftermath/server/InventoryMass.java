@@ -12,7 +12,7 @@ import net.minecraft.world.item.component.ContainerComponent;
 public final class InventoryMass {
     private InventoryMass(){ }
     public static float carried(Player player) {
-        float total=0;
+        float total=ServerBackpackSystem.shellMass(player);
         // Slot 0 is a preview of the crafting result, NOT an additional owned item.
         for(int i=1;i<player.inventoryMenu.slots.size();i++)total+=mass(player.inventoryMenu.getSlot(i).getItem(),0);
         total+=mass(player.containerMenu.getCarried(),0);
@@ -21,7 +21,7 @@ public final class InventoryMass {
     /** Whole-stack kilograms, including native container, bundle and loaded projectile contents. */
     public static float mass(ItemStack stack) { return mass(stack,0); }
     public static float mass(ItemStack stack,int depth) {
-        if(stack.isEmpty())return 0;
+        if(stack.isEmpty()||stack.getItem() instanceof BriefcaseItem)return 0;
         SurvivalConfig c=SurvivalConfig.get();
         float total=stack.getCount()*ItemMassPolicy.unitMass(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
                 stack.getItem() instanceof BlockItem,c.blockMass,c.ordinaryItemMass,c.itemMass);

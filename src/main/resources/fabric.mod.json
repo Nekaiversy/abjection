@@ -32,8 +32,6 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "voicechat": "*",
-    "cruor": "*",
-    "ragdollified": "*"
+    "voicechat": "*"
   }
 }

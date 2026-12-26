@@ -1,5 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client.mixin;
 
+import io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.world.entity.player.Player;
@@ -12,6 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Removes vanilla hearts and hunger bar from the hotbar; shifts armor and air bubbles down cleanly. */
 @Mixin(Hud.class)
 public abstract class ConditionHeartsMixin {
+    @Inject(method={"extractHotbarAndDecorations","extractChat","extractCrosshair"}, at=@At("HEAD"), cancellable=true)
+    private void abjection$clearInventoryBackdrop(GuiGraphicsExtractor g, CallbackInfo ci) {
+        if (Minecraft.getInstance().gui.screen() instanceof FieldInventoryScreen) ci.cancel();
+    }
     @Inject(method = "extractHearts", at = @At("HEAD"), cancellable = true)
     private void abjection$hideHearts(GuiGraphicsExtractor graphics, Player player,
             int left, int top, int rowHeight, int regenerationIndex, float maxHealth,

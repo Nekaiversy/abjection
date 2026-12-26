@@ -94,13 +94,53 @@ public final class MedicalStatusIcons {
     public static List<Placement> placements(BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box) {
         return placements(part,box,false);
     }
-    static List<Placement> placements(BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box,boolean reserveCenter) {
+    private static List<Icon> conditions(BodySnapshot.PartSnapshot part) {
         List<Icon> icons=new ArrayList<>();Icon bleed=bleeding(part),infection=infection(part);
         if(bleed!=null)icons.add(bleed);
         if(part.fractured())icons.add(new Icon("fracture",21,32));
         else if(part.dislocated())icons.add(new Icon("dislocated",21,32));
         if(infection!=null)icons.add(infection);
         Icon protection=disinfection(part);if(protection!=null)icons.add(protection);
+        return icons;
+    }
+    private static Placement place(BodySnapshot.PartSnapshot part, Icon icon, int x, int y, int size) {
+        int tint=icon.name().startsWith("infection_")?infectionColor(part)
+                :icon.name().equals("fracture")?fractureColor(part)
+                :icon.name().equals("dislocated")?dislocationColor(part)
+                :icon.name().equals("disinfected")?disinfectionColor(part):bleedingColor(part);
+        return new Placement(icon,x,y,size,tint);
+    }
+    /** Align the old wound glyphs with the trailing edge of the label. Short rows use one line. */
+    static List<Placement> plateIcons(BodySnapshot.PartSnapshot part, MinecraftBodyLayout.Box box) {
+        var icons=conditions(part);
+        if (icons.isEmpty()) return List.of();
+        int rows=box.height()>=16 && icons.size()>1 ? 2 : 1;
+        int columns=(icons.size()+rows-1)/rows;
+        int gap=box.height()>=16 ? 2 : 1;
+        int size=Math.min(13,(box.height()-2*gap-(rows-1)*gap)/rows);
+        // A short co-op callout may put all four symbols in a single row.
+        // Leave at least half of its width for the injury description.
+        int strip=box.width()/2-3;
+        size=Math.min(size,Math.max(1,(strip+gap)/columns-gap));
+        int pitch=size+gap;
+        int x=box.x()+box.width()-3-columns*pitch+gap;
+        int y=box.y()+(box.height()-rows*pitch+gap)/2;
+        var result=new ArrayList<Placement>(icons.size());
+        for(int i=0;i<icons.size();i++) {
+            result.add(place(part,icons.get(i),x+i%columns*pitch+size/2,y+i/columns*pitch+size/2,size));
+        }
+        return result;
+    }
+    /** Return the width left for the text, preserving the border and the bleed sprite's shadow. */
+    static int plate(GuiGraphicsExtractor g,BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box) {
+        var icons=plateIcons(part,box);
+        if(icons.isEmpty())return box.width();
+        drawPlacements(g,part,icons);
+        var first=icons.getFirst();
+        return first.x()-first.size()/2-box.x()+1;
+    }
+    static List<Placement> placements(BodySnapshot.PartSnapshot part,MinecraftBodyLayout.Box box,boolean reserveCenter) {
+        var icons=conditions(part);
         int count=icons.size(),size=Math.min(13,Math.max(1,Math.min(box.width(),box.height())));
         if(count==0)return List.of();
         int cx=box.x()+box.width()/2,cy=box.y()+box.height()/2;
@@ -139,12 +179,7 @@ public final class MedicalStatusIcons {
                 x+=(index%columns*2-rowColumns+1)*(size+2)/2;
                 y+=(row*2-rows+1)*(size+2)/2;
             }
-            Icon icon=icons.get(index);
-            int tint=icon.name().startsWith("infection_")?infectionColor(part)
-                    :icon.name().equals("fracture")?fractureColor(part)
-                    :icon.name().equals("dislocated")?dislocationColor(part)
-                    :icon.name().equals("disinfected")?disinfectionColor(part):bleedingColor(part);
-            result.add(new Placement(icon,x,y,size,tint));
+            result.add(place(part,icons.get(index),x,y,size));
         }
         return List.copyOf(result);
     }
@@ -153,7 +188,10 @@ public final class MedicalStatusIcons {
     }
     static void body(GuiGraphicsExtractor graphics, BodySnapshot.PartSnapshot part, MinecraftBodyLayout.Box box,
             boolean reserveCenter) {
-        for(var p:placements(part,box,reserveCenter)) {
+        drawPlacements(graphics,part,placements(part,box,reserveCenter));
+    }
+    private static void drawPlacements(GuiGraphicsExtractor graphics,BodySnapshot.PartSnapshot part,List<Placement> placements) {
+        for(var p:placements) {
             int color=p.color();
             if(p.icon().name().startsWith("bleeding_")) {
                 float ratio=p.size()/(float)Math.max(p.icon().width(),p.icon().height());

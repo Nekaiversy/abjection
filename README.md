@@ -9,11 +9,41 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / F
 
 Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
 
+## RAgDOLA and BLooDA
+
+Use `/ragdoll` without operator permissions to fall, then press **Space** to try to get up. You need enough clearance, health and support. The camera retains your perspective. **F3+B** toggles the colored segment outlines. Hits always use the body segments. BLooDA uses existing player physiology, adds bleeding to mobs and synchronizes pools and footprints. Update both server and clients.
+
+[Manual scenarios and physics limits](docs/RAGDOLA_MANUAL_RU.md) · [Anatomy profiles](docs/ANATOMY.md) · [Wounds and decals](docs/BLOODA.md)
+
+## Backpack and controls
+
+Survival players start with a backpack worn separately from chest armor. It unlocks 27 slots in addition to the nine hotbar positions. Death drops the loaded pack even with `keepInventory` enabled. Recover it or craft another with leather in both outer columns and string, an iron nugget and string down the middle.
+
+- Press **E** and hover over a body part, label or organ. Lines connect each status label to its body part. The medical monitor sits on the left, crafting and recipes on the right.
+- Hold **left click** on the torso and drag sideways or click **Turn to pack**. Scroll down for the rear view and up for the front. **Left click** the pack to toggle storage. **Right click** to remove it into a free hotbar position. Use the pack in hand or drag it from the hotbar onto the torso to equip it.
+- Drag armor onto the body. Right click a body part to remove equipment. Use the arms for the offhand. The stone hotbar appears only inside the inventory. Scroll to rotate a held item.
+- Drag supplies or tools onto the body to treat an injury in place. Hold **left click** on the bandage or pressure dressing roll and move it clockwise around the limb. Scrolling cannot wind the dressing. Press **Esc** to return to the body. Scroll to aim the spray and right click when the target is green. Align the blade with the guide and hold left click while sawing back and forth. Shift + scroll changes the joint before the first cut.
+- At or above 150% of current carrying capacity, the pack has a 0.25% chance to tear each second and spill its contents.
+- `/enableoldinventory` restores the previous layout with storage locked until a pack is worn. `/disableoldinventory` restores the 3D view. `/enable2dsystem` toggles the legacy procedures.
+
+A critical injury makes both the affected area and its label flash red and white, even while the pointer is elsewhere. The right edge of the label shows wound and treatment icons. The head in the details panel uses the patient's skin during co-op care.
+
+### G-Man’s briefcase
+
+Use `/give @s abjection:gman_briefcase` with operator permissions or find it under **Tools & Utilities** in Creative. There is no recipe or loot drop. Right click with the case in hand to open it.
+
+- Open the 3D inventory with **E**. In Creative or the legacy inventory, use **Sneak + Inventory** (default **Shift + E**). Drag the case from the hotbar onto a green target on your torso or the outside of either leg. Remove your backpack first if you want the back mount.
+- Left click a worn case to open it. Right click to return it to a free hotbar slot. Rotate the character to reach the back.
+- The arrows switch between pages of 45 slots. Advance past the last page to start a new one. The counter tracks the current and last pages. Each slot holds up to 1,000 matching items. Left click for a normal stack, right click for one item, or Shift-click for as much as fits. The case and its contents add no weight.
+- Click the model in the case window to see the other side. Its storage is saved in the world. Copying an initialized case in Creative preserves its storage ID. Use a fresh item for independent storage.
+
+GitHub Actions exercises the inventory in a generated world at GUI scales 2, 3 and 4.
+
 ## Features
 
 - **Voices and breathing.** Exertion, low oxygen and injuries trigger spatial voice cues. The voice follows the player's UUID, with a female voice available in sound settings. The field of view follows the breathing cycle.
 - **Combat confidence.** Defeating hostile mobs temporarily improves mood. Night victories in darkness gradually overcome nyctophobia. Light and enclosed rooms with no monsters inside prevent darkness stress. Walls, windows and closed doors keep monsters outside from causing fear. Injuries slow progress, which persists across deaths.
-- **Medical hand.** Cursor position controls hand tilt. Shift and the mouse wheel adjust wrist rotation in the inventory and during treatment.
+- **Medical hand.** Cursor position controls hand tilt. Shift + scroll adjusts wrist rotation in the legacy inventory and during treatment. During 3D amputation, use Shift + middle drag to rotate the wrist.
 - **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).
 - **Interactive treatment procedures**: bandaging, pressure dressings, splints, tourniquets, antiseptic sprays, local anesthetics, tweezers extraction, chest drains, blood/saline bags, syringes, and AED / manual defibrillators.
 - **Fracture recovery**: about 2 minutes in active survival play with a splint, or 4 without, when the limb can heal. A tourniquet or severe complications can pause recovery. Hover the injured limb in the medical inventory to see its progress.
@@ -39,7 +69,7 @@ Co-op friends, queued requests, and 33 separate inventory and treatment permissi
 
 The client and server should use the same mod version.
 
-The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integrations were verified for Minecraft 26.3. Those old ports are not automatically enabled on 26.4.1; integration requires separately verified compatible versions. Abjection itself does not require them. Injury and breathing sounds can be replaced in a resource pack.
+Injury and breathing sounds can be replaced in a resource pack.
 
 ## Build
 
@@ -64,6 +94,8 @@ The built JAR is written to `build/libs/`. Run the test suite with:
 ```
 
 Use `gradlew.bat test` on Windows.
+
+To test the inventory in Minecraft, run `./gradlew -PbackpackClientTest runClientGameTest`. For BLooDA and RAgDOLA, use `./gradlew -PbloodRagClientTest runClientGameTest`.
 
 ## Contributing
 
@@ -90,9 +122,11 @@ git commit -m "Refresh project README"
 git push origin neku
 ```
 
-CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
+CI builds and tests every push and pull request targeting `main` and `neku`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
 
 Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<branch>/v<VERSION>-<full commit SHA>`. Their JAR names include the branch and short commit SHA. These prereleases do not replace the latest stable release.
+
+For `raiver`, the private CI repository checks out the full commit SHA on GitHub-hosted runners. It builds the mod, runs JUnit and release policy tests, and exercises the client on OpenGL and Vulkan. Once these checks pass, we publish the JAR here under `raiver/v<VERSION>-<full SHA>`.
 
 GitHub Releases is shared by all branches. New release titles begin with `[main]`, `[neku]`, or `[raiver]`; development build titles also include the short commit SHA. Open **All releases** or a branch link above to find development prereleases: **Latest** points to the stable `main` release.
 

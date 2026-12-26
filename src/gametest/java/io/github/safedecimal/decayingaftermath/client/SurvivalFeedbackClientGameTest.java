@@ -2,15 +2,15 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
-import io.github.safedecimal.decayingaftermath.compat.CruorVisualCompatibility;
-import io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility;
+import io.github.safedecimal.decayingaftermath.blooda.BloodaClient;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
+import io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -65,6 +65,7 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 if (!body.treat(leg, TreatmentKind.SPLINT, 1)) throw new AssertionError("Could not splint the broken leg");
             });
             context.waitFor(client -> client.player.getAttributeValue(Attributes.JUMP_STRENGTH) < normalJump, 100);
+            double injuredJump = context.computeOnClient(client -> client.player.getAttributeValue(Attributes.JUMP_STRENGTH));
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 var body = ServerMedicalSystem.get(player);
@@ -75,31 +76,33 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 }
                 ServerMedicalSystem.syncNow(player);
             });
-            context.waitFor(client -> Math.abs(client.player.getAttributeValue(Attributes.JUMP_STRENGTH) - normalJump) < 1e-6, 100);
+            // The bone heals first. Residual muscle damage still reduces the jump impulse.
+            context.waitFor(client -> {
+                var body = ClientMedicalState.snapshot();
+                double expected = client.player.getAttribute(Attributes.JUMP_STRENGTH).getBaseValue()
+                        * (1 - (1 - SurvivalMovementPolicy.legMuscleFunction(body)) * .5);
+                double actual = client.player.getAttributeValue(Attributes.JUMP_STRENGTH);
+                return !body.part(leg).fractured() && actual > injuredJump && Math.abs(actual - expected) < .001;
+            }, 100);
             context.runOnClient(client -> {
                 var motion = client.player.getDeltaMovement();
                 client.player.jumpFromGround();
-                if (client.player.getDeltaMovement().y < normalJump - 1e-6) {
+                if (client.player.getDeltaMovement().y < client.player.getAttributeValue(Attributes.JUMP_STRENGTH) - 1e-6) {
                     throw new AssertionError("Healed leg still limits the actual jump impulse");
                 }
                 client.player.setDeltaMovement(motion);
             });
             world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
             System.out.println("FRACTURE_JUMP_RECOVERY_CLIENT_PASS");
-            if (OptionalMedicalCompatibility.cruorSupported()) {
-                world.getServer().runOnServer(server -> {
-                    var player = server.getPlayerList().getPlayers().getFirst();
-                    ServerMedicalSystem.get(player).damage(BodyPart.LEFT_ARM, 4, DamageKind.CUT);
-                    ServerMedicalSystem.syncNow(player);
-                });
-                context.waitFor(client -> nativeBleeding(client.player.getId()) > 0);
-                context.runOnClient(client -> {
-                    if (!CruorVisualCompatibility.usesNativeBleeding(client.level)) throw new AssertionError("Cruor bridge didn't acquire this level");
-                });
-                world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
-                context.waitFor(client -> nativeBleeding(client.player.getId()) <= 0);
-                System.out.println("CRUOR_ANATOMICAL_BLEED_CLIENT_PASS");
-            }
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                ServerMedicalSystem.get(player).damage(BodyPart.LEFT_ARM, 4, DamageKind.CUT);
+                ServerMedicalSystem.syncNow(player);
+            });
+            context.waitFor(client -> hasArmWound(client));
+            world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
+            context.waitFor(client -> !hasArmWound(client));
+            System.out.println("BLOODA_ANATOMICAL_BLEED_CLIENT_PASS");
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 var survival = ServerMedicalSystem.get(player).survival();
@@ -188,19 +191,10 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 .anyMatch(sound -> sound instanceof DistortedEcho echo && echo.original() == original && engine.isActive(echo));
     }
 
-    private static float nativeBleeding(int playerId) {
-        try {
-            Object bodyBlood = Class.forName("com.raiiiden.cruor.client.ClientBlood").getField("BODIES").get(null);
-            var bodies = bodyBlood.getClass().getDeclaredField("bodies");
-            bodies.setAccessible(true);
-            Object body = ((Map<?, ?>)bodies.get(bodyBlood)).get(playerId);
-            if (body == null) return 0;
-            var value = body.getClass().getDeclaredField("bleed");
-            value.setAccessible(true);
-            return value.getFloat(body);
-        } catch (ReflectiveOperationException exception) {
-            throw new AssertionError(exception);
-        }
+    private static boolean hasArmWound(Minecraft client) {
+        var state = new AvatarRenderState();
+        BloodaClient.extractSkin(client.player, state);
+        return BloodaClient.hasSkin(state, BodyPart.LEFT_ARM);
     }
 
     private static boolean sprintGate(LocalPlayer player) {

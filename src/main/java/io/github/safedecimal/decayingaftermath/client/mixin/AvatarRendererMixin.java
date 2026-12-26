@@ -5,6 +5,11 @@ import io.github.safedecimal.decayingaftermath.client.AmputationRenderState;
 import io.github.safedecimal.decayingaftermath.client.ClientMedicalState;
 import io.github.safedecimal.decayingaftermath.client.MedicalBodyVoxelLayer;
 import io.github.safedecimal.decayingaftermath.client.R15BodyLayer;
+import io.github.safedecimal.decayingaftermath.client.Backpack3dRenderer;
+import io.github.safedecimal.decayingaftermath.client.BriefcaseRenderer;
+import io.github.safedecimal.decayingaftermath.medical.SurvivalItems;
+import io.github.safedecimal.decayingaftermath.server.ServerBriefcases;
+import io.github.safedecimal.decayingaftermath.server.ServerBackpackSystem;
 import io.github.safedecimal.decayingaftermath.compat.ClientMedicalVisuals;
 import io.github.safedecimal.decayingaftermath.compat.MedicalVisualPayload;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
@@ -34,13 +39,21 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & net.
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void abjection$addVoxelMedicalLayer(EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
+        io.github.safedecimal.decayingaftermath.client.RagPlayerMesh.equipment(context.getEquipmentAssets());
         this.addLayer(new MedicalBodyVoxelLayer(this, slim));
         this.addLayer(new R15BodyLayer(this, slim));
+        this.addLayer(new Backpack3dRenderer(this));
+        this.addLayer(new BriefcaseRenderer(this));
     }
 
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("TAIL"))
     private void abjection$extractAmputation(AvatarlikeEntity entity, AvatarRenderState state, float partialTick, CallbackInfo ci) {
+        io.github.safedecimal.decayingaftermath.blooda.BloodaClient.extractSkin(entity,state);
+        state.setData(Backpack3dRenderer.WORN, entity instanceof net.minecraft.world.entity.player.Player player
+                && ServerBackpackSystem.hasBackpack(player));
+        BriefcaseRenderer.extract(state, entity instanceof net.minecraft.world.entity.player.Player owner
+                ? ServerBriefcases.worn(owner) : 0, SurvivalItems.GMAN_BRIEFCASE);
         var visual = ClientMedicalVisuals.forLiving(entity);
         if (visual == null) {
             state.setData(AmputationRenderState.MISSING_LIMBS, -1);

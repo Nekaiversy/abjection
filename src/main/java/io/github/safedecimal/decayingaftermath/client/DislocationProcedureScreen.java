@@ -4,13 +4,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
-import io.github.safedecimal.decayingaftermath.client.DislocationMotion;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.network.CoopCareNetwork;
 import io.github.safedecimal.decayingaftermath.network.MedicalActionPayload;
 import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -21,6 +19,7 @@ import org.lwjgl.sdl.SDLMouse;
 public final class DislocationProcedureScreen extends Screen {
     private static final int VIRTUAL_SIZE = 1048;
     private final Screen previous;
+    private FieldProcedureView fieldView;
     private final BodyPart part;
     private final DislocationMotion motion;
     private final boolean care;
@@ -58,9 +57,17 @@ public final class DislocationProcedureScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     @Override protected void init() {
-        scale = Math.max(.20f, Math.min(1f, Math.min((width - 24f) / VIRTUAL_SIZE, (height - 40f) / VIRTUAL_SIZE)));
-        ox = (int) ((width - VIRTUAL_SIZE * scale) / 2);
-        oy = (int) ((height - VIRTUAL_SIZE * scale) / 2);
+        if (previous instanceof FieldInventoryScreen field) {
+            fieldView = new FieldProcedureView(field.layout());
+            // DislocationMotion allows x in [-500,900], including a 500-unit initial displacement.
+            scale = field.layout().scale()*240/1500;
+            ox = Math.round(field.layout().sx(275) - (VIRTUAL_SIZE/2f+200)*scale);
+            oy = Math.round(field.layout().sy(128) - VIRTUAL_SIZE/2f*scale);
+        } else {
+            scale = Math.max(.20f, Math.min(1f, Math.min((width - 24f) / VIRTUAL_SIZE, (height - 40f) / VIRTUAL_SIZE)));
+            ox = (int) ((width - VIRTUAL_SIZE * scale) / 2);
+            oy = (int) ((height - VIRTUAL_SIZE * scale) / 2);
+        }
         if (!started) {
             started = true;
             send(MedicalActionPayload.BEGIN);
@@ -113,7 +120,7 @@ public final class DislocationProcedureScreen extends Screen {
     }
 
     @Override public void mouseMoved(double x, double y) {
-        mouseX = Math.clamp((x - ox) / scale - VIRTUAL_SIZE / 2.0, -524, 524);
+        mouseX = Math.clamp((x - ox) / scale - VIRTUAL_SIZE / 2.0, -524, fieldView==null?524:924);
         mouseY = Math.clamp(VIRTUAL_SIZE / 2.0 - (y - oy) / scale, -524, 524);
     }
 
@@ -121,8 +128,13 @@ public final class DislocationProcedureScreen extends Screen {
         boolean shift=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)||InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
         return HandAxisRotation.shared().scroll(vertical,shift)||super.mouseScrolled(x,y,horizontal,vertical);
     }
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        mouseMoved(event.x(),event.y());
+        return holding;
+    }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        mouseMoved(event.x(),event.y());
         if (event.button() == SDLMouse.SDL_BUTTON_LEFT) holding = true;
         return true;
     }
@@ -133,22 +145,24 @@ public final class DislocationProcedureScreen extends Screen {
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
-        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY(); float partialTick=graphics.partialTicks();
-        extractTransparentBackground(graphics);
+        if (fieldView==null) extractTransparentBackground(graphics);
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         int mouseX=graphics.mouseX(), mouseY=graphics.mouseY(); float partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        if (fieldView!=null) fieldView.clip(graphics);
         graphics.pose().pushMatrix();
         graphics.pose().translate(ox, oy);
         graphics.pose().scale(scale, scale);
-        graphics.fill(110, 300, 938, 760, 0xE90B0D0F);
-        graphics.outline(110, 300, 828, 460, 0xFF686D71);
-        graphics.fill(111, 301, 937, 342, 0xFF17191B);
-        graphics.text(font, Component.translatable("abjection.dislocation.title"), 132, 316, 0xFFF0F0F0, true);
-        graphics.text(font, Component.translatable("abjection.dislocation.part", Component.translatable(part.translationKey())),
-                132, 353, 0xFFCACACA, false);
-        graphics.text(font, Component.translatable("abjection.dislocation.guide"), 132, 378, 0xFFB8B8B8, false);
+        if (fieldView==null) {
+            graphics.fill(110, 300, 938, 760, 0xE90B0D0F);
+            graphics.outline(110, 300, 828, 460, 0xFF686D71);
+            graphics.fill(111, 301, 937, 342, 0xFF17191B);
+            graphics.text(font, Component.translatable("abjection.dislocation.title"), 132, 316, 0xFFF0F0F0, true);
+            graphics.text(font, Component.translatable("abjection.dislocation.part", Component.translatable(part.translationKey())),
+                    132, 353, 0xFFCACACA, false);
+            graphics.text(font, Component.translatable("abjection.dislocation.guide"), 132, 378, 0xFFB8B8B8, false);
+        }
 
         var finish = DislocationMotion.finish();
         double finishX = VIRTUAL_SIZE / 2.0 + finish.x();
@@ -159,6 +173,17 @@ public final class DislocationProcedureScreen extends Screen {
         graphics.outline((int) finishX - 36, (int) finishY - 20, 72, 40, 0x805B6268);
 
         int percent = (int) Math.round(motion.remainingPercent());
+        if (fieldView!=null) {
+            drawHand(graphics, VIRTUAL_SIZE / 2.0 + ProcedureToolPose.interpolate(previousHandX,handX,partialTick),
+                VIRTUAL_SIZE / 2.0 - ProcedureToolPose.interpolate(previousHandY,handY,partialTick),holding);
+            graphics.pose().popMatrix();
+            graphics.disableScissor();
+            fieldView.notes(graphics,font,getTitle(),part,Component.translatable("abjection.dislocation.guide"),
+                    Component.translatable("abjection.dislocation.remaining",percent),1-percent/100f,
+                    motion.pain()>DislocationMotion.MAX_PAIN?Component.translatable("abjection.procedure.guide.steady"):null,
+                    Component.translatable("abjection.procedure.cancel"));
+            return;
+        }
         graphics.centeredText(font, Component.translatable("abjection.dislocation.remaining", percent).getString(), 524, 705,
                 motion.pain() > DislocationMotion.MAX_PAIN ? 0xFFE47B7B : 0xFFE7E7E7);
         graphics.fill(300, 726, 748, 734, 0xFF303336);
@@ -171,6 +196,12 @@ public final class DislocationProcedureScreen extends Screen {
     }
 
     private static void drawBone(GuiGraphicsExtractor graphics, double x, double y, int color) {
+        if (New3dSystem.enabled() && color==0xFFFFFFFF) {
+            var group=new InventoryScene.Group();
+            group.model(ProcedureModels.BONE,Backpack3dRenderer.ATLAS,50,32,0,96,-18,20,0);
+            group.render(graphics,(float)x-50,(float)y-32,100,64);
+            return;
+        }
         graphics.fill((int) x - 27, (int) y - 7, (int) x + 27, (int) y + 7, color);
         graphics.fill((int) x - 36, (int) y - 15, (int) x - 18, (int) y + 15, color);
         graphics.fill((int) x + 18, (int) y - 15, (int) x + 36, (int) y + 15, color);
@@ -187,16 +218,24 @@ public final class DislocationProcedureScreen extends Screen {
         if (ended) return;
         ended = true;
         send(MedicalActionPayload.FINISH);
-        minecraft.gui.setScreen(previous);
+        leave();
     }
 
+    private void leave() {
+        if (previous instanceof FieldInventoryScreen field) field.endProcedure(this);
+        else minecraft.gui.setScreen(previous);
+    }
     private void closeWithoutFinish() {
+        if (ended) return;
+        cancel();
+        leave();
+    }
+    private void cancel() {
         if (ended) return;
         ended = true;
         send(MedicalActionPayload.END);
-        minecraft.gui.setScreen(previous);
     }
 
     @Override public void onClose() { closeWithoutFinish(); }
-    @Override public void removed() { if (!ended) closeWithoutFinish(); super.removed(); }
+    @Override public void removed() { cancel(); super.removed(); }
 }

@@ -42,7 +42,8 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             context.runOnClient(c->{
                 if(c.gui.screen() instanceof DeathScreen||AftermathClient.depression())throw new AssertionError("Ordinary death branch failed");
                 if(AftermathClient.remainingSeconds()<320||AftermathClient.remainingSeconds()>360)throw new AssertionError("Not six-minute server timer");
-                if(AftermathClient.corpseCount()!=1)throw new AssertionError("No corpse without optional ragdoll mod");
+                if(AftermathClient.nativeCorpseCount()!=1 || AftermathClient.corpseCount()!=0)
+                    throw new AssertionError("Expected one RAgDOLA corpse and no duplicate fallback");
                 System.out.println("REAL_ORDINARY_DEATH: vanilla_screen=false;spectator=true;timer=360s;corpse=present;music=Lobby Time");
             });
             Vec3 before=context.computeOnClient(c->c.player.position());

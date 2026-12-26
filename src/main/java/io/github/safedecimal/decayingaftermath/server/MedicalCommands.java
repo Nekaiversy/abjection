@@ -37,6 +37,7 @@ public final class MedicalCommands {
         if (registered) return;
         registered = true;
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {
+            dispatcher.register(Commands.literal("ragdoll").executes(c -> io.github.safedecimal.decayingaftermath.ragdola.RagWorld.fall(c.getSource().getPlayerOrException())));
             dispatcher.register(Commands.literal("heal")
                     .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> execHeal(context.getSource())));
@@ -46,6 +47,9 @@ public final class MedicalCommands {
 
             dispatcher.register(Commands.literal("suicide")
                     .executes(context -> execSuicide(context.getSource())));
+
+            dispatcher.register(Commands.literal("enableoldinventory").executes(c -> inventoryMode(c.getSource(), true)));
+            dispatcher.register(Commands.literal("disableoldinventory").executes(c -> inventoryMode(c.getSource(), false)));
 
             dispatcher.register(Commands.literal("enable2dsystem")
                     .executes(context -> execEnable2d(context.getSource())));
@@ -59,6 +63,12 @@ public final class MedicalCommands {
             dispatcher.register(buildRoot("aftermath"));
             dispatcher.register(buildRoot("abjection"));
         });
+    }
+
+    private static int inventoryMode(CommandSourceStack source, boolean legacy) throws CommandSyntaxException {
+        source.getPlayerOrException().setAttached(ServerBackpackSystem.LEGACY, legacy);
+        source.sendSuccess(() -> Component.translatable(legacy ? "abjection.inventory.old_enabled" : "abjection.inventory.old_disabled"), false);
+        return 1;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildRoot(String rootName) {

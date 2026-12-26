@@ -68,9 +68,11 @@ class SuicideCommandTest {
         assertTrue(server.contains("body.setHeadBlownOff(true)"));
         assertTrue(server.contains("\"headgib\""));
 
-        String ragdoll = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/compat/AftermathRagdollCompatibility.java"));
-        assertTrue(ragdoll.contains("addSeveredPartProvider"));
-        assertTrue(ragdoll.contains("severedMask"));
+        var root = Path.of("src/main/java/io/github/safedecimal/decayingaftermath");
+        assertTrue(Files.readString(root.resolve("ragdola/RagWorld.java")).contains("Anatomy.rest(entity,dead)"));
+        String pose = Files.readString(root.resolve("anatomy/PlayerPose.java"));
+        assertTrue(pose.contains("corpse && player instanceof ServerPlayer server && ServerMedicalSystem.get(server).headBlownOff()"));
+        assertTrue(pose.indexOf("headBlownOff()") < pose.indexOf("add(\"head\""));
     }
 
     @Test

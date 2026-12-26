@@ -1,6 +1,6 @@
 # Life mode
 
-Minecraft 26.4.1 · Abjection 0.4.90-neku.2. [Русский](LIVES_RU.md)
+Minecraft 26.4.1 · Abjection 0.4.90-neku.3. [Русский](LIVES_RU.md)
 
 `/modelifes` opens setup for an operator with command permission level 2+.
 After the escalating warnings, choose 1–100 lives (default: 3). Hover to preview

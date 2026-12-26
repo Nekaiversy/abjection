@@ -36,7 +36,7 @@ public abstract class UnconsciousPacketMixin {
     private void decayingAftermath$blockUnconsciousMovement(CallbackInfo ci) {
         if (!ServerMedicalSystem.canMove(player)) {
             // Correct the client as well as refusing its movement, so a modified client cannot walk while unconscious.
-            player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+            if (io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(player)==null) player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
             ci.cancel();
         }
     }

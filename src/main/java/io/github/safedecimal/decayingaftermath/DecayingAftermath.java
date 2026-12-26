@@ -14,6 +14,8 @@ public final class DecayingAftermath implements ModInitializer {
         io.github.safedecimal.decayingaftermath.medical.MedicalItems.register();
         io.github.safedecimal.decayingaftermath.medical.SeveredLimb.register();
         io.github.safedecimal.decayingaftermath.medical.SurvivalItems.register();
+        io.github.safedecimal.decayingaftermath.server.ServerBackpackSystem.register();
+        io.github.safedecimal.decayingaftermath.server.ServerBriefcases.register();
         io.github.safedecimal.decayingaftermath.medical.SurvivalConfig.load();
         io.github.safedecimal.decayingaftermath.medical.MedicalLoot.register();
         io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem.register();
@@ -29,7 +31,8 @@ public final class DecayingAftermath implements ModInitializer {
         io.github.safedecimal.decayingaftermath.server.ServerAftermathSystem.register();
         io.github.safedecimal.decayingaftermath.server.ServerLifeSystem.register();
         io.github.safedecimal.decayingaftermath.server.ServerSuicideSystem.register();
-        io.github.safedecimal.decayingaftermath.compat.AftermathRagdollCompatibility.register();
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.register();
+        io.github.safedecimal.decayingaftermath.blooda.Blooda.register();
         LOGGER.info("Abjection initialized.");
     }
 }

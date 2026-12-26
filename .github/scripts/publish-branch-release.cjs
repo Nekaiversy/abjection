@@ -63,10 +63,11 @@ async function publishBranchRelease({ github, core, context, versionText, data }
     }
     throw error;
   }
-  const body = `Source branch: \`${branch}\`\n\nMinecraft 26.4 / Fabric. Development prerelease.\n\nCommit: ${sha}\nSHA-256: ${sha256}`;
+  const label = branch === 'neku' && context.commitMessage?.match(/^Build-Name: ([A-Za-z0-9][A-Za-z0-9 &+._-]{0,79})$/m)?.[1];
+  const body = `Source branch: \`${branch}\`\n\nMinecraft 26.4.1 / Fabric. Development prerelease.\n\nCommit: ${sha}\nSHA-256: ${sha256}`;
   const { data: release } = await github.rest.repos.createRelease({
     ...repo, tag_name: tag, target_commitish: sha,
-    name: `[${branch}] Abjection ${version} (${sha.slice(0, 12)})`, body,
+    name: `[${branch}] Abjection ${version}${label ? ' — ' + label : ''} (${sha.slice(0, 12)})`, body,
     draft: true, prerelease: true, make_latest: 'false',
   });
   if (!Number.isSafeInteger(release.id) || release.id <= 0) throw new Error('Invalid reserved release ID.');

@@ -10,10 +10,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.Consumable;
-import net.minecraft.world.item.equipment.Equippable;
 import java.util.List;
 
 /** Native CU item sprites with native Minecraft item lifecycles, not a CU binary dependency. */
@@ -39,12 +37,12 @@ public final class SurvivalItems {
     public static final Item COFFEE=drink("coffee",.2f,0,1);
     public static final Item PEMMICAN=register("pemmican",new SurvivalConsumableItem(properties("pemmican").stacksTo(16)
             .food(new FoodProperties(8,.8f,false)),null,0,0,0,false,"abjection.hint.pemmican"));
-    public static final Item BACKPACK=register("backpack",new MedicalSupplyItem(properties("backpack").stacksTo(1)
-            .component(DataComponents.EQUIPPABLE,Equippable.builder(EquipmentSlot.CHEST)
-                    .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER).setDamageOnHurt(false).build()),"backpack"));
+    /** The backpack lives in Abjection's own wearable state and must never occupy the chest armor slot. */
+    public static final Item BACKPACK=register("backpack",new BackpackItem(properties("backpack").stacksTo(1)));
+    public static final Item GMAN_BRIEFCASE=register("gman_briefcase",new BriefcaseItem(properties("gman_briefcase").stacksTo(1)));
     public static final List<Item> ALL=List.of(ANTIBIOTICS,PAINKILLERS,COAGULANT,ANTIDEPRESSANTS,ANXIOLYTIC,HERBAL_TEA,
             NALOXONE,COMBAT_PEN,BLOOD_BAG,SALINE,ICE_PACK,CHEST_DRAIN,TWEEZERS,WATER_BOTTLE,DIRTY_WATER_BOTTLE,
-            COFFEE,PEMMICAN,BACKPACK);
+            COFFEE,PEMMICAN,BACKPACK,GMAN_BRIEFCASE);
     private static boolean registered;
     private SurvivalItems(){ }
     public static void register() {

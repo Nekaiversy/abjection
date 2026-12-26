@@ -24,14 +24,14 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.display.RecipeDisplay;
 
 /** Real InventoryMenu slots around a front-view cubic Minecraft player using their skin. */
-public final class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu> implements RecipeUpdateListener {
+public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu> implements RecipeUpdateListener {
     private static final int CANVAS_W=MedicalInventoryLayout.WIDTH, CANVAS_H=MedicalInventoryLayout.HEIGHT;
     private static final float CURSOR_SCALE=.28f;
     private static final Identifier SLEEP_BACK = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button_back.png");
     private static final Identifier SLEEP_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button.png");
     private static final Identifier FRIENDS_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/add_friend.png");
     private int[][] originalPositions;
-    private final CraftingRecipeBookComponent recipeBook;
+    protected final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
     private final HandAxisRotation cursorRotation=HandAxisRotation.shared();
     private float scale=1;
@@ -75,7 +75,7 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         recipeBook.init(width,height,minecraft);
     }
 
-    private void position(int index,int x,int y) {
+    protected final void position(int index,int x,int y) {
         SlotPositionAccessor position=(SlotPositionAccessor)(Object)menu.slots.get(index);
         position.decayingAftermath$setX(x); position.decayingAftermath$setY(y);
     }
@@ -173,6 +173,10 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         for(Slot slot:menu.slots) if(slot.index<36||slot.index>=45)
             graphics.blit(GuiPipeline.TEXTURED,INVENTORY_LOCATION,
                     slot.x-1,slot.y-1,7f,83f,18,18,256,256);
+        if (!BackpackClient.equipped()) {
+            graphics.fill(29,163,191,217,0xEF252728);
+            graphics.centeredText(font,Component.translatable("abjection.backpack.required").getString(),110,186,0xFFDFD3BD);
+        }
         graphics.blitSprite(GuiPipeline.TEXTURED,Identifier.withDefaultNamespace("hud/hotbar"),
                 MedicalInventoryLayout.HOTBAR_X,MedicalInventoryLayout.HOTBAR_Y,182,22);
         BodySnapshot body=ClientMedicalState.snapshot();
@@ -386,7 +390,7 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
         if(part!=null&&menu.getCarried().isEmpty()) {
             selected=selected==part?null:part;
             if(ClientMedicalState.snapshot().part(part).dislocated())
-                minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
+                beginProcedure(new DislocationProcedureScreen(this,part));
             return true;
         }
         Slot slot=slotAt(e.x(),e.y());
@@ -433,6 +437,14 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
                 ||!ItemStack.isSameItemSameComponents(source,dragged)
                 ||ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS) clearMedicalCarry();
     }
+    void beginProcedure(net.minecraft.client.gui.screens.Screen procedure) {
+        minecraft.gui.setScreen(procedure);
+    }
+    protected final boolean startProcedure(BodyPart part, Slot sourceSlot) {
+        pendingSlot=sourceSlot.index;
+        dragged=sourceSlot.getItem().copy();
+        return startProcedure(part);
+    }
     private boolean startProcedure(BodyPart part) {
         if(MedicalItems.isDefibrillator(dragged)) {
             // Pads go on the chest: only the torso accepts a defibrillator. The server opens the minigame.
@@ -451,7 +463,7 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
                 return true;
             }
             selected=part;
-            minecraft.gui.setScreen(new MedicalProcedureScreen(this,source,part,TreatmentKind.AMPUTATION));
+            beginProcedure(new MedicalProcedureScreen(this,source,part,TreatmentKind.AMPUTATION));
             return true;
         }
         TreatmentKind kind=MedicalItems.treatment(dragged);
@@ -462,7 +474,7 @@ public final class MedicalInventoryScreen extends CanvasContainerScreen<Inventor
             return true;
         }
         int source=pendingSlot;selected=part;clearMedicalCarry();
-        minecraft.gui.setScreen(new MedicalProcedureScreen(this,source,part,kind));return true;
+        beginProcedure(new MedicalProcedureScreen(this,source,part,kind));return true;
     }
     private void transferMedicalCarry(Slot target,int button) {
         int source=pendingSlot;ItemStack selectedStack=dragged;clearMedicalCarry();
