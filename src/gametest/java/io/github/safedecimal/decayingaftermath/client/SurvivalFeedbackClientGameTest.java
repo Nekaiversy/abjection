@@ -1,16 +1,14 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import io.github.safedecimal.decayingaftermath.blooda.BloodaClient;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
 import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
-import io.github.safedecimal.decayingaftermath.compat.CruorVisualCompatibility;
-import io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -19,6 +17,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.component.DataComponents;
@@ -86,20 +85,19 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
             });
             world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
             System.out.println("FRACTURE_JUMP_RECOVERY_CLIENT_PASS");
-            if (OptionalMedicalCompatibility.cruorSupported()) {
-                world.getServer().runOnServer(server -> {
-                    var player = server.getPlayerList().getPlayers().getFirst();
-                    ServerMedicalSystem.get(player).damage(BodyPart.LEFT_ARM, 4, DamageKind.CUT);
-                    ServerMedicalSystem.syncNow(player);
-                });
-                context.waitFor(client -> nativeBleeding(client.player.getId()) > 0);
-                context.runOnClient(client -> {
-                    if (!CruorVisualCompatibility.usesNativeBleeding(client.level)) throw new AssertionError("Cruor bridge didn't acquire this level");
-                });
-                world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
-                context.waitFor(client -> nativeBleeding(client.player.getId()) <= 0);
-                System.out.println("CRUOR_ANATOMICAL_BLEED_CLIENT_PASS");
-            }
+            // The medical snapshot and BLooDA marks travel independently. Verify both on the
+            // actual avatar renderer, including the removal packet after a full heal.
+            world.getServer().runOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().getFirst();
+                ServerMedicalSystem.get(player).damage(BodyPart.LEFT_ARM, 4, DamageKind.CUT);
+                ServerMedicalSystem.syncNow(player);
+            });
+            context.waitFor(client -> ClientMedicalState.snapshot().part(BodyPart.LEFT_ARM).bleeding() > 0
+                    && hasLeftArmWound(client), 100);
+            world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(server.getPlayerList().getPlayers().getFirst()));
+            context.waitFor(client -> ClientMedicalState.snapshot().part(BodyPart.LEFT_ARM).bleeding() == 0
+                    && !hasLeftArmWound(client), 100);
+            System.out.println("BLOODA_ANATOMICAL_BLEED_CLIENT_PASS");
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 var survival = ServerMedicalSystem.get(player).survival();
@@ -187,19 +185,13 @@ public final class SurvivalFeedbackClientGameTest implements FabricClientGameTes
                 .anyMatch(sound -> sound instanceof DistortedEcho echo && echo.original() == original && engine.isActive(echo));
     }
 
-    private static float nativeBleeding(int playerId) {
-        try {
-            Object bodyBlood = Class.forName("com.raiiiden.cruor.client.ClientBlood").getField("BODIES").get(null);
-            var bodies = bodyBlood.getClass().getDeclaredField("bodies");
-            bodies.setAccessible(true);
-            Object body = ((Map<?, ?>)bodies.get(bodyBlood)).get(playerId);
-            if (body == null) return 0;
-            var value = body.getClass().getDeclaredField("bleed");
-            value.setAccessible(true);
-            return value.getFloat(body);
-        } catch (ReflectiveOperationException exception) {
-            throw new AssertionError(exception);
+    private static boolean hasLeftArmWound(Minecraft client) {
+        var renderer = client.getEntityRenderDispatcher().getRenderer(client.player);
+        var state = (AvatarRenderState) renderer.createRenderState(client.player, 1f);
+        if (BloodaClient.hasSkin(state, BodyPart.RIGHT_ARM)) {
+            throw new AssertionError("Left-arm wound also appeared on the healthy right arm");
         }
+        return BloodaClient.hasSkin(state, BodyPart.LEFT_ARM);
     }
 
     private static boolean sprintGate(LocalPlayer player) {

@@ -22,12 +22,16 @@ import org.joml.Quaternionf;
 final class PlayerPose {
     private final List<Segment> bones = new ArrayList<>(15);
     private final double pixel;
+    private final boolean headMissing;
     private final Function<BodyPart,LimbState> injuries;
 
     private PlayerPose(Player player) {
         pixel = .9375 * player.getScale() / 16;
-        if (player instanceof ServerPlayer server && ServerMedicalSystem.isReady(server)) {
-            var snapshot = ServerMedicalSystem.get(server).snapshot();
+        var body = player instanceof ServerPlayer server && ServerMedicalSystem.isReady(server)
+                ? ServerMedicalSystem.get(server) : null;
+        headMissing = body != null && body.headBlownOff();
+        if (body != null) {
+            var snapshot = body.snapshot();
             injuries = part -> snapshot.part(part).limb();
         } else if (player.level().isClientSide()) {
             var visual = ClientMedicalVisuals.forLiving(player);
@@ -70,7 +74,8 @@ final class PlayerPose {
         Quaternionf head = new Quaternionf(base);
         float pitch = flat ? -Mth.PI/4 : (float)Math.toRadians(player.getXRot(partial));
         if (!sleeping) head.rotateY((float)Math.toRadians(yaw-headYaw)).rotateX(pitch);
-        add("head",BodyPart.HEAD,1,shift(neck,head,0,4,0),head,8,8,8);
+        // Skip the missing part before appending limb chains so their parent indices stay valid.
+        if (!headMissing) add("head",BodyPart.HEAD,1,shift(neck,head,0,4,0),head,8,8,8);
         float stride = Anatomy.stride(player,partial);
         float age = player.tickCount+partial;
         for (int side=1;side>=-1;side-=2) {

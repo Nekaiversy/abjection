@@ -43,7 +43,9 @@ public final class RagPhysics {
             if (biped && part.name().equals("head")) skull = bone;
             if (part.parent() >= 0) links.add(new RagJoint(bones[part.parent()], bone, r15));
         }
-        head = skull;
+        // A headless R15 still has a spine that can tip off the pelvis.
+        head = skull == null && r15 && bones.length > 1 && bones[1].source.name().equals("upper_torso")
+                ? bones[1] : skull;
         joints = links.toArray(RagJoint[]::new);
         // Break unstable upright symmetry even when someone uses the command at rest.
         if (velocity.horizontalDistanceSqr() < .001 && bones.length > 1) {
