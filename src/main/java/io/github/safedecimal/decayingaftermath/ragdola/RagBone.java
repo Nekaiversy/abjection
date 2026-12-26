@@ -9,6 +9,7 @@ import org.joml.Vector3d;
 /** Mutable solver state. No mutable object from a published pose is retained as working storage. */
 final class RagBone {
     final Segment source;
+    private Vec3 contactHalf;
     final Vector3d p, velocity, previous = new Vector3d(), spin = new Vector3d();
     final Quaterniond q, previousQ = new Quaterniond();
     final Vector3d extent = new Vector3d(), previousExtent = new Vector3d();
@@ -25,6 +26,7 @@ final class RagBone {
         velocity = vector(initialVelocity);
         q = new Quaterniond(segment.rotation()).normalize();
         Vec3 h = segment.half();
+        contactHalf = h;
         radius = Math.max(.015, Math.min(h.x, Math.min(h.y, h.z)));
         // Isotropic approximation to the inertia tensor of a box, bounded for very small bones.
         invMass = 1 / Math.clamp(8 * h.x * h.y * h.z, .012, 2.0);
@@ -36,6 +38,10 @@ final class RagBone {
 
     static void cap(Vector3d value, double limit) {
         if (value.lengthSquared() > limit * limit) value.normalize(limit);
+    }
+
+    double kinetic() {
+        return velocity.lengthSquared() / invMass + spin.lengthSquared() / invInertia;
     }
 
     Segment snapshot() {
@@ -79,8 +85,17 @@ final class RagBone {
         }
     }
 
-    void extents() {
+    // Clothing changes ground contact, not joint anchors, hit boxes, mass or skin scale.
+    boolean fit(double padding) {
         Vec3 h = source.half();
+        if (contactHalf.y == h.y + padding) return false;
+        contactHalf = h.add(padding, padding, padding);
+        extents();
+        return true;
+    }
+
+    void extents() {
+        Vec3 h = contactHalf;
         q.transformUnitPositiveX(ax).mul(h.x);
         q.transformUnitPositiveY(ay).mul(h.y);
         q.transformUnitPositiveZ(az).mul(h.z);
@@ -97,7 +112,7 @@ final class RagBone {
 
     /** Resolve the contact torque about the centre; flat contacts use the middle of the resting face. */
     void tilt(double nx, double ny, double nz, double amount) {
-        Vec3 h = source.half();
+        Vec3 h = contactHalf;
         lever.zero().fma(-Math.clamp(ax.dot(nx, ny, nz) / (.15 * h.x), -1, 1), ax)
                 .fma(-Math.clamp(ay.dot(nx, ny, nz) / (.15 * h.y), -1, 1), ay)
                 .fma(-Math.clamp(az.dot(nx, ny, nz) / (.15 * h.z), -1, 1), az);

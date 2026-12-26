@@ -125,7 +125,7 @@
   "abjection.status.remove_tourniquet": " / Shift+ПКМ: снять жгут",
   "abjection.procedure.reusable": "Многоразовый инструмент / прочность",
   "abjection.procedure.guide.tool": "Перемести инструмент в отмеченную зону игрового тела и удерживай ровно. Esc — отмена; завершённое извлечение изнашивает пинцет один раз.",
-  "abjection.report.vitals": "Кровь %s%%; O2 %s%%; вода %s%%; питание %s%%; тело %s°C; нагрузка %s%%; эритроциты %s%%; плазма %s%%",
+  "abjection.report.vitals": "Кровь %s%%, O2 %s%%, вода %s%%, питание %s%%, тело %s°C, нагрузка %s%%, эритроциты %s%%, плазма %s%%, запас железа %s%%, гемоглобин %s%%",
   "abjection.report.part": "%s: ткани %s%%; кровотечение %s%%; инфекция %s%%; %s; %s",
   "abjection.report.fractured": "перелом",
   "abjection.report.no_fracture": "без перелома",

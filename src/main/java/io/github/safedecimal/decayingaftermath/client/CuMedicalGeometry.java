@@ -3,7 +3,7 @@ package io.github.safedecimal.decayingaftermath.client;
 import java.util.List;
 import java.util.stream.Stream;
 
-/** Native geometry from CU level1/StatMenu RectTransforms, plus the mod's blood group readout. */
+/** Native geometry from CU level1/StatMenu RectTransforms, plus the mod's blood readouts. */
 public final class CuMedicalGeometry {
     private CuMedicalGeometry() {}
     public record Rect(int x,int y,int width,int height) {
@@ -32,7 +32,10 @@ public final class CuMedicalGeometry {
         new Readout("WaterText",new Rect(72,76,19,6),1),
         new Readout("FoodText",new Rect(84,87,18,6),1),
         new Readout("OxyText",new Rect(94,154,25,10),4));
-    public static final List<Readout> READOUTS=Stream.concat(NATIVE_READOUTS.stream(),Stream.of(BLOOD_GROUP)).toList();
+    public static final List<Readout> READOUTS=Stream.concat(NATIVE_READOUTS.stream(),Stream.of(
+        BLOOD_GROUP,
+        new Readout("IronText",new Rect(6,11,40,9),1),
+        new Readout("HemoglobinText",new Rect(66,11,40,9),1))).toList();
     public static final List<Sprite> SPRITES=List.of(
         new Sprite("BrainBar","barbrain",new Rect(28,35,96,2),false),
         new Sprite("TempFill","barthermometer",new Rect(118,66,7,24),true),

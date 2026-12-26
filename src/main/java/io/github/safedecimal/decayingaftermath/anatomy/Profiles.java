@@ -39,6 +39,9 @@ final class Profiles {
     static Profile of(LivingEntity entity) {
         return CACHE.computeIfAbsent(entity.getType(), Profiles::resolve);
     }
+    static boolean overridden(LivingEntity entity) {
+        return !OVERRIDES.isEmpty() && OVERRIDES.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+    }
     private static Profile resolve(EntityType<?> type) {
         Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
         Profile custom = OVERRIDES.get(key.toString());

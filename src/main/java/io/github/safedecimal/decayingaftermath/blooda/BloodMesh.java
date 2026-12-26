@@ -43,36 +43,37 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         corner(i+6,p,u,v,x1,y1);corner(i+9,p,u,v,x0,y1);
         rgba[count++]=color;
     }
-    private static int blood(long age,int alpha) {
-        double t=Math.clamp(age/360.,0,1);
-        return (alpha<<24)|((int)(159-102*t)<<16)|0x0B0F;
+    private static int blood(int rgb,long age,int alpha) {
+        // Dry toward dark red-brown, retaining some of the color of the original droplet.
+        return (alpha<<24)|BloodColor.aged(rgb,age);
     }
     private static Vec3 tangent(Vec3 n) { return (Math.abs(n.y)>.8 ? X:Y.cross(n)).normalize(); }
 
-    void wound(Segment s,Wound w,Vec3 offset,long now,float opacity) {
+    void wound(Segment s,Wound w,boolean player,long now,float opacity) {
         Vec3 n=w.face().getUnitVec3(),u=tangent(n),v=n.cross(u);
         Vec3 local=w.position().multiply(s.half());
         double x=Math.abs(u.dot(s.half())),y=Math.abs(v.dot(s.half()));
         double r=Math.min(.031+w.size()*.004, Math.min(x,y)*.93);
         if (r<=0) return;
-        double shift=s.part()==io.github.safedecimal.decayingaftermath.medical.BodyPart.HEAD?.033:.018;
+        // Only player skins have an overlay extending 1/8 of the half-depth beyond the box.
+        double shift=.002+(player?s.half().z*.125:0);
         double dx=local.dot(u), dy=local.dot(v);
         Vec3 centre=local.add(u.scale(Math.clamp(dx,-x+r,x-r)-dx)).add(v.scale(Math.clamp(dy,-y+r,y-r)-dy));
-        Vec3 p=s.toWorld(centre.add(n.scale(shift))).add(offset);
+        Vec3 p=s.toWorld(centre.add(n.scale(shift)));
         u=s.rotate(u).scale(r);v=s.rotate(v).scale(r);
         int alpha=(int)(opacity*238);
-        int stain=blood(w.pressure()>0?0:now-w.born(),alpha);
+        int stain=blood(w.rgb(),w.pressure()>0?0:now-w.born(),alpha);
         switch(w.kind()) {
             case CUT -> {
                 quad(p,u,v,-1,-.45,-.26,-.13,stain);
-                quad(p,u,v,-.45,-.24,.47,.17,(alpha<<24)|0x460712);
+                quad(p,u,v,-.45,-.24,.47,.17,(alpha<<24)|BloodColor.mix(stain&0xffffff,0x190507,.55));
                 quad(p,u,v,.33,.01,1,.36,stain);
                 quad(p,u,v,-.49,-.7,-.32,-.28,stain);
             }
             case PUNCTURE -> {
                 quad(p,u,v,-.54,-.37,.54,.37,stain);
                 quad(p,u,v,-.31,-.56,.31,.54,stain);
-                quad(p,u,v,-.2,-.26,.17,.26,(alpha<<24)|0x320914);
+                quad(p,u,v,-.2,-.26,.17,.26,(alpha<<24)|BloodColor.mix(stain&0xffffff,0x190507,.68));
             }
             case SCRAPE -> {
                 for (int i=-1;i<=1;i++) quad(p,u,v,-.8+i*.15,i*.42-.12,.83-Math.abs(i)*.22,i*.42+.1,stain);
@@ -90,13 +91,13 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         if (!visible(AABB.ofSize(m.point(),1.4,1.4,1.4))) return;
         long age=Math.max(0,now-m.touched());
         float fade=Math.clamp((lifetime-age)/(float)Math.min(140,lifetime/3),0,1);
-        int alpha=Math.round(m.strength()*fade*.92f);
+        int alpha=Math.round(m.strength()*fade*(m.kind()==SLIME?.92f:.98f));
         if (alpha<1) return;
         double r=m.size();
         Vec3 n=m.face().getUnitVec3();
         Vec3 p=m.point().add(n.scale(.0025+(m.id()&7)*.0002));
         Vec3 u=tangent(n).scale(r),v=n.cross(u);
-        int color=m.kind()==SLIME ? (alpha<<24)|0x65AC3B:blood(age,alpha);
+        int color=m.kind()==SLIME ? (alpha<<24)|m.rgb():blood(m.rgb(),age,alpha);
         if (m.kind()==LEFT || m.kind()==RIGHT) {
             u=X.yRot(m.yaw()).scale(r);v=Z.yRot(m.yaw()).scale(-r);
             double side=m.kind()==LEFT?1:-1;
@@ -115,12 +116,15 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
             quad(p,u,v,-1,-.4,.97,.38,color);
             quad(p,u,v,-.72+skew,.38,.82+skew,.77,color);
             quad(p,u,v,-.44,.77,.5,.97,color);
-            if (age<160 && r>.09) quad(p,u,v,.14,-.7,.55,-.56,((alpha/4)<<24)|0xFFBC94);
+            if (age<160 && r>.09) {
+                int glint=m.kind()==SLIME?0xFFBC94:BloodColor.mix(m.rgb(),0xb38273,.35);
+                quad(p,u,v,.14,-.7,.55,-.56,((alpha/4)<<24)|glint);
+            }
         }
     }
-    void drop(Vec3 p,float radius) {
+    void drop(Vec3 p,float radius,int rgb) {
         if (frustum!=null && !frustum.pointInFrustum(p.x,p.y,p.z)) return;
         Vec3 n=camera.subtract(p).normalize(),u=tangent(n).scale(radius);
-        quad(p,u,n.cross(u),-1,-1.35,1,1.35,0xEB9F0510);
+        quad(p,u,n.cross(u),-1,-1.35,1,1.35,0xEB000000|rgb);
     }
 }

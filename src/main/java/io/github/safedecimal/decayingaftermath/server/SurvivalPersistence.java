@@ -6,7 +6,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 /** Body-part and survival save data, including migration of older untyped bleeding. */
 public final class SurvivalPersistence {
-    static final int SAVE_VERSION=10;
+    static final int SAVE_VERSION=11;
     private SurvivalPersistence(){ }
     public static void save(ValueOutput node,BodyModel.SavedState state) {
         node.putBoolean("faint_recovered",state.faintRecovered());
@@ -17,6 +17,7 @@ public final class SurvivalPersistence {
         var s=state.survivalState();var v=s.snapshot();ValueOutput out=node.child("survival");
         out.putFloat("hydration",v.hydration());out.putFloat("nutrition",v.nutrition());out.putFloat("temperature",v.temperature());
         out.putFloat("fatigue",v.fatigue());out.putFloat("toxin",v.toxin());out.putFloat("plasma",v.plasma());out.putFloat("red_cells",v.redCells());
+        out.putFloat("iron",v.iron());out.putFloat("hemoglobin",v.hemoglobin());
         out.putFloat("antibiotic",v.antibiotic());out.putFloat("stimulant",v.stimulant());out.putFloat("antagonist",v.antagonist());
         out.putFloat("body_mass_kg",v.bodyMassKg());out.putFloat("radiation_gy",v.radiationGy());
         out.putFloat("blood_lost_liters",v.bloodLostLiters());
@@ -95,10 +96,11 @@ public final class SurvivalPersistence {
                     ?1f-(float)dislocation[i]/BodyModel.DISLOCATION_HEAL_TARGET:0f);
         }
         float collapse=number(s,"lung_collapse",0,0,1),blood=legacy.snapshot().blood();
+        float redCells=number(s,"red_cells",blood,0,1);
         int depIdx=Math.clamp(s.getIntOr("depression",0),0,DepressionType.values().length-1);
         SurvivalSnapshot snapshot=new SurvivalSnapshot(number(s,"hydration",1,0,1),number(s,"nutrition",1,0,1),
                 number(s,"temperature",37,25,45),number(s,"fatigue",0,0,1),number(s,"toxin",0,0,3),
-                number(s,"plasma",blood,0,1),number(s,"red_cells",blood,0,1),number(s,"antibiotic",0,0,3),
+                number(s,"plasma",blood,0,1),redCells,number(s,"antibiotic",0,0,3),
                 number(s,"stimulant",0,0,3),number(s,"antagonist",0,0,3),number(s,"coagulant",0,0,3),
                 internal,1-collapse,0,number(s,"gut_infection",0,0,1),
                 number(s,"body_mass_kg",SurvivalSnapshot.DEFAULT_BODY_MASS_KG,35,250),
@@ -110,7 +112,8 @@ public final class SurvivalPersistence {
                 s.getBooleanOr("ptsd_flashback",false),
                 s.getIntOr("acquired_phobias",0),
                 s.getIntOr("acquired_dislikes",0),loadOrgans(s.childOrEmpty("organs")),
-                number(s,"carried_mass_kg",0,0,10000),number(s,"carrying_capacity_kg",120,1,1000));
+                number(s,"carried_mass_kg",0,0,10000),number(s,"carrying_capacity_kg",120,1,1000),
+                number(s,"iron",1,0,1),number(s,"hemoglobin",redCells,0,redCells));
         WoundState wounds=new WoundState(burns,bleed,open,foreign,bone,cool,collapse,
                 s.getBooleanOr("chest_drain",false),suppressed,cold,amp,soak,dislocation);
         int flashbackTicks=Math.clamp(s.getIntOr("ptsd_flashback_ticks",snapshot.ptsdFlashback()?120:0),0,12000);

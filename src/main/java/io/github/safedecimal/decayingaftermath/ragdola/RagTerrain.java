@@ -4,12 +4,26 @@ import java.util.ArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.CollisionGetter;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.PositionCollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3d;
 
 /** Gather voxel boxes once per tick. Use the same planes on each projection pass and substep. */
 final class RagTerrain {
-    private static final double SKIN = .00005;
+    // Keep contact outside the rounding error of RagFrame's 1/2048-block coordinates.
+    private static final double SKIN = .001;
+    private static final CollisionContext CONTACT = new PositionCollisionContext(0) {
+        @Override public VoxelShape getCollisionShape(BlockState state, CollisionGetter world, BlockPos pos) {
+            // Walking sinks one layer into snow. A prone limb rests on the visible surface.
+            return state.getBlock() instanceof SnowLayerBlock ? state.getShape(world, pos)
+                    : CollisionContext.empty().getCollisionShape(state, world, pos);
+        }
+    };
     private final ArrayList<AABB> boxes = new ArrayList<>();
     private double enter, exit, minimum;
     private int face, nearest;
@@ -17,7 +31,7 @@ final class RagTerrain {
     void collect(ServerLevel level, AABB area) {
         boxes.clear();
         // Vanilla's collision iterator calls getChunkForCollisions(..., create=false).
-        for (var shape : level.getBlockCollisions(null, area)) {
+        for (var shape : level.getBlockCollisionsFromContext(CONTACT, area)) {
             shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> boxes.add(new AABB(x0, y0, z0, x1, y1, z1)));
         }
         int minX = (int) Math.floor(area.minX) >> 4, maxX = (int) Math.floor(area.maxX) >> 4;
@@ -33,6 +47,18 @@ final class RagTerrain {
         if (area.maxX > x1) boxes.add(new AABB(x1, area.minY, area.minZ, area.maxX+2, area.maxY, area.maxZ));
         if (area.minZ < z0) boxes.add(new AABB(area.minX, area.minY, area.minZ-2, area.maxX, area.maxY, z0));
         if (area.maxZ > z1) boxes.add(new AABB(area.minX, area.minY, z1, area.maxX, area.maxY, area.maxZ+2));
+    }
+
+    // A crouched foot can start below the floor, even entirely inside a single layer of snow.
+    // Seat it from above before the first sweep, without adding velocity or climbing a wall.
+    void seat(RagBone b, double feetY) {
+        var p = b.p;
+        var r = b.extent;
+        for (var box : boxes) {
+            if (box.maxY > feetY + .125 + SKIN || box.maxY <= p.y - r.y || box.minY >= p.y + r.y) continue;
+            if (p.x + r.x > box.minX && p.x - r.x < box.maxX && p.z + r.z > box.minZ && p.z - r.z < box.maxZ)
+                p.y = box.maxY + r.y + SKIN;
+        }
     }
 
     static double water(ServerLevel world, RagBone b) {

@@ -30,7 +30,7 @@ abstract class PartHitboxDebugMixin {
                 || !(Anatomy.segmented(entity) || entity instanceof EnderDragon)) return;
         ci.cancel();
         if (server || RagWorld.live(living)!=null || !living.isAlive()) return;
-        abjection$draw(Anatomy.rest(living),entity.getPosition(partial).subtract(entity.position()));
+        abjection$draw(Anatomy.rest(living,partial));
     }
 
     // Ragdolls may have outlived their source entity or moved outside its original culling bounds.
@@ -42,11 +42,11 @@ abstract class PartHitboxDebugMixin {
             if (!frustum.isVisible(body.bounds())) continue;
             Entity source = mc.level.getEntity(body.appearance().entity());
             if (source!=null && source.getUUID().equals(body.owner()) && source.isInvisible()) continue;
-            abjection$draw(body.renderPose(mc.level.getGameTime(),partial),Vec3.ZERO);
+            abjection$draw(body.renderPose(mc.level.getGameTime(),mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)));
         }
     }
 
-    @Unique private static void abjection$draw(List<Segment> bones, Vec3 offset) {
+    @Unique private static void abjection$draw(List<Segment> bones) {
         Vec3[] vertices=new Vec3[8];
         for (int index=0;index<bones.size();index++) {
             Segment bone=bones.get(index);
@@ -54,7 +54,7 @@ abstract class PartHitboxDebugMixin {
             Vec3 h=bone.half();
             for (int i=0;i<8;i++) {
                 Vec3 corner = new Vec3((i&1)==0?-h.x:h.x,(i&2)==0?-h.y:h.y,(i&4)==0?-h.z:h.z);
-                vertices[i]=bone.toWorld(corner).add(offset);
+                vertices[i]=bone.toWorld(corner);
                 for (int bit=1;bit<=4;bit<<=1) if ((i&bit)!=0)
                     Gizmos.line(vertices[i^bit],vertices[i],color,1.7f).withEntityHitboxes();
             }

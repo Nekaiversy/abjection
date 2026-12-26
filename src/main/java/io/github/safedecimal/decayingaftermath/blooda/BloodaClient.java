@@ -128,10 +128,10 @@ public final class BloodaClient {
                 var shift=rot.transform(new org.joml.Vector3f(0,(float)(centre.y-hinge),0));
                 centre=new Vec3(shift.x,hinge+shift.y,shift.z);
             }
-            if (part.isArm()) centre=centre.add((part==BodyPart.LEFT_ARM?-1:1)*(slim?.03125:.0625),0,0);
+            // MedicalBodyVoxelLayer has already translated from the shoulder to the arm centre.
             var seg=new Segment(w.bone(),part,-1,centre,new Vec3(halfX,halfY,halfZ),rot.rotateX((float)Math.PI));
             if (mesh==null) mesh=new BloodMesh(Vec3.ZERO,null);
-            mesh.wound(seg,w,Vec3.ZERO,skin.time(),1);
+            mesh.wound(seg,w,true,skin.time(),1);
         }
         if (mesh!=null && !mesh.empty()) out.submitCustomGeometry(matrices,RenderTypes.debugQuads(),mesh);
         return located;
@@ -156,14 +156,14 @@ public final class BloodaClient {
             var v=b.normal().scale(.065+r.nextDouble()*.27).add((r.nextDouble()-.5)*.23,
                     r.nextDouble()*.21-.04,(r.nextDouble()-.5)*.23);
             if (debris!=null) world.addParticle(debris,p.x,p.y,p.z,v.x,v.y,v.z);
-            else emit(p,v);
+            else emit(p,v,b.rgb());
         }
     }
-    private static final class Drop { Vec3 at,prev,velocity; int age; float radius; }
-    private static void emit(Vec3 p,Vec3 v) {
+    private static final class Drop { Vec3 at,prev,velocity; int age,rgb; float radius; }
+    private static void emit(Vec3 p,Vec3 v,int rgb) {
         if (drops.size()>=MAX_DROPS) return;
         Drop d=recycled.isEmpty()?new Drop():recycled.pop();
-        d.prev=d.at=p; d.velocity=v; d.age=0; d.radius=.009f+world.getRandom().nextFloat()*.014f;
+        d.prev=d.at=p; d.velocity=v; d.age=0; d.rgb=rgb; d.radius=.009f+world.getRandom().nextFloat()*.014f;
         drops.add(d);
     }
     private static LivingEntity live(Subject s) {
@@ -183,7 +183,7 @@ public final class BloodaClient {
             if (!remove && BloodFloor.trace(world,d.prev,d.at) instanceof BlockHitResult hit) {
                 if (splats.size()>=MAX_STAINS) splats.removeFirst();
                 splats.add(new Mark(world.getRandom().nextInt(),hit.getLocation(),hit.getDirection(),
-                        STAIN,d.radius*2.7f,0,now,215));
+                        STAIN,d.radius*2.7f,0,now,230,d.rgb));
                 remove=true;
             }
             if (remove) {recycled.push(d); drops.set(i,drops.getLast()); drops.removeLast();}
@@ -194,27 +194,28 @@ public final class BloodaClient {
             if (drops.size()>=MAX_DROPS) break;
             var entity=live(subject);
             if (entity!=null && !entity.isInWater() && entity.position().distanceToSqr(player.position())<34*34)
-                drip(subject,entity,null,now);
+                drip(subject,entity,RagWorld.live(entity),now);
         }
         if (!dead.isEmpty()) for (var b:RagWorld.bodies(world)) {
             if (drops.size()>=MAX_DROPS) break;
             var subject=dead.get(b.id());
             if (subject!=null && b.owner().equals(subject.owner()) && b.bounds().getCenter().distanceToSqr(player.position())<34*34)
-                drip(subject,null,b.segments(),now);
+                drip(subject,null,b,now);
         }
     }
-    private static void drip(Subject subject,LivingEntity entity,List<Segment> pose,long now) {
+    private static void drip(Subject subject,LivingEntity entity,RagBody body,long now) {
+            List<Segment> pose=null;
             for (var w:subject.lesions()) {
                 if (w.pressure()==0) continue;
                 boolean arterial=w.stream()==ARTERY && subject.bpm()>0;
                 int delay=arterial?Math.max(5,1200/subject.bpm()):w.stream()==CAPILLARY?24:8;
                 if (Math.floorMod(now-w.born(),delay)>=(arterial?2:1)) continue;
-                if (pose==null) pose=Anatomy.pose(entity);
+                if (pose==null) pose=body==null ? Anatomy.rest(entity,0) : body.renderPose(now,0);
                 var s=Blooda.find(pose,w);
                 if (s==null) continue;
                 Vec3 n=w.normal(s);
                 var velocity=n.scale(arterial?.115+w.pressure()*.008:.013).add(0,arterial?.075:-.03,0);
-                emit(w.point(s).add(n.scale(.03)),velocity);
+                emit(w.point(s).add(n.scale(.03)),velocity,w.rgb());
             }
     }
     private static void extract(ClientLevel level,LevelRenderState state) {
@@ -227,8 +228,7 @@ public final class BloodaClient {
             var entity=live(subject);
             if (entity==null || entity instanceof Player || RagWorld.live(entity)!=null ||
                     !mesh.visible(entity.getBoundingBox().inflate(1))) continue;
-            var offset=entity.getPosition(partial).subtract(entity.position());
-            draw(mesh,subject,Anatomy.rest(entity),offset,now,1,false);
+            draw(mesh,subject,Anatomy.rest(entity,partial),false,now,1,false);
         }
         // RAgDOLA has already interpolated and culled its poses for this frame.
         if (!RagWorld.bodies(level).isEmpty() && !subjects.isEmpty()) {
@@ -241,19 +241,19 @@ public final class BloodaClient {
                 var frame=entity.getData(RagClient.DRAW);
                 if (frame==null) continue;
                 var subject=byLook.get(frame.look());
-                if (subject!=null) draw(mesh,subject,frame.pose(),Vec3.ZERO,now,frame.fade(),frame.hideHead());
+                if (subject!=null) draw(mesh,subject,frame.pose(),frame.look().player(),now,frame.fade(),frame.hideHead());
             }
         }
         for (Mark m:marks.values()) mesh.mark(m,now,markTicks);
         for (Mark m:splats) mesh.mark(m,now,500);
-        for (Drop d:drops) mesh.drop(d.prev.lerp(d.at,partial),d.radius);
+        for (Drop d:drops) mesh.drop(d.prev.lerp(d.at,partial),d.radius,d.rgb);
         if (!mesh.empty()) state.setData(MESH,mesh);
     }
-    private static void draw(BloodMesh mesh,Subject subject,List<Segment> pose,Vec3 offset,long now,float opacity,boolean hideHead) {
+    private static void draw(BloodMesh mesh,Subject subject,List<Segment> pose,boolean player,long now,float opacity,boolean hideHead) {
         for (var w:subject.lesions()) {
             if (w.dressing()>0 || hideHead && w.part()==BodyPart.HEAD) continue;
             var s=Blooda.find(pose,w);
-            if (s!=null) mesh.wound(s,w,offset,now,opacity);
+            if (s!=null) mesh.wound(s,w,player,now,opacity);
         }
     }
 }

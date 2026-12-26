@@ -23,7 +23,7 @@ final class CoopCarePayloadTest {
             CoopCareNetwork.State.CODEC.encode(b,message);var copy=CoopCareNetwork.State.CODEC.decode(b);
             assertEquals(message.session(),copy.session());assertEquals(message.entityId(),copy.entityId());
             assertEquals(message.name(),copy.name());assertEquals(message.permissions(),copy.permissions());assertTrue(copy.open());
-            assertEquals("coop_patient_v4",CoopCareNetwork.State.TYPE.id().getPath());
+            assertEquals("coop_patient_v5",CoopCareNetwork.State.TYPE.id().getPath());
             assertEquals(snapshot.survival(),copy.body().survival());
             assertTrue(copy.body().survival().organs().punctures().right()>0);
             assertEquals(new LimbState(2,0),copy.body().part(BodyPart.LEFT_ARM).limb());

@@ -8,12 +8,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import static io.github.safedecimal.decayingaftermath.blooda.BloodDelta.*;
 
@@ -35,7 +39,12 @@ final class BloodFloor {
     static HitResult trace(Level level,Vec3 from,Vec3 to) {
         if (!level.hasChunksAt(BlockPos.containing(Math.min(from.x,to.x), Math.min(from.y,to.y),Math.min(from.z,to.z)),
                 BlockPos.containing(Math.max(from.x,to.x),Math.max(from.y,to.y),Math.max(from.z,to.z)))) return null;
-        var hit=level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.ANY,CollisionContext.empty()));
+        var hit=level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.ANY,CollisionContext.empty()){
+            @Override public VoxelShape getBlockShape(BlockState state,BlockGetter world,BlockPos pos) {
+                // Match the visible snow surface used by prone bodies, including single layers.
+                return state.getBlock() instanceof SnowLayerBlock ? state.getShape(world,pos) : super.getBlockShape(state,world,pos);
+            }
+        });
         if (hit.getType()!=HitResult.Type.BLOCK || !level.getFluidState(hit.getBlockPos()).isEmpty()) return null;
         return hit;
     }
@@ -48,7 +57,7 @@ final class BloodFloor {
         if (marks.size()>=LIMIT) marks.remove(marks.keySet().iterator().next());
         marks.put(m.id(),m);
     }
-    void deposit(Vec3 from,float area,int kind,long now) {
+    void deposit(Vec3 from,float area,int kind,long now,int rgb) {
         if (full()) return;
         deposits++;
         var hit=trace(level,from.add(0,.04,0),from.add(0,-3,0));
@@ -64,15 +73,20 @@ final class BloodFloor {
             double reach=other.size()+radius*.7;
             if (other.point().distanceToSqr(p)>reach*reach) continue;
             if (merged==null) {
-                if (other.size()>=.62f && now-other.touched()<40) return;
+                if (other.size()>=.62f && now-other.touched()<40 && rgb==other.rgb()) return;
                 merged=other;
                 p=other.point();
             } else it.remove();
-            radius=Math.min(.62,Math.sqrt(radius*radius+other.size()*other.size()));
+            // Blend by wet surface area before capping the visible radius.
+            double oldArea=other.size()*other.size();
+            double total=radius*radius+oldArea;
+            int tint=kind==SLIME ? other.rgb() : BloodColor.aged(other.rgb(),now-other.touched());
+            rgb=BloodColor.mix(rgb,tint,oldArea/total);
+            radius=Math.min(.62,Math.sqrt(total));
             if (radius>=.62) break;
         }
-        if (merged==null) add(new Mark(serial.getAsInt(),p,Direction.UP,kind,(float)radius,0,now,255));
-        else marks.put(merged.id(),new Mark(merged.id(),p,Direction.UP,kind,(float)radius,0,now,255));
+        if (merged==null) add(new Mark(serial.getAsInt(),p,Direction.UP,kind,(float)radius,0,now,255,rgb));
+        else marks.put(merged.id(),new Mark(merged.id(),p,Direction.UP,kind,(float)radius,0,now,255,rgb));
     }
     void tick(long now) {
         deposits=0;
@@ -89,6 +103,8 @@ final class BloodFloor {
                     e->(e instanceof Player || e instanceof Mob) && e.onGround() && !e.isSpectator() && e.isAlive())) {
                 if (soles.size()>128 || Math.abs(e.getY()-m.point().y)>.16) continue;
                 var steps=soles.computeIfAbsent(e,k->new Steps(e.position()));
+                int tint=BloodColor.aged(m.rgb(),age);
+                steps.rgb=steps.remaining==0 ? tint : BloodColor.mix(steps.rgb,tint,.7);
                 steps.wet=now; steps.remaining=7;
             }
         }
@@ -107,14 +123,14 @@ final class BloodFloor {
             deposits++;
             var hit=trace(level,step.add(0,.16,0),step.add(0,-.26,0));
             if (hit==null) continue;
-            add(new Mark(serial.getAsInt(),hit.getLocation(),Direction.UP,s.left?LEFT:RIGHT,size,yaw,now,s.remaining--*32));
+            add(new Mark(serial.getAsInt(),hit.getLocation(),Direction.UP,s.left?LEFT:RIGHT,size,yaw,now,s.remaining--*32,s.rgb));
         }
     }
     private static final class Steps {
         Vec3 last;
         boolean left;
         long wet;
-        int remaining;
+        int remaining, rgb;
         Steps(Vec3 last) { this.last=last; }
     }
 }

@@ -392,7 +392,8 @@ public final class MedicalCommands {
         source.sendSuccess(() -> Component.translatable("abjection.report.vitals",
                 Math.round(body.blood() * 100), Math.round(body.oxygen() * 100), Math.round(s.hydration() * 100),
                 Math.round(s.nutrition() * 100), String.format(Locale.ROOT, "%.1f", s.temperature()),
-                Math.round(s.encumbrance() * 100), Math.round(s.redCells() * 100), Math.round(s.plasma() * 100)), false);
+                Math.round(s.encumbrance() * 100), Math.round(s.redCells() * 100), Math.round(s.plasma() * 100),
+                Math.round(s.iron() * 100), Math.round(s.hemoglobin() * 100)), false);
         source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT,
                 "Психика: настроение %d%% | депрессия: %s | ПТСР: %d%% | смертей в памяти: %d",
                 Math.round(MedicalPhysiology.mood(body) * 100), s.depression().id(),

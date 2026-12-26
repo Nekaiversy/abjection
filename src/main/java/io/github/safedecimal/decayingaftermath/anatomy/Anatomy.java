@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.anatomy;
 
 import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
 import java.util.List;
+import net.minecraft.util.Mth;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +18,29 @@ public final class Anatomy {
     private Anatomy() {}
 
     public static List<Segment> rest(LivingEntity entity) {
-        return entity instanceof Player player ? PlayerPose.build(player) : MobPose.build(entity);
+        return rest(entity,1);
+    }
+
+    /** Use the same time for the origin, torso, gaze and gait, including during partial ticks. */
+    public static List<Segment> rest(LivingEntity entity, float partial) {
+        return entity instanceof Player player ? PlayerPose.build(player,partial) : MobPose.build(entity,partial);
+    }
+
+    static Vec3 origin(Entity e, float t) {
+        return t==1 ? e.position() : new Vec3(Mth.lerp(t,e.xOld,e.getX()),
+                Mth.lerp(t,e.yOld,e.getY()),Mth.lerp(t,e.zOld,e.getZ()));
+    }
+
+    static float bodyYaw(LivingEntity e, float headYaw, float t) {
+        if (!(e.getVehicle() instanceof LivingEntity mount)) return Mth.rotLerp(t,e.yBodyRotO,e.yBodyRot);
+        float yaw = Mth.rotLerp(t,mount.yBodyRotO,mount.yBodyRot);
+        float offset = Math.clamp(Mth.wrapDegrees(headYaw-yaw),-85f,85f);
+        return headYaw-offset+(Math.abs(offset)>50 ? .2f*offset : 0);
+    }
+
+    static float stride(LivingEntity e, float t) {
+        if(e.isPassenger())return 0;
+        return Mth.cos(e.walkAnimation.position(t)*.6662f)*e.walkAnimation.speed(t);
     }
 
     public static List<Segment> pose(LivingEntity entity) {

@@ -5,6 +5,7 @@ import io.github.safedecimal.decayingaftermath.ragdola.RagSpace;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -14,6 +15,8 @@ import net.minecraft.world.phys.Vec3;
 
 /** Split the vanilla candidate query once. Non-living targets and dragon parts keep vanilla rules. */
 public final class PartRay implements Predicate<Entity> {
+    private static ToDoubleFunction<LivingEntity> clientFrame = entity -> 1;
+    public static void setClientFrame(ToDoubleFunction<LivingEntity> frame) { clientFrame=frame; }
     private final Entity shooter;
     private final Vec3 from, to;
     private final AABB original;
@@ -45,13 +48,19 @@ public final class PartRay implements Predicate<Entity> {
 
     private void trace(LivingEntity living) {
         if (pick && shooter.getRootVehicle()==living.getRootVehicle()) return;
-        var physical = RagWorld.pose(living);
-        if (physical.isEmpty()) {
-            double extent = Math.max(.55, Math.max(living.getBbWidth(),living.getBbHeight())*.6);
+        var body = RagWorld.live(living);
+        boolean interpolated = pick && living.level().isClientSide();
+        float partial = interpolated ? (float)clientFrame.applyAsDouble(living) : 1;
+        if (body == null) {
+            // Test the rendered position too. Even a pig's turning snout can reach past
+            // the old margin, especially on a diagonal or with a scale attribute.
+            double extent = Math.max(.55, Math.max(living.getBbWidth(),living.getBbHeight())*.75);
             var broad = living.getBoundingBox().inflate(extent);
+            if (partial != 1) broad = broad.move(Anatomy.origin(living,partial).subtract(living.position()));
             if (!broad.contains(from) && broad.clip(from,to).isEmpty()) return;
         }
-        var parts = physical.isEmpty() ? Anatomy.rest(living) : physical;
+        var parts = body == null ? Anatomy.rest(living,partial) :
+                interpolated ? body.renderPose(living.level().getGameTime(),partial) : body.segments();
         Impact hit = Anatomy.clip(parts,from,to);
         if (hit == null) return;
         boolean inside = hit.segment().contains(from);

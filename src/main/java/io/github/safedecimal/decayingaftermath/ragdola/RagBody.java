@@ -2,7 +2,6 @@ package io.github.safedecimal.decayingaftermath.ragdola;
 
 import io.github.safedecimal.decayingaftermath.anatomy.Segment;
 import io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork;
-import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.server.*;
 import java.util.*;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -56,13 +55,30 @@ public final class RagBody {
     long expires, born, lastSound;
     boolean manual;
     double peakY;
-    private List<Segment> previous,current;
+    private record Sample(long tick, List<Segment> pose) {}
+    private final ArrayDeque<Sample> samples=new ArrayDeque<>(6);
+    private List<Segment> current,displayed;
+    private double[] padding;
     private AABB box;
-    private long sampleTick;
-    private int span=1;
+    private double clockOffset,playhead,interval,lastRender=Double.NaN;
 
     RagBody(int id,Appearance look,RagPhysics physics,long tick,long expires) {
         this.id=id; this.look=look; this.physics=physics; this.expires=expires; born=tick;
+        if(physics!=null)updateAppearance(look);
+    }
+
+    void updateAppearance(Appearance next) {
+        look=next;
+        // Resend geometry to existing viewers, keeping them registered for removal packets.
+        lastSent=null;
+        if(!look.player())return;
+        var pose=segments();
+        padding=new double[pose.size()];
+        for(int i=0;i<pose.size();i++){
+            var part=pose.get(i);
+            padding[i]=RagPlayerLayers.of(part.name(),part.part()).padding(part,look);
+        }
+        if(physics!=null)physics.fit(padding);
     }
     public int id(){return id;}
     public boolean dead(){return look.dead();}
@@ -72,22 +88,67 @@ public final class RagBody {
     public AABB bounds(){return physics==null?box:physics.bounds();}
     public Appearance appearance(){return look;}
 
-    void receive(List<Segment> incoming,long tick) {
-        previous=current==null?incoming:current;
+    void receive(List<Segment> incoming,long serverTick,long localTick) {
+        // Arrival intervals can alternate between zero and two ticks on a healthy 20 TPS server.
+        // Keep the authoritative pose for picking, and a short server-timed history for rendering.
+        long gap=samples.isEmpty()?0:serverTick-samples.getLast().tick;
+        if(current==null || gap<=0 || gap>5 || current.size()!=incoming.size()){
+            samples.clear();
+            if(gap>5 && current.size()==incoming.size())samples.add(new Sample(serverTick-1,current));
+            playhead=serverTick-(samples.isEmpty()?0:1);
+            clockOffset=serverTick-localTick;
+            interval=samples.isEmpty()?0:1;
+            lastRender=Double.NaN;
+        }else{
+            clockOffset+=Math.clamp(serverTick-localTick-clockOffset,-.08,.08);
+            interval=interval==0?gap:interval+.25*(gap-interval);
+        }
+        if(samples.size()==6)samples.removeFirst();
+        samples.addLast(new Sample(serverTick,incoming));
         current=incoming;
-        span=Math.clamp((int)(tick-sampleTick),1,4);
-        sampleTick=tick;
         box=incoming.getFirst().bounds();
         for(int i=1;i<incoming.size();i++)box=box.minmax(incoming.get(i).bounds());
     }
     public List<Segment> renderPose(long tick,float partial) {
-        float t=Math.clamp((tick-sampleTick+partial)/span,0,1);
-        if(t>=1||previous==current||previous.size()!=current.size())return current;
-        List<Segment> result=new ArrayList<>(current.size());
-        for(int i=0;i<current.size();i++) {
-            Segment a=previous.get(i),b=current.get(i);
-            result.add(new Segment(b.name(),b.part(),b.parent(),a.center().lerp(b.center(),t),b.half(),
-                    new Quaternionf(a.rotation()).slerp(b.rotation(),t)));
+        if(samples.isEmpty())return segments();
+        double now=tick+(double)partial;
+        if(now==lastRender)return displayed;
+        // Use the same interpolated frame for the camera, mesh, debug boxes and wounds.
+        // A change in packet cadence must not jump the playhead by several ticks in one frame.
+        double target=now+clockOffset-interval-.5;
+        if(!Double.isNaN(lastRender))target=Math.min(target,playhead+1.25*Math.max(0,now-lastRender));
+        lastRender=now;
+        playhead=Math.max(playhead,samples.getFirst().tick);
+        playhead=Math.max(playhead,Math.min(samples.getLast().tick,target));
+        while(samples.size()>1){
+            var from=samples.removeFirst();
+            var to=samples.getFirst();
+            long span=to.tick-from.tick;
+            if(playhead>=to.tick)continue;
+            samples.addFirst(from);
+            float t=(float)((playhead-from.tick)/span);
+            return displayed=t<=0?from.pose:interpolate(from.pose,to.pose,t);
+        }
+        return displayed=current;
+    }
+
+    List<Segment> visiblePose(){return displayed==null?current:displayed;}
+
+    private List<Segment> interpolate(List<Segment> from,List<Segment> to,float t) {
+        List<Segment> result=new ArrayList<>(to.size());
+        for(int i=0;i<to.size();i++) {
+            Segment a=from.get(i),b=to.get(i);
+            var center=a.center().lerp(b.center(),t);
+            var rotation=new Quaternionf(a.rotation()).slerp(b.rotation(),t);
+            if(look.player() && b.part().isLimb()){
+                // A rotating corner can dip below both valid server poses between packets.
+                double pad=padding[i];
+                double floor=Math.min(a.center().y-a.verticalExtent(a.rotation(),pad),
+                        b.center().y-b.verticalExtent(b.rotation(),pad));
+                double lift=floor+b.verticalExtent(rotation,pad)-center.y;
+                if(lift>0)center=center.add(0,lift,0);
+            }
+            result.add(new Segment(b.name(),b.part(),b.parent(),center,b.half(),rotation));
         }
         return result;
     }

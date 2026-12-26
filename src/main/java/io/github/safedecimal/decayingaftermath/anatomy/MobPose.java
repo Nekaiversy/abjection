@@ -4,7 +4,9 @@ import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.phys.Vec3;
@@ -14,25 +16,35 @@ import static io.github.safedecimal.decayingaftermath.medical.BodyPart.*;
 /** Shared dimension-relative rigs. Native dimensions already include age, size and attribute scale. */
 final class MobPose {
     private final List<Segment> bones = new ArrayList<>(10);
-    private final LivingEntity entity;
+    final LivingEntity entity;
+    final float partial;
+    private final Vec3 origin;
     private final Quaternionf frame;
+    private final Quaternionf gaze;
     private final double w, h;
     private final float step, phase;
     private final String id;
 
-    static List<Segment> build(LivingEntity entity) {
-        var pose = new MobPose(entity);
+    static List<Segment> build(LivingEntity entity,float partial) {
+        var pose = new MobPose(entity,partial);
         pose.build();
         return List.copyOf(pose.bones);
     }
 
-    private MobPose(LivingEntity entity) {
+    private MobPose(LivingEntity entity,float partial) {
         this.entity = entity;
-        frame = new Quaternionf().rotationY((float)Math.toRadians(-entity.yBodyRot));
+        this.partial = partial;
+        origin = Anatomy.origin(entity,partial);
+        float headYaw=Mth.rotLerp(partial,entity.yHeadRotO,entity.yHeadRot);
+        float yaw=Anatomy.bodyYaw(entity,headYaw,partial);
+        frame = new Quaternionf().rotationY((float)Math.toRadians(-yaw));
+        float pitch=entity instanceof Sheep sheep ? sheep.getHeadEatAngleScale(partial)
+                : (float)Math.toRadians(entity.getXRot(partial));
+        gaze = new Quaternionf(frame).rotateY((float)Math.toRadians(Mth.wrapDegrees(yaw-headYaw))).rotateX(pitch);
         w = Math.max(.01,entity.getBbWidth());
         h = Math.max(.01,entity.getBbHeight());
-        phase = entity.tickCount*.32f;
-        step = (float)Math.cos(entity.walkAnimation.position()*.6662f)*Math.min(1,entity.walkAnimation.speed());
+        phase = (entity.tickCount+partial)*.32f;
+        step = Anatomy.stride(entity,partial);
         id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath();
     }
 
@@ -47,6 +59,7 @@ final class MobPose {
             }
             return;
         }
+        if (!Profiles.overridden(entity) && VanillaQuadruped.build(this)) return;
         var shape = profile.shape();
         if (shape==Profiles.Shape.AUTO)
             shape = h > w*1.6 ? Profiles.Shape.HUMANOID : h > w*.68 ? Profiles.Shape.QUADRUPED : Profiles.Shape.FISH;
@@ -128,11 +141,11 @@ final class MobPose {
         head(0,1-head*.5,golem?.18:0,golem?.48:.82,head,golem?.49:.82);
         for (int i:SIGNS) {
             double girth=narrow?.19:golem?.27:.37;
-            limb(side(i)+"leg",leg(i),i*width*.25,legs,0,girth,legs,girth,step*i);
+            limb(side(i)+"leg",leg(i),i*width*.25,legs,0,girth,legs,girth,-1.4f*step*i);
             if (villager) box(side(i)+"arm",arm(i),0,i*.22,.56,.33,.44,.16,.32);
             else limb(side(i)+"arm",arm(i),i*(width+girth)*.5,1-head,0,girth,
                     id.equals("enderman")?.66:golem?.58:.39,girth,
-                    id.contains("zombie") || entity.isUsingItem() ? -1.35f : -step*i);
+                    id.contains("zombie") || entity.isUsingItem() ? -1.35f : step*i);
             if (fairy) wing(i,.58,-.2,.77);
         }
     }
@@ -151,7 +164,7 @@ final class MobPose {
         for (int i:SIGNS) for (int front:SIGNS) {
             double x=creeper?.2:turtle?.46:.237;
             limb(side(i)+(front>0?"front_leg":"hind_leg"),front>0?arm(i):leg(i),x*i,legs,front*depth*.35,
-                    turtle?.44:creeper?.39:.235,legs,turtle?.22:creeper?.41:.24,step*i*front);
+                    turtle?.44:creeper?.39:.235,legs,turtle?.22:creeper?.41:.24,1.4f*step*i*front);
         }
         if (tall || id.equals("wolf") || id.equals("cat") || id.equals("fox") || id.equals("ocelot"))
             box("tail",TORSO,0,0,legs+.09,-depth*.65,.14,.17,.43,new Quaternionf(frame).rotateX(-.43f));
@@ -206,18 +219,42 @@ final class MobPose {
         }
     }
 
+    // Model pivots and cube centers are separate: a turning head sweeps around the neck.
+    void pixelBox(String name,BodyPart part,int parent,double x,double y,double z,double dx,double dy,double dz) {
+        double pixel=entity.getScale()/16.;
+        Vec3 c=origin.add(0,.001*entity.getScale(),0).add(Segment.transform(frame,new Vec3(x,y,z).scale(pixel),1));
+        bones.add(new Segment(name,part,parent,c,new Vec3(dx,dy,dz).scale(pixel*.5),frame));
+    }
+
+    void pixelHead(double pivotY,double pivotZ,double dy,double dz,double width,double height,double depth) {
+        double pixel=entity.getScale()/16.;
+        Vec3 pivot=origin.add(0,.001*entity.getScale(),0).add(Segment.transform(frame,new Vec3(0,pivotY,pivotZ).scale(pixel),1));
+        Vec3 center=pivot.add(Segment.transform(gaze,new Vec3(0,dy,dz).scale(pixel),1));
+        bones.add(new Segment("head",HEAD,0,center,new Vec3(width,height,depth).scale(pixel*.5),gaze));
+    }
+
+    void pixelLegs(double spread,double pivotY,double frontZ,double hindZ,double width,double height,double depth) {
+        double pixel=entity.getScale()/16.;
+        for(int i:SIGNS)for(int front:SIGNS) {
+            var q=new Quaternionf(frame).rotateX(1.4f*step*i*front);
+            Vec3 offset=new Vec3(i*spread,pivotY,front>0?frontZ:hindZ).scale(pixel);
+            Vec3 pivot=origin.add(0,.001*entity.getScale(),0).add(Segment.transform(frame,offset,1));
+            Vec3 center=pivot.add(Segment.transform(q,new Vec3(0,-height*pixel*.5,0),1));
+            bones.add(new Segment(side(i)+(front>0?"front_leg":"hind_leg"),front>0?arm(i):leg(i),0,center,
+                    new Vec3(width,height,depth).scale(pixel*.5),q));
+        }
+    }
+
     private void limb(String name,BodyPart part,double x,double y,double z,double width,double length,
                       double depth,float angle) {
         var q=new Quaternionf(frame).rotateX(angle);
-        Vec3 pivot=entity.position().add(Segment.transform(frame,new Vec3(x*w,y*h,z*w),1));
+        Vec3 pivot=origin.add(Segment.transform(frame,new Vec3(x*w,y*h,z*w),1));
         Vec3 center=pivot.add(Segment.transform(q,new Vec3(0,-length*h*.5,0),1));
         bones.add(new Segment(name,part,0,center,new Vec3(width*w*.5,length*h*.5,depth*w*.5),q));
     }
 
     private void head(int parent, double y, double z, double xSize, double ySize, double zSize) {
-        var q = new Quaternionf(frame).rotateY((float)Math.toRadians(entity.yBodyRot-entity.yHeadRot))
-                .rotateX((float)Math.toRadians(entity.getXRot()));
-        box("head",HEAD,parent,0,y,z,xSize,ySize,zSize,q);
+        box("head",HEAD,parent,0,y,z,xSize,ySize,zSize,gaze);
     }
 
     private void box(String name, BodyPart part, int parent, double x, double y, double z, double dx, double dy, double dz) {
@@ -226,7 +263,7 @@ final class MobPose {
 
     private void box(String name, BodyPart part, int parent, double x, double y, double z,
                      double dx, double dy, double dz, Quaternionf q) {
-        Vec3 center = entity.position().add(Segment.transform(frame,new Vec3(x*w,y*h,z*w),1));
+        Vec3 center = origin.add(Segment.transform(frame,new Vec3(x*w,y*h,z*w),1));
         bones.add(new Segment(name,part,parent,center,new Vec3(dx*w*.5,dy*h*.5,dz*w*.5),q));
     }
 
@@ -242,6 +279,7 @@ final class MobPose {
 
     private void nativePart(String name, BodyPart part, int parent, EnderDragonPart nativePart) {
         var b=nativePart.getBoundingBox();
-        bones.add(new Segment(name,part,parent,b.getCenter(),new Vec3(b.getXsize(),b.getYsize(),b.getZsize()).scale(.5),new Quaternionf()));
+        Vec3 offset=Anatomy.origin(nativePart,partial).subtract(nativePart.position());
+        bones.add(new Segment(name,part,parent,b.getCenter().add(offset),new Vec3(b.getXsize(),b.getYsize(),b.getZsize()).scale(.5),new Quaternionf()));
     }
 }
