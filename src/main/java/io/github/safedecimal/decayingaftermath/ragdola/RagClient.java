@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameType;
@@ -26,9 +27,10 @@ import net.minecraft.world.phys.*;
 public final class RagClient {
     public record Draw(List<Segment> pose, RagBody.Appearance look, float fade, boolean hideHead) {}
     public static final RenderStateDataKey<Draw> DRAW = RenderStateDataKey.create();
-    public static final RenderStateDataKey<Integer> IDENTITY = RenderStateDataKey.create();
+    public static final RenderStateDataKey<UUID> IDENTITY = RenderStateDataKey.create();
     private record Proxy(RagBody.Appearance look, LivingEntity entity) {}
     private static final Map<Integer,Proxy> proxies = new HashMap<>();
+    private static int nextProxyId = -22_000_000;
     private static ClientLevel level;
     private static boolean jump,attack,following;
     private RagClient(){}
@@ -101,6 +103,20 @@ public final class RagClient {
         return at.add(v.scale(distance*.25));
     }
 
+    // ClientLevel leaves IDs at zero until a spawn packet arrives. Detached copies never receive one.
+    private static void assignProxyId(LivingEntity entity) {
+        var parts = entity instanceof EnderDragon dragon ? dragon.getSubEntities() : null;
+        int count = parts == null ? 1 : 1 + parts.length;
+        // Dragon parts occupy the consecutive IDs immediately above their parent.
+        int free = 0;
+        while (free < count) {
+            free = level.getEntity(nextProxyId--) == null ? free + 1 : 0;
+        }
+        int base = nextProxyId + 1;
+        entity.setId(base);
+        if (parts != null) for (int i = 0; i < parts.length; i++) parts[i].setId(base + i + 1);
+    }
+
     // A detached entity is used only to resolve the original renderer, texture variant and layers.
     // Never add it to the level: the server alone owns death, drops and experience.
     private static LivingEntity proxy(Minecraft mc,RagBody body) {
@@ -119,13 +135,14 @@ public final class RagClient {
             var type=BuiltInRegistries.ENTITY_TYPE.getValue(look.type());
             if(type==null||!(type.create(level,EntitySpawnReason.LOAD) instanceof LivingEntity mob))return null;
             e=mob;
+        }
+        assignProxyId(e);
+        if(!look.player()){
             e.setUUID(look.owner());
             if(!look.variant().isEmpty())e.getEntityData().assignValues(look.variant());
             e.setPose(Pose.STANDING);
             e.setHealth(e.getMaxHealth());
         }
-        // Detached proxies never receive a level ID. Render hooks require a nonzero ID on 26.4.1.
-        e.setId(-body.id());
         look.equipment().forEach((slot,item)->e.setItemSlot(slot,item.copy()));
         proxies.put(body.id(),new Proxy(look,e));
         return e;
@@ -134,14 +151,14 @@ public final class RagClient {
     private static void extract(Minecraft mc,List<EntityRenderState> states,float partial){
         if(level==null||level!=mc.level||mc.player==null||RagWorld.bodies(level).isEmpty())return;
         var camera=mc.gameRenderer.mainCamera();
-        Set<Integer> hidden=new HashSet<>();
+        Set<UUID> hidden=new HashSet<>();
         long now=level.getGameTime();
         int original=states.size();
         for(var b:RagWorld.bodies(level)){
             var look=b.appearance();
             var source=level.getEntity(look.entity());
             if(source!=null&&source.getUUID().equals(b.owner())&&(!b.dead()||!source.isAlive()||source.isSpectator()))
-                hidden.add(look.entity());
+                hidden.add(b.owner());
             if(!camera.getCullFrustum().isVisible(b.bounds().inflate(.6)))continue;
             var proxy=proxy(mc,b);
             if(proxy==null)continue;
