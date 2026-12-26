@@ -21,6 +21,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.chicken.ChickenVariant;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.animal.pig.PigVariant;
 import net.minecraft.world.phys.Vec3;
 
 /** Cached by entity type, never by instance. Optional overrides use local, dimension-relative coordinates. */
@@ -35,7 +40,9 @@ final class Profiles {
     record ModelPart(String path, float[] pose, List<float[]> boxes) {}
     private record ModelData(Map<String,String> types, Map<String,List<ModelPart>> layers) {}
 
-    private static final Map<String,Profile> OVERRIDES = load();
+    private static final class Overrides {
+        private static final Map<String,Profile> VALUES = load();
+    }
     private static final ModelData MODELS = loadModels();
     private static final Map<EntityType<?>,Profile> CACHE = new ConcurrentHashMap<>();
     private Profiles() {}
@@ -44,17 +51,36 @@ final class Profiles {
         return CACHE.computeIfAbsent(entity.getType(), Profiles::resolve);
     }
     static boolean overridden(LivingEntity entity) {
-        return !OVERRIDES.isEmpty() && OVERRIDES.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        return !Overrides.VALUES.isEmpty() && Overrides.VALUES.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
     }
 
     static List<ModelPart> model(LivingEntity entity) {
         var key=BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
         if(!key.getNamespace().equals("minecraft"))return List.of();
-        String id=key.getPath();
-        String layer=MODELS.types().get(id);
-        if(layer==null)return List.of();
-        if(entity.isBaby()&&MODELS.layers().containsKey(layer+"_BABY"))layer+="_BABY";
-        return MODELS.layers().getOrDefault(layer,List.of());
+        String id = key.getPath();
+        String layer = MODELS.types().get(id);
+        if (layer == null) return List.of();
+        // The cold piglet and chick share the standard baby layers. Calves have their own variants.
+        boolean baby = entity.isBaby();
+        if (id.equals("cow") && entity instanceof Cow cow) {
+            layer = switch (cow.getVariant().value().modelAndTexture().model()) {
+                case COLD -> "COLD_COW";
+                case WARM -> "WARM_COW";
+                case NORMAL -> layer;
+            };
+        } else if (!baby && entity instanceof Pig pig
+                && pig.getVariant().value().modelAndTexture().model() == PigVariant.ModelType.COLD) {
+            layer = "COLD_PIG";
+        } else if (!baby && entity instanceof Chicken chicken
+                && chicken.getVariant().value().modelAndTexture().model() == ChickenVariant.ModelType.COLD) {
+            layer = "COLD_CHICKEN";
+        }
+        if (baby && MODELS.layers().containsKey(layer + "_BABY")) layer += "_BABY";
+        return modelLayer(layer);
+    }
+
+    static List<ModelPart> modelLayer(String layer) {
+        return MODELS.layers().getOrDefault(layer, List.of());
     }
 
     private static ModelData loadModels() {
@@ -91,7 +117,7 @@ final class Profiles {
 
     private static Profile resolve(EntityType<?> type) {
         Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
-        Profile custom = OVERRIDES.get(key.toString());
+        Profile custom = Overrides.VALUES.get(key.toString());
         if (custom != null && !key.toString().equals("minecraft:player")) return custom;
         String id = key.getNamespace().equals("minecraft") ? key.getPath() : "";
         Shape shape = switch (id) {

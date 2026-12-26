@@ -21,6 +21,7 @@ final class MobPose {
     private final Vec3 origin;
     private final Quaternionf frame;
     private final Quaternionf gaze;
+    private final float headYawOffset, headPitch;
     private final double w, h;
     private final float step, phase;
     private final String id;
@@ -38,9 +39,10 @@ final class MobPose {
         float headYaw=Mth.rotLerp(partial,entity.yHeadRotO,entity.yHeadRot);
         float yaw=Anatomy.bodyYaw(entity,headYaw,partial);
         frame = new Quaternionf().rotationY((float)Math.toRadians(-yaw));
-        float pitch=entity instanceof Sheep sheep ? sheep.getHeadEatAngleScale(partial)
-                : (float)Math.toRadians(entity.getXRot(partial));
-        gaze = new Quaternionf(frame).rotateY((float)Math.toRadians(Mth.wrapDegrees(yaw-headYaw))).rotateX(pitch);
+        headYawOffset = Mth.wrapDegrees(headYaw - yaw) * Mth.DEG_TO_RAD;
+        headPitch = entity instanceof Sheep sheep ? sheep.getHeadEatAngleScale(partial)
+                : entity.getXRot(partial) * Mth.DEG_TO_RAD;
+        gaze = new Quaternionf(frame).rotateY(-headYawOffset).rotateX(headPitch);
         w = Math.max(.01,entity.getBbWidth());
         h = Math.max(.01,entity.getBbHeight());
         phase = (entity.tickCount+partial)*.32f;
@@ -50,10 +52,21 @@ final class MobPose {
 
     private void build() {
         if (entity instanceof EnderDragon dragon) { dragon(dragon); return; }
-        var nativeModel=Profiles.model(entity);
-        if(!nativeModel.isEmpty()) {
-            bones.addAll(ModelRig.segments(origin,nativeModel,frame,gaze,step,phase));
-            if(!bones.isEmpty())return;
+        boolean overridden = Profiles.overridden(entity);
+        var nativeModel = overridden ? List.<Profiles.ModelPart>of() : Profiles.model(entity);
+        if (!nativeModel.isEmpty()) {
+            var gait = switch (id) {
+                case "cow", "mooshroom", "pig", "sheep" -> ModelRig.Gait.QUADRUPED;
+                case "warden" -> ModelRig.Gait.WARDEN;
+                default -> ModelRig.Gait.GENERIC;
+            };
+            float headDrop = entity instanceof Sheep sheep
+                    ? 9 * sheep.getHeadEatPositionScale(partial) * sheep.getAgeScale() : 0;
+            float walkSpeed = entity.isPassenger() ? 0 : entity.walkAnimation.speed(partial);
+            var motion = new ModelRig.Motion(headYawOffset, headPitch, headDrop,
+                    entity.walkAnimation.position(partial), walkSpeed, entity.tickCount + partial);
+            bones.addAll(ModelRig.segments(origin, nativeModel, frame, entity.getScale(), gait, motion));
+            if (!bones.isEmpty()) return;
         }
         var profile = Profiles.of(entity);
         if (!profile.bones().isEmpty()) {
@@ -64,7 +77,7 @@ final class MobPose {
             }
             return;
         }
-        if (!Profiles.overridden(entity) && VanillaQuadruped.build(this)) return;
+        if (!overridden && VanillaQuadruped.build(this)) return;
         var shape = profile.shape();
         if (shape==Profiles.Shape.AUTO)
             shape = h > w*1.6 ? Profiles.Shape.HUMANOID : h > w*.68 ? Profiles.Shape.QUADRUPED : Profiles.Shape.FISH;

@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -17,34 +18,84 @@ import static io.github.safedecimal.decayingaftermath.medical.BodyPart.*;
 public final class ModelRig {
     private ModelRig() {}
 
-    /** Build collision boxes from the vanilla model layer metadata baked during resource processing. */
-    public static List<Segment> segments(Vec3 origin, List<Profiles.ModelPart> source, Quaternionf frame,
-                                         Quaternionf gaze, float stride, float phase) {
-        Map<String,Matrix4f> transforms=new HashMap<>();
-        List<Box> boxes=new ArrayList<>();
-        for(var part:source) {
-            float[] p=part.pose();
-            String path=part.path();
-            String parent=path.isEmpty()?null:path.substring(0,path.lastIndexOf('/')<0?0:path.lastIndexOf('/'));
-            Matrix4f root=new Matrix4f().rotation(frame);
-            Matrix4f base=path.isEmpty()?root:new Matrix4f(transforms.getOrDefault(parent,root));
-            Matrix4f transform=base.translate(p[0]/16,p[1]/16,p[2]/16)
-                    .rotateZYX(p[5],p[4],p[3]).scale(p[6],p[7],p[8]);
-            String leaf=leaf(path);
-            if(leaf.contains("head")||leaf.equals("skull")) {
-                transform.rotateZYX(gaze.z(),gaze.y(),gaze.x());
-            } else if(leaf.contains("leg")||leaf.contains("arm")||leaf.contains("wing")||leaf.contains("tail")) {
-                float swing=stride*(leaf.contains("hind")||leaf.contains("right")?-1:1);
-                transform.rotateX(swing*.62f+(float)Math.sin(phase)*.035f);
+    private static final float PIXEL = 1f / 16;
+    private static final float MODEL_FLOOR = 1.501f;
+
+    enum Gait { GENERIC, QUADRUPED, WARDEN }
+
+    record Motion(float headYaw, float headPitch, float headDrop,
+                  float walkPosition, float walkSpeed, float age) {}
+
+    /** Build collision boxes from vanilla model layer metadata baked during resource processing. */
+    static List<Segment> segments(Vec3 origin, List<Profiles.ModelPart> source, Quaternionf frame,
+                                  float scale, Gait gait, Motion motion) {
+        // LivingEntityRenderer applies a 180-degree yaw, flips X and Y, and moves the model up
+        // from its pixel-space floor. After removing the body yaw this is a flip of Y and Z.
+        Matrix4f root = new Matrix4f().rotation(frame).scale(scale)
+                .translate(0, MODEL_FLOOR, 0).scale(1, -1, -1);
+        Map<String,Matrix4f> transforms = new HashMap<>();
+        List<Box> boxes = new ArrayList<>();
+        float walkPhase = motion.walkPosition() * (gait == Gait.WARDEN ? .8662f : .6662f);
+        float walk = Mth.cos(walkPhase);
+        float step = walk * motion.walkSpeed();
+        float wardenStrength = Math.min(.5f, 3f * motion.walkSpeed());
+        float wardenBodyStrength = Math.min(.35f, wardenStrength);
+        float idle = motion.age() * .1f;
+        for (var part : source) {
+            float[] p = part.pose();
+            String path = part.path();
+            Matrix4f parent = path.isEmpty() ? root : transforms.get(path.substring(0, path.lastIndexOf('/')));
+            String name = leaf(path);
+            float y = p[1], xRot = p[3], yRot = p[4], zRot = p[5];
+            if (name.equals("head") || name.equals("skull") || name.equals("center_head")) {
+                xRot += motion.headPitch();
+                yRot += motion.headYaw();
+                y += motion.headDrop();
             }
-            transforms.put(path,transform);
-            for(int i=0;i<part.boxes().size();i++) {
-                float[] b=part.boxes().get(i);
-                boxes.add(new Box(path,i,new Matrix4f(transform),new Vec3(b[0]/16,b[1]/16,b[2]/16),
-                        new Vec3(b[3]/16,b[4]/16,b[5]/16)));
+            switch (gait) {
+                case QUADRUPED -> {
+                    switch (name) {
+                        case "right_hind_leg", "left_front_leg" -> xRot = walk * 1.4f * motion.walkSpeed();
+                        case "left_hind_leg", "right_front_leg" ->
+                                xRot = Mth.cos(walkPhase + Mth.PI) * 1.4f * motion.walkSpeed();
+                    }
+                }
+                case WARDEN -> {
+                    float sin = Mth.sin(walkPhase);
+                    switch (name) {
+                        case "body" -> {
+                            xRot = walk * wardenBodyStrength + .025f * Mth.cos(idle);
+                            zRot = .1f * sin * wardenStrength + .025f * Mth.sin(idle);
+                        }
+                        case "head" -> {
+                            xRot += 1.2f * Mth.cos(walkPhase + Mth.HALF_PI) * wardenBodyStrength + .06f * Mth.sin(idle);
+                            zRot += .3f * sin * wardenStrength + .06f * Mth.cos(idle);
+                        }
+                        case "left_leg" -> xRot = walk * wardenStrength;
+                        case "right_leg" -> xRot = Mth.cos(walkPhase + Mth.PI) * wardenStrength;
+                        case "left_arm" -> xRot = -.8f * walk * wardenStrength;
+                        case "right_arm" -> xRot = -.8f * sin * wardenStrength;
+                    }
+                }
+                case GENERIC -> {
+                    if (name.endsWith("_hind_leg") || name.endsWith("_front_leg")) {
+                        boolean forward = name.equals("right_hind_leg") || name.equals("left_front_leg");
+                        xRot += step * (forward ? .62f : -.62f);
+                    } else if (name.contains("leg") || name.contains("arm") || name.contains("wing") || name.contains("tail")) {
+                        xRot += step * (name.contains("right") ? -.62f : .62f);
+                    }
+                }
+            }
+            Matrix4f transform = new Matrix4f(parent).translate(p[0] * PIXEL, y * PIXEL, p[2] * PIXEL)
+                    .rotateZYX(zRot, yRot, xRot).scale(p[6], p[7], p[8]);
+            transforms.put(path, transform);
+            for (int i = 0; i < part.boxes().size(); i++) {
+                float[] b = part.boxes().get(i);
+                boxes.add(new Box(path, i, transform, new Vec3(b[0] * PIXEL, b[1] * PIXEL, b[2] * PIXEL),
+                        new Vec3(b[3] * PIXEL, b[4] * PIXEL, b[5] * PIXEL)));
             }
         }
-        return ModelRig.segments(origin,boxes);
+        return segments(origin, boxes);
     }
 
     /** Native cube coordinates in blocks. The matrix is relative to the entity, never the world. */
@@ -133,7 +184,9 @@ public final class ModelRig {
             Vec3 c=b.center(), size=b.size();
             var center=b.transform.transformPosition((float)c.x,(float)c.y,(float)c.z,new Vector3f());
             var scale=b.transform.getScale(new Vector3f());
-            var q=b.transform.getUnnormalizedRotation(new Quaternionf()).normalize().rotateX((float)Math.PI);
+            // Segment axes point up and forward. The ragdoll mesh converts them back to the
+            // cube's local down and back axes, so keep this correction even after transforming its center.
+            var q=b.transform.getUnnormalizedRotation(new Quaternionf()).normalize().rotateX(Mth.PI);
             var half=new Vec3(Math.max(.0125,size.x)*scale.x,Math.max(.0125,size.y)*scale.y,
                     Math.max(.0125,size.z)*scale.z).scale(.5);
             parts.add(new Segment(b.name(),zone(b),parent,origin.add(center.x,center.y,center.z),half,q));
