@@ -3,6 +3,11 @@
   "id": "abjection",
   "version": "${version}",
   "name": "Abjection",
+  "icon": {
+    "32": "assets/abjection/icon-32.png",
+    "64": "assets/abjection/icon-64.png",
+    "512": "assets/abjection/icon.png"
+  },
   "description": "Abjection for Minecraft 26.4.1 (Fabric): a medical, physiological, and psychological survival mod featuring body-part injuries, treatment procedures, vitals, mental health, and an afterlife aftermath.",
   "authors": [
     "safedecimal"
