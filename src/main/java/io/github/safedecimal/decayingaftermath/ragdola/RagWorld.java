@@ -268,11 +268,22 @@ public final class RagWorld {
         var bodies=new ArrayList<>(byId.values());
         RagSpace.rebuild(level,bodies);
         int count=bodies.size();
+        // Process every living player first, then nearby corpses, and distant ones last.
+        // Rotate before the stable partition so a busy chunk cannot starve its later arrivals.
+        Collections.rotate(bodies,-(stride%count));
+        Set<Integer> close=new HashSet<>();
+        for(var b:bodies){
+            if(!b.dead())continue;
+            for(var p:level.players())if(p.position().distanceToSqr(b.bounds().getCenter())<32*32){
+                close.add(b.id());break;
+            }
+        }
+        bodies.sort(Comparator.comparingInt(b->!b.dead()?0:close.contains(b.id())?1:2));
         long stop=System.nanoTime()+SurvivalConfig.get().ragdollBudgetMicros*1000L;
         stride=(stride+1)%count;
         // Never shed work on live players. Round-robin the corpse list when the world is busy.
         for(int i=0;i<count;i++){
-            RagBody b=bodies.get((i+stride)%count);
+            RagBody b=bodies.get(i);
             ServerPlayer player=null;
             if(!b.dead()){
                 var owner=level.getEntity(b.owner());
@@ -286,10 +297,9 @@ public final class RagWorld {
                 if(byId.containsKey(b.id()))retire(level,b);
                 continue;
             }
-            boolean near=!b.dead();
-            if(!near)for(var p:level.players())if(p.position().distanceToSqr(b.bounds().getCenter())<32*32){near=true;break;}
+            boolean near=!b.dead()||close.contains(b.id());
             boolean busy=b.dead()&&System.nanoTime()>stop;
-            if((!b.physics.sleeping()||(now+b.id())%10==0)&&(!busy||i==0)
+            if((!b.physics.sleeping()||(now+b.id())%10==0)&&(!busy||i==0||(now+b.id())%40==0)
                     &&level.isLoaded(BlockPos.containing(b.bounds().getCenter()))){
                 b.physics.step(level,b,!near||busy);
                 double speed=b.physics.takeImpactSpeed();

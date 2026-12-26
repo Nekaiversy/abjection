@@ -22,7 +22,8 @@ public abstract class R15FirstPersonHandsMixin {
     @Inject(method="submitPlayerArm",at=@At("HEAD"),cancellable=true)
     private void abjection$hideDamagedHand(PoseStack pose,SubmitNodeCollector collector,int light,
             float equip,float swing,InteractionHand hand,HumanoidArm arm,PlayerRenderState state,CallbackInfo ci) {
-        if(Minecraft.getInstance().gui.screen() instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen) {
+        if(io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(Minecraft.getInstance().player)!=null ||
+                Minecraft.getInstance().gui.screen() instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen) {
             ci.cancel();
             return;
         }
@@ -36,7 +37,8 @@ public abstract class R15FirstPersonHandsMixin {
     private void abjection$hideUnheldItem(PlayerRenderState state,FirstPersonHandsAndItemsRenderState renderState,
             float equip,float swing,InteractionHand hand,float partialTick,ItemStack stack,float height,
             PoseStack pose,SubmitNodeCollector collector,int light,CallbackInfo ci) {
-        if(Minecraft.getInstance().gui.screen() instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen) {
+        if(io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(Minecraft.getInstance().player)!=null ||
+                Minecraft.getInstance().gui.screen() instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen) {
             ci.cancel();
             return;
         }

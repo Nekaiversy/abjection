@@ -9,6 +9,12 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / F
 
 Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
 
+## RAgDOLA and BLooDA
+
+Use `/ragdoll` without operator permissions to fall, then press **Space** to try to get up. You need enough clearance, health and support. The camera retains your perspective. **F3+B** toggles the colored segment outlines. Hits always use the body segments. BLooDA uses existing player physiology, adds bleeding to mobs and synchronizes pools and footprints. Update both server and clients.
+
+[Manual scenarios and physics limits](docs/RAGDOLA_MANUAL_RU.md) · [Anatomy profiles](docs/ANATOMY.md) · [Wounds and decals](docs/BLOODA.md)
+
 ## Backpack and controls
 
 Survival players start with a backpack worn separately from chest armor. It unlocks 27 slots in addition to the nine hotbar positions. Death drops the loaded pack even with `keepInventory` enabled. Recover it or craft another with leather in both outer columns and string, an iron nugget and string down the middle.
@@ -60,7 +66,6 @@ Co-op friends, queued requests, and 33 separate inventory and treatment permissi
 
 The client and server should use the same mod version.
 
-The optional Cruor Fabric `0.1.0-port.4` and Ragdollified Fabric `1.2.2` integrations were verified for Minecraft 26.3. Those old ports are not automatically enabled on 26.4.1; integration requires separately verified compatible versions. Abjection itself does not require them. Injury sound events use Minecraft audio and can be replaced in a resource pack.
 
 ## Build
 

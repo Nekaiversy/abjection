@@ -6,6 +6,7 @@ import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.server.*;
 import java.util.*;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.syncher.SynchedEntityData.DataValue;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,8 +22,16 @@ public final class RagBody {
         static Appearance capture(LivingEntity e,boolean dead) {
             var worn=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
             for (var slot: EquipmentSlot.values()) {
+                if(slot==EquipmentSlot.MAINHAND||slot==EquipmentSlot.OFFHAND)continue;
                 ItemStack item=e.getItemBySlot(slot);
-                if (!item.isEmpty()) worn.put(slot,item.copyWithCount(1));
+                if (item.isEmpty())continue;
+                // A cosmetic frame must not replicate the contents of equipped storage.
+                var copy=item.copyWithCount(1);
+                copy.remove(DataComponents.CONTAINER);
+                copy.remove(DataComponents.BUNDLE_CONTENTS);
+                copy.remove(DataComponents.BLOCK_ENTITY_DATA);
+                copy.remove(DataComponents.CUSTOM_DATA);
+                worn.put(slot,copy);
             }
             List<Integer> care=List.of();
             int mounts=0;

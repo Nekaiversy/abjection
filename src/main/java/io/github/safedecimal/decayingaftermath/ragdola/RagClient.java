@@ -55,7 +55,7 @@ public final class RagClient {
             else if(following)me.refreshDimensions();
             following=body!=null;
             boolean up=mc.options.keyJump.isDown(),hit=mc.options.keyAttack.isDown();
-            if(mc.screen==null&&me.isAlive()&&!me.isSpectator()){
+            if(mc.gui.screen()==null&&me.isAlive()&&!me.isSpectator()){
                 if(body!=null&&up&&!jump)ClientPlayNetworking.send(new RagWorld.Intent(true));
                 if(body==null&&hit&&!attack&&aiming(mc))ClientPlayNetworking.send(new RagWorld.Intent(false));
             }
@@ -131,7 +131,7 @@ public final class RagClient {
 
     private static void extract(Minecraft mc,List<EntityRenderState> states,float partial){
         if(level==null||level!=mc.level||mc.player==null||RagWorld.bodies(level).isEmpty())return;
-        var camera=mc.gameRenderer.getMainCamera();
+        var camera=mc.gameRenderer.mainCamera();
         Set<Integer> hidden=new HashSet<>();
         long now=level.getGameTime();
         int original=states.size();

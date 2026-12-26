@@ -14,10 +14,26 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
+import net.minecraft.world.entity.player.Player;
 
 /** Add the actual pieces to the same obstacle list vanilla uses for sliding and step-up. */
 @Mixin(Entity.class)
 public abstract class RagMovementMixin {
+    // Suffocation and sight checks must originate at the physical head under a low ceiling.
+    @Inject(method="getEyePosition()Lnet/minecraft/world/phys/Vec3;",at=@At("HEAD"),cancellable=true)
+    private void abjection$proneEyes(CallbackInfoReturnable<Vec3> ci) {
+        if (!((Object)this instanceof Player player)) return;
+        var body=RagWorld.live(player);
+        if(body==null)return;
+        for (var part:body.segments()) if (part.name().equals("head")) {
+            ci.setReturnValue(part.center().add(0,part.half().y*.22,0));
+            return;
+        }
+    }
+
     @WrapOperation(method = "collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntityCollisions(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
     private List<VoxelShape> abjection$ragObstacles(Level level, Entity mover, AABB query,

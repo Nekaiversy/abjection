@@ -58,7 +58,14 @@ public final class RagMobMesh {
             }
         }
 
-        void position(PoseStack matrix, EntityRenderState state, Segment part) {
+        void position(PoseStack matrix, EntityRenderState state, List<Segment> pose) {
+            Segment part = pose.get(index);
+            if (index == 0 && pose.size() == 2 && part.name().equals("body") && pose.get(1).name().equals("head")) {
+                // Slimes have two contact volumes but only one continuous transparent skin.
+                Segment top = pose.get(1);
+                part = new Segment("body", part.part(), -1, part.center().lerp(top.center(), .5),
+                        part.half().add(0, top.half().y, 0), part.rotation());
+            }
             matrix.translate(part.center().x - state.x, part.center().y - state.y, part.center().z - state.z);
             matrix.rotate(part.rotation());
             float sx = (float)(2 * part.half().x / Math.max(.0125f, max.x - min.x));
@@ -74,7 +81,7 @@ public final class RagMobMesh {
     private RagMobMesh() {}
 
     private record Layer(Mesh mesh, RenderType material, RenderType translucent, int tint, UvMapping uv, boolean lit) {}
-    private record Costume(Object renderer, List<Layer> layers) {}
+    private record Costume(Object renderer, List<Layer> layers, Group[] fit) {}
     private static final Map<RagBody.Appearance, Costume> COSTUMES = new WeakHashMap<>();
 
     public static boolean submit(EntityRenderState state, List<Segment> pose, PoseStack matrix,
@@ -107,7 +114,15 @@ public final class RagMobMesh {
                 if (!mesh.groups.isEmpty()) layers.add(new Layer(mesh, draw.renderType(),
                         fadeType(draw.renderType()), draw.tintedColor(), draw.uvMapping(), draw.lightCoords() == 15728880));
             }));
-            costume = new Costume(renderer, List.copyOf(layers));
+            // Fit all layers in a shared bind frame. A smaller inner cube, a saddle or an
+            // armor detail must not be stretched independently to fill the entire bone.
+            Group[] fit = new Group[pose.size()];
+            for (var layer : layers) for (var group : layer.mesh.groups) {
+                if (fit[group.index] == null) fit[group.index] = new Group(group.index);
+                fit[group.index].min.min(group.min);
+                fit[group.index].max.max(group.max);
+            }
+            costume = new Costume(renderer, List.copyOf(layers), fit);
             if (appearance != null) COSTUMES.put(appearance, costume);
         }
         if (costume.layers.isEmpty()) return false;
@@ -118,7 +133,7 @@ public final class RagMobMesh {
             var material = fade < 1 ? layer.translucent : layer.material;
             for (Group group : layer.mesh.groups) {
                 matrix.pushPose();
-                group.position(matrix, state, pose.get(group.index));
+                costume.fit[group.index].position(matrix, state, pose);
                 for (Piece piece : group.pieces) {
                     matrix.pushPose();
                     matrix.mulPose(piece.bind);
@@ -157,13 +172,24 @@ public final class RagMobMesh {
             for (String name : path.split("/", -1)) {
                 if (!name.isEmpty()) {
                     node = node.getChild(name);
-                    target = names.getOrDefault(alias(name, names), target);
+                    if (name.equals("head") && node.hasChild("tail0")) target = 0;
+                    else target = names.getOrDefault(alias(name, names), target);
                 }
                 var p = node.getInitialPose();
                 transform.translate(p.x() / 16, p.y() / 16, p.z() / 16)
                         .rotateZYX(p.zRot(), p.yRot(), p.xRot()).scale(p.xScale(), p.yScale(), p.zScale());
             }
-            groups.computeIfAbsent(target, Group::new).add(transform, entry.getValue());
+            if (names.containsKey("left_leg_4") && path.endsWith("_leg")) {
+                // The rig already supplies the spread of spider legs. Bind the model's X axis
+                // to local down before applying the simulated rotation.
+                transform.rotationZ(path.startsWith("/left") ? 1.5707964f : -1.5707964f);
+            }
+            if (path.equals("/arms") && names.containsKey("left_arm") && names.containsKey("right_arm")) {
+                for (var cube : entry.getValue()) {
+                    int arm = names.get(cube.minX + cube.maxX > 0 ? "left_arm" : "right_arm");
+                    groups.computeIfAbsent(arm, Group::new).add(transform, List.of(cube));
+                }
+            } else groups.computeIfAbsent(target, Group::new).add(transform, entry.getValue());
         }
         return new Mesh(pose.stream().map(Segment::name).toList(), List.copyOf(groups.values()));
     }
@@ -173,7 +199,7 @@ public final class RagMobMesh {
         if (names.containsKey(name)) return name;
         if (name.startsWith("tentacle") && name.length() > 8) return "tentacle_" + name.substring(8);
         if (name.startsWith("part") && name.length() > 4) return "rod_" + name.substring(4);
-        if (name.startsWith("neck")) return "neck";
+        if (name.startsWith("neck") || name.equals("head_parts") && names.containsKey("neck")) return "neck";
         if (name.startsWith("segment") && names.containsKey("tail_0")) {
             return switch (name) {
                 case "segment0" -> "head";
