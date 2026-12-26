@@ -15,6 +15,7 @@ import java.util.Map;
 /** Server-side balancing switches. Never silently overwrites an invalid player config. */
 public final class SurvivalConfig {
     public boolean metabolism=true,temperature=true,encumbrance=true,mentalHealth=true;
+    public int ragdollMobSeconds=30, ragdollPerChunk=12, ragdollPerLevel=96, ragdollBudgetMicros=4500;
     public int deathAftermathSeconds=AftermathPolicy.DEFAULT_SECONDS;
     public static final int CONFIG_VERSION=2;
     public int configVersion=CONFIG_VERSION;
@@ -42,6 +43,10 @@ public final class SurvivalConfig {
             }
             if(loaded==null)throw new IllegalArgumentException("Empty survival config");
             AftermathPolicy.checkedSeconds(loaded.deathAftermathSeconds);
+            loaded.ragdollMobSeconds=Math.clamp(loaded.ragdollMobSeconds,1,600);
+            loaded.ragdollPerLevel=Math.clamp(loaded.ragdollPerLevel,1,1024);
+            loaded.ragdollPerChunk=Math.clamp(loaded.ragdollPerChunk,1,loaded.ragdollPerLevel);
+            loaded.ragdollBudgetMicros=Math.clamp(loaded.ragdollBudgetMicros,250,35000);
             loaded.carryingCapacity=checked(loaded.carryingCapacity,1,1000,"carryingCapacity");
             loaded.backpackCapacityBonus=checked(loaded.backpackCapacityBonus,0,1000,"backpackCapacityBonus");
             loaded.blockMass=checked(loaded.blockMass,0,1000,"blockMass");

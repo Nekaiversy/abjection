@@ -4,6 +4,12 @@
   "package": "io.github.safedecimal.decayingaftermath.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "RagMovementMixin",
+    "RagExplosionMixin",
+    "RagDamageMixin",
+    "PartRayMixin",
+    "PartAttackMixin",
+    "PartProjectileMixin",
     "BackpackSlotsMixin",
     "BackpackSlotsMixin$Pickup",
     "PlayerBodyMixin",

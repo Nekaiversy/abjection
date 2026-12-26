@@ -31,6 +31,7 @@ public abstract class AftermathDeathMixin {
     // Only reached after death vetoes, before vanilla drops or keepInventory.
     @Inject(method="die", at=@At(value="INVOKE", target="Lnet/minecraft/server/level/ServerPlayer;removeEntitiesOnShoulder()V"))
     private void abjection$dropPack(DamageSource source, CallbackInfo ci) {
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.death((ServerPlayer)(Object)this,source);
         io.github.safedecimal.decayingaftermath.server.ServerBackpackSystem.dropOnDeath((ServerPlayer)(Object)this);
     }
 

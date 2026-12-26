@@ -14,6 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AftermathKeyboardMixin extends ClientInput {
     @Inject(method="tick()V",at=@At("TAIL"))
     private void decayingAftermath$lockKeys(CallbackInfo ci) {
-        if (AftermathClient.locked()) { keyPresses=Input.EMPTY;moveVector=Vec2.ZERO; }
+        if (AftermathClient.locked() || io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(net.minecraft.client.Minecraft.getInstance().player)!=null) { keyPresses=Input.EMPTY;moveVector=Vec2.ZERO; }
     }
 }

@@ -1,6 +1,10 @@
 package io.github.safedecimal.decayingaftermath.network;
 
 import io.github.safedecimal.decayingaftermath.coop.CoopPermission;
+import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
 import java.util.HashMap;
@@ -63,9 +67,20 @@ public final class CoopCareNetwork {
     public static boolean nearby(ServerPlayer actor,ServerPlayer patient) {
         return actor!=null&&patient!=null&&actor!=patient&&!actor.isRemoved()&&!patient.isRemoved()
                 &&actor.isAlive()&&patient.isAlive()&&!actor.isSpectator()&&!patient.isSpectator()
-                &&actor.level()==patient.level()&&actor.distanceToSqr(patient)<=REACH_SQUARED
-                &&actor.hasLineOfSight(patient)&&ServerMedicalSystem.canAct(actor)
-                &&ServerMedicalSystem.get(patient).mode()!=BodySnapshot.Mode.DEAD;
+                &&actor.level()==patient.level()&&!patient.isInvisibleTo(actor)&&ServerMedicalSystem.canAct(actor)
+                &&ServerMedicalSystem.get(patient).mode()!=BodySnapshot.Mode.DEAD
+                &&visiblePart(actor,patient);
+    }
+    private static boolean visiblePart(ServerPlayer actor,ServerPlayer patient) {
+        // The helper is looking at a GUI once care starts, so the gaze may move away from the patient.
+        Vec3 eye=actor.getEyePosition();
+        for (var segment:Anatomy.pose(patient)) {
+            Vec3 point=segment.surface(eye).point();
+            if (eye.distanceToSqr(point)>REACH_SQUARED) continue;
+            var hit=actor.level().clip(new ClipContext(eye,point,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,actor));
+            if (hit.getType()==HitResult.Type.MISS || hit.getLocation().distanceToSqr(point)<1e-6) return true;
+        }
+        return false;
     }
     public static boolean validCare(ServerPlayer actor,ServerPlayer patient) {
         return nearby(actor,patient)&&CoopSocialNetwork.allows(patient,actor,CoopPermission.INVENTORY_VIEW);

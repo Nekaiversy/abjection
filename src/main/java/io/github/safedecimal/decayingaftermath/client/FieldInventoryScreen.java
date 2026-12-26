@@ -27,6 +27,7 @@ import static io.github.safedecimal.decayingaftermath.client.FieldLayout.*;
 
 /** The InventoryMenu stays active while inspecting the character and treating injuries. */
 public final class FieldInventoryScreen extends MedicalInventoryScreen {
+    private static final int[] MOUNTS={BACK,LEFT,RIGHT};
     private final GripSwing grip=new GripSwing();
     private FieldLayout view;
     private Screen procedure;
@@ -95,7 +96,32 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     }
     private int onCase(double x,double y) {
         if(rotating||(!front()&&!back()))return 0;
-        return caseAt(x,y,back(),false)&ServerBriefcases.worn(minecraft.player);
+        int worn=ServerBriefcases.worn(minecraft.player);
+        for(int mount:MOUNTS)
+            if((worn&mount)!=0&&(mount!=BACK||back())&&caseLabel(mount,back()).contains(x,y))return mount;
+        return caseAt(x,y,back(),false)&worn;
+    }
+    private void drawCases(GuiGraphicsExtractor g,double x,double y) {
+        if(!front()&&!back())return;
+        int worn=ServerBriefcases.worn(minecraft.player);
+        int selected=onCase(x,y);
+        String title=tr("item.abjection.gman_briefcase");
+        int split=title.indexOf(' ');
+        for(int mount:MOUNTS) {
+            if((worn&mount)==0||mount==BACK&&!back())continue;
+            var b=caseBox(mount,back());
+            var p=caseLabel(mount,back());
+            boolean left=p.x()<CENTER;
+            int color=selected==mount?FieldArt.OK:FieldArt.MUTED;
+            FieldArt.leader(g,mount==BACK?CENTER+24:b.x()+b.width()/2,mount==BACK?94:b.y()+20,
+                    left?p.x()+p.width():p.x()-1,p.y()+12,color);
+            FieldArt.label(g,p.x(),p.y(),p.width(),p.height());
+            FieldIcons.briefcase(g,mount,p.x()+3,p.y()+4);
+            if(split>0) {
+                FieldAnatomy.fit(g,font,title.substring(0,split),p.x()+23,p.y()+4,43,FieldArt.TEXT);
+                FieldAnatomy.fit(g,font,title.substring(split+1),p.x()+23,p.y()+14,43,color);
+            } else FieldAnatomy.fit(g,font,title,p.x()+23,p.y()+9,43,FieldArt.TEXT);
+        }
     }
     private boolean available(int mount) {
         if((ServerBriefcases.worn(minecraft.player)&mount)!=0)return false;
@@ -105,7 +131,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     private void drawMounts(GuiGraphicsExtractor g,double x,double y) {
         if(!front()&&!back())return;
         int selected=caseAt(x,y,back(),true);
-        for(int mount:new int[]{BACK,LEFT,RIGHT}) {
+        for(int mount:MOUNTS) {
             var b=caseBox(mount,back());
             boolean free=available(mount),active=selected==mount;
             int color=free?FieldArt.OK:FieldArt.RED;
@@ -166,6 +192,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
                     FieldAnatomy.fit(g,font,tr("abjection.backpack.title"),358,90,41,FieldArt.TEXT);
                 }
             }
+            drawCases(g,x,y);
             if(draggingCase())drawMounts(g,x,y);
             else if(onCase(x,y)!=0&&source<0&&menu.getCarried().isEmpty())
                 g.setTooltipForNextFrame(Component.translatable("abjection.briefcase.worn"),g.mouseX(),g.mouseY());

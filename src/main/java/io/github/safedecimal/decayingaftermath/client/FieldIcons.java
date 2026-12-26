@@ -43,6 +43,15 @@ final class FieldIcons {
         item(g, InventoryScene.Surface.PACK, SurvivalItems.BACKPACK, x, y, size, 1, 14, -27);
     }
 
+    static void briefcase(GuiGraphicsExtractor g, int mount, int x, int y) {
+        var surface = switch(mount) {
+            case io.github.safedecimal.decayingaftermath.server.ServerBriefcases.BACK -> InventoryScene.Surface.CASE_BACK;
+            case io.github.safedecimal.decayingaftermath.server.ServerBriefcases.LEFT -> InventoryScene.Surface.CASE_LEFT;
+            default -> InventoryScene.Surface.CASE_RIGHT;
+        };
+        item(g, surface, SurvivalItems.GMAN_BRIEFCASE, x, y, 17, .96f, 12, -18);
+    }
+
     private static void item(GuiGraphicsExtractor g, InventoryScene.Surface surface, Item item, int x, int y,
                              int size, float fit, float pitch, float yaw) {
         var group = new InventoryScene.Group(surface);

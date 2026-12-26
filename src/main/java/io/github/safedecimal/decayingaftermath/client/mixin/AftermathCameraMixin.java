@@ -18,10 +18,6 @@ public abstract class AftermathCameraMixin {
     @Shadow public abstract Vec3 position();
     @Shadow public abstract float xRot();
     @Shadow public abstract float yRot();
-    @Inject(method="update(Lnet/minecraft/client/DeltaTracker;)V",at=@At("HEAD"))
-    private void decayingAftermath$detachNativeHeadCamera(DeltaTracker delta,CallbackInfo ci) {
-        if(AftermathClient.active()) io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.detachDeathCamera();
-    }
     // Override before the view/frustum is cached, so culling uses the directed shot too.
     @Inject(method="update(Lnet/minecraft/client/DeltaTracker;)V",at=@At(value="INVOKE",
             target="Lnet/minecraft/client/Camera;prepareCullFrustum()V"))
@@ -33,17 +29,8 @@ public abstract class AftermathCameraMixin {
             return;
         }
         Minecraft client = Minecraft.getInstance();
-        if (client.player != null && client.player.isAlive() && !client.player.isSleeping()
-                && client.options.getCameraType().isFirstPerson()
-                && io.github.safedecimal.decayingaftermath.client.ClientMedicalState.received()
-                && !io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls.isCameraAttached()
-                && io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.collapsed(
-                        io.github.safedecimal.decayingaftermath.client.ClientMedicalState.snapshot(),
-                        client.player.isAlive(), client.player.isSleeping(),
-                        client.player.isCreative() || client.player.isSpectator())) {
-            Vec3 pos = position();
-            setPosition(new Vec3(pos.x, Math.max(client.player.getY() + 0.25, pos.y - 1.05), pos.z));
-        }
+        Vec3 tracked=io.github.safedecimal.decayingaftermath.ragdola.RagClient.camera(client,delta);
+        if(tracked!=null) setPosition(tracked);
         float swayYaw = io.github.safedecimal.decayingaftermath.client.MedicalClient.euphoriaSwayYaw(client);
         float swayPitch = io.github.safedecimal.decayingaftermath.client.MedicalClient.euphoriaSwayPitch(client);
         if (swayYaw != 0f || swayPitch != 0f) {

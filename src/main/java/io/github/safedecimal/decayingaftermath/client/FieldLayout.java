@@ -83,8 +83,12 @@ record FieldLayout(float scale, int left, int top) {
         return null;
     }
     static Box caseBox(int mount,boolean rear) {
-        if(mount==BACK)return rear?new Box(240,65,70,66):box(BodyPart.TORSO,false);
-        return new Box((mount==LEFT)!=rear?299:228,148,23,46);
+        if(mount==BACK)return rear?new Box(234,54,82,72):box(BodyPart.TORSO,false);
+        return new Box((mount==LEFT)!=rear?299:228,135,23,43);
+    }
+    static Box caseLabel(int mount,boolean rear) {
+        if(mount==BACK)return PACK_LABEL;
+        return new Box((mount==LEFT)!=rear?334:147,136,69,25);
     }
     /** Dropping accepts the whole limb. Clicking only targets the visible shell, leaving treatment accessible. */
     static int caseAt(double x,double y,boolean rear,boolean drop) {

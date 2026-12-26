@@ -135,7 +135,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
 
         for (BodyPart part : BodyPart.values()) {
             int flags = visual.flags(part.ordinal());
-            if (flags == 0) continue;
+            if (flags == 0 && !io.github.safedecimal.decayingaftermath.blooda.BloodaClient.hasSkin(state,part)) continue;
 
             boolean amputated = (flags & MedicalVisualPayload.FLAG_AMPUTATED) != 0;
             boolean bandaged = (flags & MedicalVisualPayload.FLAG_BANDAGED) != 0;
@@ -191,10 +191,12 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
 
             PartJitter jitter = jitterFor(state.id, part, flags);
 
-            if (burn) {
+            boolean located = !bandaged && io.github.safedecimal.decayingaftermath.blooda.BloodaClient.drawSkin(
+                    state, part, slim, MedicalVisualPayload.limb(flags), poseStack, collector);
+            if (burn && !bandaged && !located) {
                 collector.submitModelPart(burnPart(part), poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
             }
-            if (wound) {
+            if (wound && !located) {
                 poseStack.pushPose();
                 poseStack.translate(jitter.dx(), jitter.dy() * 0.8f, jitter.dz());
                 collector.submitModelPart(woundPart(part), poseStack, renderType, light, OverlayTexture.NO_OVERLAY, null);
@@ -323,7 +325,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         return LayerDefinition.create(mesh, TEX_W, TEX_H).bakeRoot();
     }
 
-    private static ModelPart buildSplint(float minX, int w, float topY, float len) {
+    static ModelPart buildSplint(float minX, int w, float topY, float len) {
         MeshDefinition mesh = new MeshDefinition();
         var root = mesh.getRoot();
         root.addOrReplaceChild("rod_outer",
@@ -341,7 +343,7 @@ public final class MedicalBodyVoxelLayer extends RenderLayer<AvatarRenderState, 
         return LayerDefinition.create(mesh, TEX_W, TEX_H).bakeRoot();
     }
 
-    private static ModelPart buildTourniquet(float minX, int w, float topY) {
+    static ModelPart buildTourniquet(float minX, int w, float topY) {
         MeshDefinition mesh = new MeshDefinition();
         var root = mesh.getRoot();
         root.addOrReplaceChild("band",

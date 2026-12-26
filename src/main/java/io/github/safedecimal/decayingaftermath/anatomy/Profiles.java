@@ -1,0 +1,142 @@
+package io.github.safedecimal.decayingaftermath.anatomy;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.github.safedecimal.decayingaftermath.DecayingAftermath;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+/** Cached by entity type, never by instance. Optional overrides use local, dimension-relative coordinates. */
+final class Profiles {
+    enum Shape {
+        HUMANOID, VILLAGER, GOLEM, QUADRUPED, HORSE, LONG_NECK, CREEPER, SPIDER, FLYER, BIRD,
+        INSECT, FISH, TURTLE, GUARDIAN, SQUID, GHAST, CUBE, SHULKER, WITHER, BLAZE, BREEZE,
+        STRIDER, WORM, SNOWMAN, NAUTILUS, AUTO
+    }
+    record Bone(String name, BodyPart part, int parent, Vec3 center, Vec3 size, Vec3 rotation) {}
+    record Profile(Shape shape, String material, List<Bone> bones) {}
+
+    private static final Map<String,Profile> OVERRIDES = load();
+    private static final Map<EntityType<?>,Profile> CACHE = new ConcurrentHashMap<>();
+    private Profiles() {}
+
+    static Profile of(LivingEntity entity) {
+        return CACHE.computeIfAbsent(entity.getType(), Profiles::resolve);
+    }
+    private static Profile resolve(EntityType<?> type) {
+        Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+        Profile custom = OVERRIDES.get(key.toString());
+        if (custom != null && !key.toString().equals("minecraft:player")) return custom;
+        String id = key.getNamespace().equals("minecraft") ? key.getPath() : "";
+        Shape shape = switch (id) {
+            case "player","mannequin","armor_stand","bogged","drowned","enderman","frostbite","giant","husk",
+                 "parched","piglin","piglin_brute","skeleton","stray","wither_skeleton","zombie","zombie_villager",
+                 "zombified_piglin","vindicator","pillager","illusioner","evoker","allay","vex" -> Shape.HUMANOID;
+            case "villager","wandering_trader","witch" -> Shape.VILLAGER;
+            case "warden","iron_golem","copper_golem","creaking" -> Shape.GOLEM;
+            case "armadillo","axolotl","cat","cow","fox","frog","goat","hoglin","mooshroom","ocelot","panda",
+                 "pig","polar_bear","rabbit","ravager","sheep","sniffer","wolf","zoglin" -> Shape.QUADRUPED;
+            case "horse","donkey","mule","skeleton_horse","zombie_horse" -> Shape.HORSE;
+            case "camel","camel_husk","llama","trader_llama" -> Shape.LONG_NECK;
+            case "creeper" -> Shape.CREEPER;
+            case "spider","cave_spider" -> Shape.SPIDER;
+            case "bat","phantom" -> Shape.FLYER;
+            case "chicken","parrot" -> Shape.BIRD;
+            case "bee" -> Shape.INSECT;
+            case "cod","dolphin","pufferfish","salmon","tadpole","tropical_fish" -> Shape.FISH;
+            case "turtle" -> Shape.TURTLE;
+            case "guardian","elder_guardian" -> Shape.GUARDIAN;
+            case "squid","glow_squid" -> Shape.SQUID;
+            case "ghast","happy_ghast" -> Shape.GHAST;
+            case "slime","magma_cube","sulfur_cube" -> Shape.CUBE;
+            case "shulker" -> Shape.SHULKER;
+            case "wither" -> Shape.WITHER;
+            case "blaze" -> Shape.BLAZE;
+            case "breeze" -> Shape.BREEZE;
+            case "strider" -> Shape.STRIDER;
+            case "silverfish","endermite" -> Shape.WORM;
+            case "snow_golem" -> Shape.SNOWMAN;
+            case "nautilus","zombie_nautilus" -> Shape.NAUTILUS;
+            default -> Shape.AUTO;
+        };
+        String material = switch (id) {
+            case "skeleton","bogged","parched","skeleton_horse","stray","wither","wither_skeleton" -> "bone";
+            case "iron_golem","copper_golem" -> "metal";
+            case "slime" -> "slime";
+            case "magma_cube","blaze" -> "magma";
+            case "sulfur_cube","breeze","creaking","snow_golem","armor_stand","shulker" -> "stone";
+            default -> "flesh";
+        };
+        return new Profile(shape,material,List.of());
+    }
+
+    private static Map<String,Profile> load() {
+        var path = FabricLoader.getInstance().getConfigDir().resolve("abjection/anatomy.json");
+        if (!Files.isRegularFile(path)) return Map.of();
+        var profiles = new HashMap<String,Profile>();
+        try (var input = Files.newBufferedReader(path)) {
+            for (var entry : JsonParser.parseReader(input).getAsJsonObject().entrySet()) {
+                try {
+                    profiles.put(entry.getKey(),read(entry.getValue().getAsJsonObject()));
+                } catch (RuntimeException e) {
+                    DecayingAftermath.LOGGER.warn("Ignoring anatomy profile {}: {}",entry.getKey(),e.getMessage());
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            DecayingAftermath.LOGGER.warn("Could not read {}",path,e);
+        }
+        return Map.copyOf(profiles);
+    }
+
+    private static Profile read(JsonObject obj) {
+        var shape = obj.has("shape") ? Shape.valueOf(obj.get("shape").getAsString().toUpperCase(Locale.ROOT)) : Shape.AUTO;
+        String material = obj.has("material") ? obj.get("material").getAsString() : "flesh";
+        if (!Set.of("flesh","bone","metal","slime","magma","stone").contains(material))
+            throw new IllegalArgumentException("Unknown material");
+        List<Bone> bones = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        if (obj.has("segments")) {
+            var entries = obj.getAsJsonArray("segments");
+            if (entries.isEmpty() || entries.size()>64) throw new IllegalArgumentException("Expected 1..64 segments");
+            for (var value : entries) {
+                var bone = value.getAsJsonObject();
+                String name = bone.get("name").getAsString();
+                int parent = bone.get("parent").getAsInt();
+                if (!name.matches("[a-z0-9_]{1,64}") || name.equals("lower_torso") || !names.add(name)
+                        || (bones.isEmpty() ? parent!=-1 : parent<0 || parent>=bones.size()))
+                    throw new IllegalArgumentException("Invalid name or parent: " + name);
+                var part = BodyPart.valueOf(bone.get("part").getAsString().toUpperCase(Locale.ROOT));
+                Vec3 center = readVector(bone.getAsJsonArray("center"),-2,2);
+                Vec3 size = readVector(bone.getAsJsonArray("size"),.01,4);
+                Vec3 rotation = bone.has("rotation") ? readVector(bone.getAsJsonArray("rotation"),-360,360) : Vec3.ZERO;
+                bones.add(new Bone(name,part,parent,center,size,rotation));
+            }
+        }
+        return new Profile(shape,material,List.copyOf(bones));
+    }
+
+    private static Vec3 readVector(JsonArray json, double min, double max) {
+        if (json.size()!=3) throw new IllegalArgumentException("Expected three components");
+        for (var value : json) {
+            double d = value.getAsDouble();
+            if (!Double.isFinite(d) || d<min || d>max) throw new IllegalArgumentException("Component outside range");
+        }
+        return new Vec3(json.get(0).getAsDouble(),json.get(1).getAsDouble(),json.get(2).getAsDouble());
+    }
+}

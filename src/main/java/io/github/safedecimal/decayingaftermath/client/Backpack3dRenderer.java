@@ -21,11 +21,11 @@ import net.minecraft.resources.Identifier;
 public final class Backpack3dRenderer extends RenderLayer<AvatarRenderState, PlayerModel> {
     // Stones and medical instruments keep their original 128px material swatches.
     static final Identifier ATLAS = Identifier.fromNamespaceAndPath("abjection", "textures/entity/field_materials.png");
-    private static final Identifier CANVAS = Identifier.fromNamespaceAndPath("abjection", "textures/item/backpack.png");
+    static final Identifier CANVAS = Identifier.fromNamespaceAndPath("abjection", "textures/item/backpack.png");
     public static final RenderStateDataKey<Boolean> WORN = RenderStateDataKey.create();
     public static final RenderStateDataKey<Boolean> HIGHLIGHT = RenderStateDataKey.create();
-    private static final ModelPart PACK = bake(false);
-    private static final ModelPart OVER_ARMOR = bake(true);
+    static final ModelPart PACK = bake(false);
+    static final ModelPart OVER_ARMOR = bake(true);
 
     public Backpack3dRenderer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
         super(parent);

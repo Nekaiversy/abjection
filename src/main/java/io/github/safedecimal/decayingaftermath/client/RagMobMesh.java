@@ -1,0 +1,213 @@
+package io.github.safedecimal.decayingaftermath.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import io.github.safedecimal.decayingaftermath.anatomy.Segment;
+import io.github.safedecimal.decayingaftermath.client.mixin.RagMaterialAccessor;
+import io.github.safedecimal.decayingaftermath.ragdola.RagBody;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.UvMapping;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+/** Bind vanilla cuboids and their original UVs to the server skeleton, once per baked model.
+ * Never submit the shared renderer model: another entity can animate it before the deferred draw. */
+public final class RagMobMesh {
+    private static final Map<ModelPart, Mesh> CACHE = new WeakHashMap<>();
+    private record Piece(Matrix4f bind, ModelPart part) {}
+    private record Mesh(List<String> names, List<Group> groups) {
+        boolean matches(List<Segment> pose) {
+            if (pose.size() != names.size()) return false;
+            for (int i = 0; i < pose.size(); i++) if (!pose.get(i).name().equals(names.get(i))) return false;
+            return true;
+        }
+    }
+
+    private static final class Group {
+        final int index;
+        final List<Piece> pieces = new ArrayList<>();
+        final Vector3f min = new Vector3f(Float.POSITIVE_INFINITY);
+        final Vector3f max = new Vector3f(Float.NEGATIVE_INFINITY);
+        Group(int index) { this.index = index; }
+
+        void add(Matrix4f bind, List<ModelPart.Cube> cubes) {
+            pieces.add(new Piece(bind, new ModelPart(List.copyOf(cubes), Map.of())));
+            var lo = new Vector3f();
+            var hi = new Vector3f();
+            for (var cube : cubes) {
+                bind.transformAab(cube.minX / 16, cube.minY / 16, cube.minZ / 16,
+                        cube.maxX / 16, cube.maxY / 16, cube.maxZ / 16, lo, hi);
+                min.min(lo);
+                max.max(hi);
+            }
+        }
+
+        void position(PoseStack matrix, EntityRenderState state, Segment part) {
+            matrix.translate(part.center().x - state.x, part.center().y - state.y, part.center().z - state.z);
+            matrix.rotate(part.rotation());
+            float sx = (float)(2 * part.half().x / Math.max(.0125f, max.x - min.x));
+            float sy = (float)(2 * part.half().y / Math.max(.0125f, max.y - min.y));
+            float sz = (float)(2 * part.half().z / Math.max(.0125f, max.z - min.z));
+            // Thin ears, fins and sheet wings must stay thin even with generous pick volumes.
+            float cap = Math.min(sx, Math.min(sy, sz)) * 1.65f;
+            matrix.scale(Math.min(cap, sx), -Math.min(cap, sy), -Math.min(cap, sz));
+            matrix.translate(-.5f * (min.x + max.x), -.5f * (min.y + max.y), -.5f * (min.z + max.z));
+        }
+    }
+
+    private RagMobMesh() {}
+
+    private record Layer(Mesh mesh, RenderType material, RenderType translucent, int tint, UvMapping uv, boolean lit) {}
+    private record Costume(Object renderer, List<Layer> layers) {}
+    private static final Map<RagBody.Appearance, Costume> COSTUMES = new WeakHashMap<>();
+
+    public static boolean submit(EntityRenderState state, List<Segment> pose, PoseStack matrix,
+                                 SubmitNodeCollector out, float fade) {
+        return submit(state, pose, matrix, out, fade, null);
+    }
+
+    public static boolean submit(EntityRenderState state, List<Segment> pose, PoseStack matrix,
+                                 SubmitNodeCollector out, float fade, RagBody.Appearance appearance) {
+        if (pose.isEmpty() || state.entityType == null) return false;
+        if (fade <= 0 || state instanceof LivingEntityRenderState living && living.isInvisibleToPlayer) return true;
+        var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(state);
+        if (renderer == null) return false;
+        Costume costume = appearance == null ? null : COSTUMES.get(appearance);
+        if (costume == null || costume.renderer != renderer) {
+            // Ask the original renderer which model, textures and overlays belong to this variant.
+            // Keep only model draws: death rays, name tags, shadows and leashes must not be replayed.
+            var storage = new SubmitNodeStorage();
+            renderer.submit(state, new PoseStack(), storage, new CameraRenderState());
+            var layers = new ArrayList<Layer>();
+            storage.drainPhases(phase -> phase.sortInto((node, last) -> {
+                if (!(node instanceof ModelFeatureRenderer.Submit<?> draw) || draw.renderType().isOutline()
+                        || !(draw.model() instanceof EntityModel<?> model)) return;
+                var root = model.root();
+                Mesh mesh = CACHE.get(root);
+                if (mesh == null || !mesh.matches(pose)) {
+                    mesh = bind(root, pose);
+                    CACHE.put(root, mesh);
+                }
+                if (!mesh.groups.isEmpty()) layers.add(new Layer(mesh, draw.renderType(),
+                        fadeType(draw.renderType()), draw.tintedColor(), draw.uvMapping(), draw.lightCoords() == 15728880));
+            }));
+            costume = new Costume(renderer, List.copyOf(layers));
+            if (appearance != null) COSTUMES.put(appearance, costume);
+        }
+        if (costume.layers.isEmpty()) return false;
+        for (Layer layer : costume.layers) {
+            int alpha = Math.clamp(Math.round(fade * (layer.tint >>> 24)), 0, 255);
+            if (alpha == 0) continue;
+            int color = (alpha << 24) | (layer.tint & 0xffffff);
+            var material = fade < 1 ? layer.translucent : layer.material;
+            for (Group group : layer.mesh.groups) {
+                matrix.pushPose();
+                group.position(matrix, state, pose.get(group.index));
+                for (Piece piece : group.pieces) {
+                    matrix.pushPose();
+                    matrix.mulPose(piece.bind);
+                    out.submitModelPart(piece.part, matrix, material, layer.lit ? 15728880 : state.lightCoords,
+                            OverlayTexture.NO_OVERLAY, layer.uv, color, state.outlineColor);
+                    matrix.popPose();
+                }
+                matrix.popPose();
+            }
+        }
+        return true;
+    }
+
+    private static RenderType fadeType(RenderType material) {
+        if (material.hasBlending() || !(material instanceof RagMaterialAccessor access)) return material;
+        if ((Object) access.abjection$setup() instanceof RagMaterialAccessor.Setup setup
+                && setup.abjection$textures().get("Sampler0") instanceof RagMaterialAccessor.Texture texture)
+            return RenderTypes.entityTranslucent(texture.abjection$location());
+        return material;
+    }
+
+    private static Mesh bind(ModelPart root, List<Segment> pose) {
+        Map<String, Integer> names = new HashMap<>();
+        for (int i = 0; i < pose.size(); i++) names.put(pose.get(i).name(), i);
+        Map<String, List<ModelPart.Cube>> paths = new LinkedHashMap<>();
+        root.visit(new PoseStack(), (ignored, path, index, cube) ->
+                paths.computeIfAbsent(path, key -> new ArrayList<>()).add(cube));
+        Map<Integer, Group> groups = new LinkedHashMap<>();
+        for (var entry : paths.entrySet()) {
+            String path = entry.getKey();
+            // Illagers ship both crossed and individual arms in one mesh.
+            if (path.startsWith("/arms") && root.hasChild("left_arm") && names.containsKey("left_arm")) continue;
+            Matrix4f transform = new Matrix4f();
+            ModelPart node = root;
+            int target = 0;
+            for (String name : path.split("/", -1)) {
+                if (!name.isEmpty()) {
+                    node = node.getChild(name);
+                    target = names.getOrDefault(alias(name, names), target);
+                }
+                var p = node.getInitialPose();
+                transform.translate(p.x() / 16, p.y() / 16, p.z() / 16)
+                        .rotateZYX(p.zRot(), p.yRot(), p.xRot()).scale(p.xScale(), p.yScale(), p.zScale());
+            }
+            groups.computeIfAbsent(target, Group::new).add(transform, entry.getValue());
+        }
+        return new Mesh(pose.stream().map(Segment::name).toList(), List.copyOf(groups.values()));
+    }
+
+    // Unnamed details (horns, beaks, hats, etc.) inherit the nearest matching ancestor.
+    private static String alias(String name, Map<String, Integer> names) {
+        if (names.containsKey(name)) return name;
+        if (name.startsWith("tentacle") && name.length() > 8) return "tentacle_" + name.substring(8);
+        if (name.startsWith("part") && name.length() > 4) return "rod_" + name.substring(4);
+        if (name.startsWith("neck")) return "neck";
+        if (name.startsWith("segment") && names.containsKey("tail_0")) {
+            return switch (name) {
+                case "segment0" -> "head";
+                case "segment1", "segment2" -> "body";
+                case "segment3" -> "tail_0";
+                case "segment4" -> "tail_1";
+                default -> "tail_2";
+            };
+        }
+        if (name.startsWith("tail") && names.containsKey("tail_3"))
+            return switch (name) {
+                case "tail0", "tail1", "tail2", "tail3" -> "tail_1";
+                case "tail4", "tail5", "tail6", "tail7" -> "tail_2";
+                default -> "tail_3";
+            };
+        if (name.startsWith("tail")) return "tail";
+        if (names.containsKey("left_leg_1") && name.endsWith("_leg")) {
+            String side = name.startsWith("left") ? "left" : "right";
+            return side + "_leg_" + (name.contains("middle_front") ? 2 : name.contains("middle_hind") ? 3
+                    : name.contains("front") ? 1 : 4);
+        }
+        return switch (name) {
+            case "upper_body" -> "chest";
+            case "left_head" -> "head_left";
+            case "right_head" -> "head_right";
+            case "center_head", "beak", "nose", "hat", "bill", "red_thing", "head_parts" -> "head";
+            case "left_fin" -> "fin_left";
+            case "right_fin" -> "fin_right";
+            case "left_front_leg", "left_hind_leg" -> "left_leg";
+            case "right_front_leg", "right_hind_leg" -> "right_leg";
+            case "left_haunch" -> "left_hind_leg";
+            case "right_haunch" -> "right_hind_leg";
+            case "lid" -> "shell";
+            default -> name;
+        };
+    }
+}

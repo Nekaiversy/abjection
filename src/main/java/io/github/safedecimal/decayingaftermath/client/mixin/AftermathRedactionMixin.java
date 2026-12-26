@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AftermathRedactionMixin {
     @Inject(method="extractRenderState(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V",at=@At("TAIL"))
     private void decayingAftermath$hideIdentities(Entity entity,EntityRenderState state,float partial,CallbackInfo ci) {
+        if (entity instanceof net.minecraft.world.entity.LivingEntity) state.setData(io.github.safedecimal.decayingaftermath.ragdola.RagClient.IDENTITY,entity.getId());
         if (entity instanceof AftermathCorpse || (entity instanceof Player && AftermathClient.depression())) {
             state.nameTag=null;state.scoreText=null;
         }

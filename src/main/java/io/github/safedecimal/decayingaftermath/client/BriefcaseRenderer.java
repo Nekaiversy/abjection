@@ -34,7 +34,7 @@ public final class BriefcaseRenderer extends RenderLayer<AvatarRenderState, Play
     private static ModelPart straps(int side) {
         var mesh = new MeshDefinition();
         var belt = CubeListBuilder.create();
-        for (float y : new float[]{3.5f, 7.25f}) {
+        for (float y : new float[]{1.35f, 5.1f}) {
             belt.texOffs(180, 6).addBox(side*1.25f-2.5f, y, -2.65f, 5, 1, 5.3f)
                     .texOffs(180, 88).addBox(side*.25f-.5f, y-.125f, -2.8f, 1, 1.25f, .5f);
         }
@@ -72,24 +72,43 @@ public final class BriefcaseRenderer extends RenderLayer<AvatarRenderState, Play
         PlayerModel player = getParentModel();
         if ((worn.mask & 1) != 0) {
             float clearance = state.chestEquipment.isEmpty() ? 4.22f : 5.22f;
-            mount(pose, collector, light, worn.model, player.body, 0, 6.35f, clearance, 0, .81f, (lit & 1) != 0);
+            mount(pose, collector, light, worn.model, player.body, 0, 4.35f, clearance, 0, 17, .81f, (lit & 1) != 0);
         }
         // The player's anatomical left is +X. The handle points up, with the lid facing outward.
         if ((worn.mask & 2) != 0)
-            mount(pose, collector, light, worn.model, player.leftLeg, 4.00f, 5.65f, 0, 98, .55f, (lit & 2) != 0);
+            mount(pose, collector, light, worn.model, player.leftLeg, 4.00f, 3.50f, 0, 98, 0, .55f, (lit & 2) != 0);
         if ((worn.mask & 4) != 0)
-            mount(pose, collector, light, worn.model, player.rightLeg, -4.00f, 5.65f, 0, -98, .55f, (lit & 4) != 0);
+            mount(pose, collector, light, worn.model, player.rightLeg, -4.00f, 3.50f, 0, -98, 0, .55f, (lit & 4) != 0);
+    }
+
+    static void segment(String bone, AvatarRenderState state, PoseStack pose, SubmitNodeCollector out) {
+        Worn worn=state.getData(CASES);
+        if(worn==null||worn.model.isEmpty())return;
+        int bit=switch(bone){
+            case "upper_torso" -> 1;
+            case "left_thigh" -> 2;
+            case "right_thigh" -> 4;
+            default -> 0;
+        };
+        if((worn.mask&bit)==0)return;
+        if(bit==1)mount(pose,out,state.lightCoords,worn.model,null,0,4.35f,
+                state.chestEquipment.isEmpty()?4.22f:5.22f,0,17,.81f,false);
+        else {
+            int sign=bit==2?1:-1;
+            mount(pose,out,state.lightCoords,worn.model,null,4*sign,3.5f,0,98*sign,0,.55f,false);
+        }
     }
 
     private static void mount(PoseStack pose, SubmitNodeCollector collector, int light, ItemStackRenderState model,
-            ModelPart bone, float x, float y, float z, float yaw, float scale, boolean highlight) {
+            ModelPart bone, float x, float y, float z, float yaw, float roll, float scale, boolean highlight) {
         var center = model.getModelBoundingBox().getCenter();
         pose.pushPose();
-        bone.translateAndRotate(pose);
+        if (bone != null) bone.translateAndRotate(pose);
         if (x != 0) collector.submitModelPart(x>0 ? LEFT_STRAP : RIGHT_STRAP,pose,
                 RenderTypes.entityCutout(MATERIAL),light,OverlayTexture.NO_OVERLAY,null);
         pose.translate(x / 16, y / 16, z / 16);
         pose.rotateDegrees(Axis.YP, yaw);
+        pose.rotateDegrees(Axis.ZP, roll);
         // Item coordinates are Y-up, while the avatar's Y axis points towards the feet.
         pose.scale(-scale, -scale, scale);
         pose.translate(-center.x(), -center.y(), -center.z());
