@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -23,9 +24,11 @@ public abstract class MedicalInventoryOpenMixin {
                 && MedicalClient.blocksInventory(minecraft)) return null;
         var player = minecraft.player;
         // Sneak + inventory also gives creative players access to the wearable mounts.
-        if (incoming != null && incoming.getClass() == InventoryScreen.class && player != null
-                && minecraft.options.keyShift.isDown() && !player.isSpectator())
+        if (player != null && !player.isSpectator() && minecraft.options.keyShift.isDown()
+                && (incoming instanceof InventoryScreen || incoming instanceof CreativeModeInventoryScreen)) {
+            player.containerMenu=player.inventoryMenu;
             return new io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen(player);
+        }
         // Let Gui.setScreen initialize the replacement itself, without re-entering it from AFTER_INIT.
         if (incoming != null && incoming.getClass() == InventoryScreen.class
                 && player != null && !player.hasInfiniteMaterials()) {

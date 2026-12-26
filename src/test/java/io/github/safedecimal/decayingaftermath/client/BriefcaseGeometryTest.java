@@ -36,7 +36,8 @@ class BriefcaseGeometryTest {
             int panels = 0;
             for (var element : model.getAsJsonArray("elements")) {
                 var box = element.getAsJsonObject();
-                if (size(box, 0) < 12 || size(box, 1) < 8) continue;
+                // The recessed gasket runs the full width but has no visible broad face.
+                if (size(box, 0) < 12 || size(box, 1) < 8 || size(box, 2) < 1) continue;
                 panels++;
                 boolean lid = coordinate(box, "from", 2) > 8;
                 var face = box.getAsJsonObject("faces").getAsJsonObject(lid ? "south" : "north");

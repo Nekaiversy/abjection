@@ -118,6 +118,10 @@ public final class MedicalStatusIcons {
         int columns=(icons.size()+rows-1)/rows;
         int gap=box.height()>=16 ? 2 : 1;
         int size=Math.min(13,(box.height()-2*gap-(rows-1)*gap)/rows);
+        // A short co-op callout may put all four symbols in a single row.
+        // Leave at least half of its width for the injury description.
+        int strip=box.width()/2-3;
+        size=Math.min(size,Math.max(1,(strip+gap)/columns-gap));
         int pitch=size+gap;
         int x=box.x()+box.width()-3-columns*pitch+gap;
         int y=box.y()+(box.height()-rows*pitch+gap)/2;

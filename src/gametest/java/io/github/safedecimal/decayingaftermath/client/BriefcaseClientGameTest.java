@@ -70,7 +70,8 @@ public final class BriefcaseClientGameTest implements FabricClientGameTest {
             context.waitFor(c -> menu(c).count(0) == 7 && menu(c).getSlot(0).getItem().is(Items.EMERALD));
             page(context, 1, 0);
             context.waitFor(c -> menu(c).count(0) == 1000 && menu(c).pageCount() == 2);
-            context.waitTicks(6);
+            // Let vanilla recipe and advancement toasts clear the model preview.
+            context.waitTicks(140);
             context.takeScreenshot("briefcase-logo");
             turnPreview(context);
             context.takeScreenshot("briefcase-portrait");
@@ -181,8 +182,15 @@ public final class BriefcaseClientGameTest implements FabricClientGameTest {
             context.waitFor(c -> c.player.isCreative());
             context.getInput().holdKey(o -> o.keyShift);
             try {
-                context.waitTicks(2);
-                field(context);
+                context.waitTicks(3);
+                context.runOnClient(c -> System.out.println("BRIEFCASE_CREATIVE sneak="+c.options.keyShift.isDown()
+                        +" menu="+c.player.containerMenu+" screen="+c.gui.screen()));
+                context.getInput().pressKey(o -> o.keyInventory);
+                context.waitTicks(4);
+                context.runOnClient(c -> {
+                    if (!(c.gui.screen() instanceof FieldInventoryScreen))
+                        throw new AssertionError("Creative shortcut opened "+c.gui.screen());
+                });
             } finally {
                 context.getInput().releaseKey(o -> o.keyShift);
             }

@@ -15,7 +15,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(io.github.safedecimal.decayingaftermath.medical.SeveredLimb.TYPE),
                 (net.minecraft.client.renderer.entity.EntityRendererProvider<io.github.safedecimal.decayingaftermath.medical.SeveredLimb>)SeveredLimbRenderer::new);
         ClientMedicalState.register();
-        BackpackClient.registerTooltips();
+        BackpackClient.register();
         CoopFriendsClient.register();
         CoopPatientScreen.register();
         net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN,
