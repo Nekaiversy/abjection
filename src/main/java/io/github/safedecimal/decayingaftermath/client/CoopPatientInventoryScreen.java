@@ -4,7 +4,7 @@ import io.github.safedecimal.decayingaftermath.client.mixin.SlotPositionAccessor
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.CoopInventoryMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -15,6 +15,7 @@ import org.lwjgl.sdl.SDLMouse;
 public final class CoopPatientInventoryScreen extends CanvasContainerScreen<CoopInventoryMenu> {
     private final ProcedureCursor cursor=new ProcedureCursor();
     private PatientField field;
+    private MouseButtonEvent pointer;
     private float scale=1;
     private int originX,originY;
     private BodyPart selected=BodyPart.TORSO;
@@ -41,6 +42,18 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
     private double localX(double x){return (x-originX)/scale;}
     private double localY(double y){return (y-originY)/scale;}
     private MouseButtonEvent local(MouseButtonEvent e){return new MouseButtonEvent(localX(e.x()),localY(e.y()),e.buttonInfo());}
+    // 26.4's vanilla getHoveredSlot re-reads the unscaled window cursor, even during
+    // a button event. Resolve both keyboard and mouse operations in the painted canvas.
+    @Override protected SlotWidget getHoveredSlot() {
+        var window=minecraft.getWindow();
+        double x=pointer!=null?pointer.x():localX(minecraft.mouseHandler.getScaledXPos(window));
+        double y=pointer!=null?pointer.y():localY(minecraft.mouseHandler.getScaledYPos(window));
+        for(Slot slot:menu.slots) {
+            if(!slot.isActive()||hideSlot(slot))continue;
+            if(inside(x,y,slot.x-1,slot.y-1,18,18))return widget(slot);
+        }
+        return null;
+    }
     @Override protected boolean hideSlot(Slot s) {
         return field!=null && (s.index<27 && PatientField.patientLocked() || !s.isActive());
     }
@@ -105,10 +118,20 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
             var part=field!=null?field.pointed(x,y):MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(CoopPatientScreen.patientSkin()),p->CoopPatientScreen.snapshot().part(p).amputated());
             if(part!=null){selected=part;return true;}
         }
-        return super.mouseClicked(local(e),doubleClick);
+        pointer=local(e);
+        try{return super.mouseClicked(pointer,doubleClick);}
+        finally{pointer=null;}
     }
-    @Override public boolean mouseReleased(MouseButtonEvent e){return super.mouseReleased(local(e));}
-    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){return super.mouseDragged(local(e),dx/scale,dy/scale);}
+    @Override public boolean mouseReleased(MouseButtonEvent e){
+        pointer=local(e);
+        try{return super.mouseReleased(pointer);}
+        finally{pointer=null;}
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+        pointer=local(e);
+        try{return super.mouseDragged(pointer,dx/scale,dy/scale);}
+        finally{pointer=null;}
+    }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){return super.mouseScrolled(localX(x),localY(y),horizontal,vertical);}
     @Override public void mouseMoved(double x,double y){super.mouseMoved(localX(x),localY(y));}
     @Override public void removed(){cursor.restore();super.removed();}

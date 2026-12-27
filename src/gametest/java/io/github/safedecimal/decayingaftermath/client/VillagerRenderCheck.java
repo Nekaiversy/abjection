@@ -24,10 +24,14 @@ final class VillagerRenderCheck {
     private VillagerRenderCheck() {}
     private static final boolean FRESH="1".equals(System.getenv("ABJECTION_FRESH_ANIMATIONS"));
     private static final String PACK="file/FreshAnimations_v1.11.3_26.1+.zip";
+    private static final String PLAYER="file/FA+Player-v1.1.zip";
+    private static final boolean ADDON="1".equals(System.getenv("ABJECTION_PLAYER_PACK"));
 
     static void loadPack(ClientGameTestContext context) {
         if (!FRESH) return;
         for (String mod:List.of("entity_model_features","entity_texture_features"))
+            if (!FabricLoader.getInstance().isModLoaded(mod)) throw new AssertionError("Missing "+mod);
+        if (ADDON) for (String mod:List.of("emf_compat_core","notenoughanimations","player_animation_library"))
             if (!FabricLoader.getInstance().isModLoaded(mod)) throw new AssertionError("Missing "+mod);
         var reload=context.computeOnClient(mc->{
             var repository=mc.getResourcePackRepository();
@@ -35,6 +39,7 @@ final class VillagerRenderCheck {
             if (!repository.getAvailableIds().contains(PACK)) throw new AssertionError("Missing "+PACK);
             var packs=new ArrayList<>(repository.getSelectedIds());
             if (!packs.contains(PACK)) packs.add(PACK);
+            if (ADDON && !packs.contains(PLAYER)) packs.add(PLAYER);
             repository.setSelected(packs);
             return mc.reloadResourcePacks();
         });
@@ -43,6 +48,8 @@ final class VillagerRenderCheck {
         context.runOnClient(mc->{
             if (!mc.getResourcePackRepository().getSelectedIds().contains(PACK))
                 throw new AssertionError("Pack disabled during reload");
+            if (ADDON && !mc.getResourcePackRepository().getSelectedIds().contains(PLAYER))
+                throw new AssertionError("Player pack disabled during reload");
         });
     }
 

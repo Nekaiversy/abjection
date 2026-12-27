@@ -600,7 +600,7 @@
   "abjection.backpack.title": "Backpack",
   "abjection.backpack.tear": "The backpack tore under the load.",
   "abjection.backpack.required": "Backpack required",
-  "abjection.backpack.equip": "Put on a backpack!"
+  "abjection.backpack.equip": "Put on a backpack!",
   "abjection.backpack.space": "Free a hotbar slot to remove the backpack.",
   "abjection.procedure.spatial.spray": "Hold the bottle with left click and turn it with the wheel. Right click when the target turns green.",
   "abjection.procedure.spatial.blade": "Scroll to align the blade. Hold left click at the centre and saw along the line. Shift + scroll selects a joint before cutting.",

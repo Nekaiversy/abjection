@@ -116,6 +116,11 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                     context.runOnClient(c->JadeGameCheck.check(c,patient.getId(),false));
                 }
                 careLayoutAtScales(context);
+                if ("1".equals(System.getenv("ABJECTION_PLAYER_PACK"))) context.runOnClient(c->{
+                    if(!c.getResourcePackRepository().getSelectedIds().contains("file/FA+Player-v1.1.zip"))
+                        throw new AssertionError("Patient test lost the player add-on");
+                    System.out.println("ABJECTION_PLAYER_PACK_PASS field inspection under FA+Player");
+                });
                 context.takeScreenshot("coop-care-view-only");
                 action(context, MedicalActionPayload.BEGIN, 0);
                 context.waitTicks(10);

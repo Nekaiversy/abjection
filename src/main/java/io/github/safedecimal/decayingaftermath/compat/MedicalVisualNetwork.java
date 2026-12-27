@@ -16,20 +16,18 @@ import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 /** Optional cosmetic receivers are discovered with canSend; no native mod dependency is required. */
 public final class MedicalVisualNetwork {
     // Tracking clients only need a rounded, non-persistent gauge. Never publish the medical chart.
-    private static final AttachmentType<Integer> CONDITION = AttachmentRegistry.create(
-            Identifier.fromNamespaceAndPath("abjection", "visible_condition"),
-            b -> b.syncWith(ByteBufCodecs.VAR_INT, AttachmentSyncPredicate.all()));
-    private static boolean registered;
+    private static AttachmentType<Integer> condition;
     private MedicalVisualNetwork() {}
     public static void register() {
-        if (registered) return;
-        registered = true;
+        if (condition!=null) return;
+        condition = AttachmentRegistry.create(Identifier.fromNamespaceAndPath("abjection", "visible_condition"),
+                b -> b.syncWith(ByteBufCodecs.VAR_INT, AttachmentSyncPredicate.all()));
         PayloadTypeRegistry.clientboundPlay().register(MedicalVisualPayload.TYPE, MedicalVisualPayload.CODEC);
     }
     public static void sync(ServerPlayer victim, BodySnapshot snapshot) {
         if (victim.getId() < 0) return;
         int percent = snapshot.mode() == BodySnapshot.Mode.DEAD ? 0 : Math.round(snapshot.condition() * 100);
-        if (victim.getAttachedOrElse(CONDITION, -1) != percent) victim.setAttached(CONDITION, percent);
+        if (victim.getAttachedOrElse(condition, -1) != percent) victim.setAttached(condition, percent);
         var parts = java.util.Arrays.stream(snapshot.parts()).map(BodySnapshot.PartSnapshot::bleeding).toList();
         var flags = flagsFor(snapshot);
         float bleeding = MedicalBleedOrigins.total(parts);
@@ -45,9 +43,9 @@ public final class MedicalVisualNetwork {
     }
 
     public static float visibleHealth(LivingEntity target, float vanilla) {
-        if (!(target instanceof Player player) || !player.isAlive() || player.isCreative() || player.isSpectator())
+        if (condition==null || !(target instanceof Player player) || !player.isAlive() || player.isCreative() || player.isSpectator())
             return vanilla;
-        return displayHealth(player.getAttachedOrElse(CONDITION, -1), player.getMaxHealth(), vanilla);
+        return displayHealth(player.getAttachedOrElse(condition, -1), player.getMaxHealth(), vanilla);
     }
 
     static float displayHealth(int percent, float max, float vanilla) {
