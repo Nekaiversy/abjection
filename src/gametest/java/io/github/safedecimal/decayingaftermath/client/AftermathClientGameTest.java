@@ -10,7 +10,10 @@ import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
@@ -21,9 +24,12 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -62,13 +68,24 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
     private static ServerPlayer visitor(ServerPlayer actor) {
         var server=actor.level().getServer();
         var profile=new GameProfile(UUID.randomUUID(),"AshWalker");
-        var guest=new ServerPlayer(server,actor.level(),profile,ClientInformation.createDefault());
+        var guest=new ServerPlayer(server,server.overworld(),profile,ClientInformation.createDefault());
         guest.connection=new ServerGamePacketListenerImpl(server,new Connection(PacketFlow.SERVERBOUND),guest,
                 CommonListenerCookie.createInitial(profile,false));
-        guest.setPos(actor.getX()+1.6,actor.getY(),actor.getZ()+4.5);
-        guest.setYRot(170); guest.setYHeadRot(170); guest.setYBodyRot(170);
+        var spawn=guest.level().getRespawnData().pos();
+        guest.setPos(spawn.getX()+4.5,spawn.getY()+2,spawn.getZ()+.5);
         actor.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(guest)));
-        actor.level().addNewPlayer(guest);
+        guest.level().addNewPlayer(guest);
+        guest.getInventory().setItem(3,new ItemStack(Items.IRON_NUGGET,11));
+        guest.giveExperiencePoints(62);
+        ServerMedicalSystem.killMedically(guest,guest.damageSources().genericKill());
+        // Resolve a second real death through the respawn hook. The visitor
+        // has a test connection, so it needs no second display or account.
+        guest=server.getPlayerList().respawn(guest,false,Entity.RemovalReason.KILLED);
+        check(guest.level()==actor.level() && ServerAftermathSystem.phase(guest)==Phase.WALK
+                && guest.distanceToSqr(actor)<33 && guest.getInventory().isEmpty() && guest.totalExperience==0,
+                "Second player did not reach the same clearing with a separate reserve");
+        guest.snapTo(actor.getX()+1.6,actor.getY(),actor.getZ()+4.5,170,0);
+        guest.setYHeadRot(170); guest.setYBodyRot(170);
         return guest;
     }
     private static void awaitPhase(ClientGameTestContext context,Phase phase) {
@@ -100,12 +117,21 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 p.level().getGameRules().set(GameRules.KEEP_INVENTORY,true,s);
                 SurvivalConfig.get().deathAftermathSeconds=15;
                 check(s.getLevel(AshPlain.LEVEL)!=null,"Missing custom dimension");
+                check(ServerBackpackSystem.hasBackpack(p),"No starting backpack");
                 p.getInventory().setItem(3,new ItemStack(Items.EMERALD,7));
+                p.getInventory().setSelectedSlot(3);
+                p.getInventory().setItem(9,new ItemStack(Items.LAPIS_LAZULI,13));
                 p.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
                 p.setItemSlot(EquipmentSlot.OFFHAND,new ItemStack(Items.SHIELD));
                 p.giveExperiencePoints(123);
                 ServerMedicalSystem.get(p).setDiscoveredChemRecipes(1<<8);
                 ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
+                var bags=p.level().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(5),
+                        item->item.getItem().is(SurvivalItems.BACKPACK));
+                check(bags.size()==1 && bags.getFirst().getItem()
+                        .getOrDefault(DataComponents.CONTAINER,ItemContainerContents.EMPTY).itemCopies()
+                        .filter(stack->stack.is(Items.LAPIS_LAZULI)).mapToInt(ItemStack::getCount).sum()==13,
+                        "Equipped backpack and cargo did not drop exactly once");
             });
             awaitPhase(context,Phase.WALK);
             context.waitTicks(30);
@@ -151,7 +177,14 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 check(p.position().distanceToSqr(before)>1 && p.getInventory().isEmpty() && p.totalExperience==0,
                         "Server movement or isolation failed "+p.position()+" from "+before);
                 check(other.level()==p.level() && p.level().players().contains(other),"Separate worlds");
-                p.level().removePlayerImmediately(other,net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+                var returned=ServerMedicalSystem.reviveNow(other);
+                check(returned.level()==s.overworld() && returned.totalExperience==62
+                        && returned.getInventory().getItem(3).is(Items.IRON_NUGGET)
+                        && returned.getInventory().getItem(3).getCount()==11,
+                        "Second player's reserve was lost or mixed with the first");
+                check(ServerAftermathSystem.phase(p)==Phase.WALK && p.totalExperience==0 && p.getInventory().isEmpty(),
+                        "Returning one player affected the other");
+                s.getPlayerList().remove(returned);
             });
             context.takeScreenshot("afterlife-path");
             awaitPhase(context,Phase.INACTIVE);
@@ -159,6 +192,8 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             server.runOnServer(s->{
                 var p=player(s);
                 check(p.gameMode()==GameType.SURVIVAL && p.getInventory().getItem(3).getCount()==7
+                        && p.getInventory().getSelectedSlot()==3 && p.getInventory().getItem(9).isEmpty()
+                        && !ServerBackpackSystem.hasBackpack(p)
                         && p.getInventory().getItem(4).isEmpty() && p.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
                         && p.getOffhandItem().is(Items.SHIELD) && p.totalExperience==123,"Reserve not restored once");
                 check(ServerMedicalSystem.get(p).discoveredChemRecipes()==(ChemicalRecipeBook.STARTER_MASK | 1<<8)
@@ -260,6 +295,35 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
         check(actual==expected,"Unexpected anchor charge "+actual+" instead of "+expected);
     }
 
+    private static void betweenConnections(TestDedicatedServerContext server) {
+        server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+        if(!FabricLoader.getInstance().isModLoaded("forgeconfigapiport")) return;
+        // Fabric's test client and its dedicated server share one JVM. The
+        // client's disconnect unloads the shared SYNCED tracker, including
+        // TaCZ's *server* file. Reload it on the now-empty server just as an
+        // independent server process would have it, before the next TCP login.
+        server.runOnServer(s->{
+            String api="fuzs.forgeconfigapiport.fabric.";
+            try {
+                Class<?> type=Class.forName(api+"fml.config.ModConfig$Type");
+                Object synced=type.getField("SYNCED").get(null);
+                var configs=(Set<?>)Class.forName(api+"fml.config.ModConfigs")
+                        .getMethod("getConfigSet",type).invoke(null,synced);
+                var path=Class.forName(api+"fml.config.ModConfig").getMethod("getFullPath");
+                for(var config:configs) if(path.invoke(config)==null) {
+                    Class.forName(api+"impl.handler.ServerLifecycleHandler")
+                            .getMethod("onServerStarting",MinecraftServer.class).invoke(null,s);
+                    break;
+                }
+                for(var config:configs)
+                    check(path.invoke(config) instanceof java.nio.file.Path file && java.nio.file.Files.isRegularFile(file),
+                            "Missing server configuration before reconnect");
+            } catch(ReflectiveOperationException ex) {
+                throw new AssertionError("Could not restore the dedicated server's synced configuration",ex);
+            }
+        });
+    }
+
     private static void dedicatedReconnect(ClientGameTestContext context) {
         int original=SurvivalConfig.get().deathAftermathSeconds;
         var properties=new java.util.Properties();
@@ -286,7 +350,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 context.waitTicks(26);
                 remaining=server.computeOnServer(s->ServerAftermathSystem.remainingTicks(player(s)));
             }
-            server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+            betweenConnections(server);
             context.waitTicks(12);
             try(var connection=server.connect()) {
                 awaitPhase(context,Phase.WALK);
@@ -326,7 +390,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             }
             context.runOnClient(c->check(c.level==null && c.gui.screen()!=null && !MedicalClient.blocksPause(c),
                     "Disconnect exposed in-game controls during a cutscene"));
-            server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+            betweenConnections(server);
             try(var connection=server.connect()) {
                 awaitPhase(context,Phase.DEPARTURE);
                 awaitPhase(context,Phase.SPIRIT);
@@ -338,7 +402,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                             "Elimination disconnected or banned a non-operator");
                 });
             }
-            server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+            betweenConnections(server);
             try(var connection=server.connect()) {
                 awaitPhase(context,Phase.SPIRIT);
                 server.runOnServer(s->checkAnchor(s,3));
