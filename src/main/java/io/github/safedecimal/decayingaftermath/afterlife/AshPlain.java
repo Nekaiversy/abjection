@@ -38,7 +38,7 @@ public final class AshPlain {
     public static Site site(int cx,int cz) {
         int seed=hash(cx,cz);
         int x=cx*CELL+2+((seed>>>4)&3), z=cz*CELL+2+((seed>>>7)&3);
-        if (Math.abs(x)<=5 && Math.abs(z)<=5 || Math.abs(x)<=5 && Math.abs(z-ARCH)<=4) return null;
+        if (Math.abs(x)<=6 && Math.abs(z)<=6 || Math.abs(x)<=6 && Math.abs(z-ARCH)<=4) return null;
         return new Site(x,z,seed);
     }
 

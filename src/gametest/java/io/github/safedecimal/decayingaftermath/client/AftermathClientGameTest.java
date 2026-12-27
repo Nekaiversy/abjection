@@ -222,5 +222,91 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                     "Disabling life mode left a spirit behind"));
             System.out.println("ABJECTION_AFTERLIFE_PASS shared ServerPlayer, walk, no damage, save/load, XP, equipment, both keep rules, -100, departure, flight, grant, off");
         } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
+        dedicatedReconnect(context);
+    }
+
+    private static void dedicatedReconnect(ClientGameTestContext context) {
+        int original=SurvivalConfig.get().deathAftermathSeconds;
+        var properties=new java.util.Properties();
+        properties.setProperty("level-name","afterlife-reconnect");
+        properties.setProperty("view-distance","3");
+        properties.setProperty("simulation-distance","4");
+        properties.setProperty("server-ip","127.0.0.1");
+        try(var server=context.worldBuilder().createServer(properties)) {
+            int remaining;
+            UUID id;
+            try(var connection=server.connect()) {
+                context.waitFor(c->c.player!=null && c.gui.screen()==null && ClientMedicalState.received());
+                id=server.computeOnServer(s->player(s).getUUID());
+                server.runOnServer(s->{
+                    var p=player(s);
+                    p.setGameMode(GameType.SURVIVAL);
+                    p.level().getGameRules().set(GameRules.KEEP_INVENTORY,true,s);
+                    p.getInventory().setItem(0,new ItemStack(Items.GOLD_INGOT,19));
+                    p.giveExperiencePoints(91);
+                    SurvivalConfig.get().deathAftermathSeconds=120;
+                    ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
+                });
+                awaitPhase(context,Phase.WALK);
+                context.waitTicks(26);
+                remaining=server.computeOnServer(s->ServerAftermathSystem.remainingTicks(player(s)));
+            }
+            server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+            context.waitTicks(12);
+            try(var connection=server.connect()) {
+                awaitPhase(context,Phase.WALK);
+                server.runOnServer(s->{
+                    var p=player(s);
+                    int now=ServerAftermathSystem.remainingTicks(p);
+                    check(id.equals(p.getUUID()) && p.getInventory().isEmpty() && p.totalExperience==0
+                            && now>0 && now<=remaining && now>remaining-180,"Lost timer after reconnect "+remaining+" -> "+now);
+                    ServerMedicalSystem.reviveNow(p);
+                });
+                awaitPhase(context,Phase.INACTIVE);
+                server.runOnServer(s->{
+                    var p=player(s);
+                    check(p.getInventory().getItem(0).is(Items.GOLD_INGOT) && p.getInventory().getItem(0).getCount()==19
+                            && p.totalExperience==91 && !ServerBackpackSystem.hasBackpack(p),"Bad reserve after reconnect");
+                });
+                server.runCommand("op @a");
+                server.runOnServer(s->command(s,"modelifes"));
+                context.waitFor(c->c.gui.screen() instanceof LifeModeScreen);
+                context.runOnClient(c->LifeClient.choose(1,((LifeModeScreen)c.gui.screen()).revision()));
+                context.waitFor(c->c.gui.screen()==null);
+                server.runCommand("modelifes berserk activate @a");
+                server.runCommand("deop @a");
+                server.runOnServer(s->{
+                    var p=player(s);
+                    check(ServerLifeSystem.berserkActive(p),"Dedicated setup failed");
+                    ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
+                });
+                awaitPhase(context,Phase.DEPARTURE);
+                context.waitTicks(37);
+            }
+            server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+            try(var connection=server.connect()) {
+                awaitPhase(context,Phase.DEPARTURE);
+                awaitPhase(context,Phase.SPIRIT);
+                context.waitTicks(10);
+                server.runOnServer(s->{
+                    var p=player(s);
+                    check(p.isSpectator() && id.equals(p.getUUID()) && ServerLifeSystem.exhausted(p)
+                            && !s.getPlayerList().getBans().isBanned(new net.minecraft.server.players.NameAndId(p.getGameProfile())),
+                            "Elimination disconnected or banned a non-operator");
+                });
+            }
+            server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
+            try(var connection=server.connect()) {
+                awaitPhase(context,Phase.SPIRIT);
+                server.runCommand("modelifes add @a 1");
+                awaitPhase(context,Phase.INACTIVE);
+                server.runOnServer(s->{
+                    var p=player(s);
+                    check(p.totalExperience==91 && p.getInventory().getItem(0).getCount()==19
+                            && !ServerLifeSystem.exhausted(p),"Spirit lost items or failed to revive");
+                });
+            }
+            System.out.println("ABJECTION_AFTERLIFE_REJOIN_PASS dedicated walk, departure, spirit, non-op rejoin, one restored reserve");
+        } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
     }
 }

@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
+import com.google.common.collect.MapMaker;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -43,10 +43,11 @@ import net.minecraft.world.phys.Vec3;
 /** One vanilla death, one replacement player and one reserve. Never respawn again to leave the plain. */
 public final class ServerAftermathSystem {
     private static final String SAVE_KEY="abjection_afterlife";
-    // The server thread owns these maps. A disconnected entity must not donate a session
-    // to the same UUID from a different save. COPY_FROM moves ownership on real respawn.
-    private static final Map<ServerPlayer,Session> SESSIONS=new WeakHashMap<>();
-    private static final Map<ServerPlayer,Float> LIVE_MOOD=new WeakHashMap<>();
+    // Entity.hashCode() uses the network ID. Vanilla replaces that ID *after* COPY_FROM.
+    // Guava weak keys use object identity, so the session survives the ID change, stays
+    // available for the LEAVE save and cannot be inherited by another login or world.
+    private static final Map<ServerPlayer,Session> SESSIONS=new MapMaker().weakKeys().makeMap();
+    private static final Map<ServerPlayer,Float> LIVE_MOOD=new MapMaker().weakKeys().makeMap();
     private static boolean registered;
     private static final class Session {
         final long token;

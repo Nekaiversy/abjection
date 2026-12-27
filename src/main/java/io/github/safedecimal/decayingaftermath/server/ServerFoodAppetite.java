@@ -4,7 +4,7 @@ import io.github.safedecimal.decayingaftermath.medical.FoodAppetite;
 import io.github.safedecimal.decayingaftermath.medical.FoodPalatability;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
 import java.util.Map;
-import java.util.WeakHashMap;
+import com.google.common.collect.MapMaker;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,7 +14,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 public final class ServerFoodAppetite {
-    private static final Map<ServerPlayer, State> PLAYERS = new WeakHashMap<>();
+    private static final Map<ServerPlayer, State> PLAYERS = new MapMaker().weakKeys().makeMap();
 
     private ServerFoodAppetite() {}
 
@@ -32,7 +32,7 @@ public final class ServerFoodAppetite {
     }
 
     private static boolean refuses(ServerPlayer player, String foodId, int portions) {
-        if (player.isCreative() || player.isSpectator()) return false;
+        if (player.isCreative() || player.isSpectator() || ServerAftermathSystem.active(player)) return false;
         State state = state(player);
         long now = clock(player);
         if (!state.appetite.refuses(foodId, now, ServerMedicalSystem.get(player).survival().nutrition(), portions)) return false;
@@ -44,7 +44,7 @@ public final class ServerFoodAppetite {
     }
 
     public static void ate(ServerPlayer player, Item food) {
-        if (!player.isCreative() && !player.isSpectator()) state(player).appetite.ate(id(food), clock(player));
+        if (!player.isCreative() && !player.isSpectator() && !ServerAftermathSystem.active(player)) state(player).appetite.ate(id(food), clock(player));
     }
 
     static void copy(ServerPlayer oldPlayer, ServerPlayer newPlayer) {
