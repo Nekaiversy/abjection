@@ -75,7 +75,9 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
 
     @Override public void runTest(ClientGameTestContext context) {
         int original=SurvivalConfig.get().deathAftermathSeconds;
-        try(var world=context.worldBuilder().create()) {
+        // Both /modelifes and the server-side choice packet require a game master.
+        // The dedicated test below drops operator rights before the last death.
+        try(var world=context.worldBuilder().adjustSettings(settings->settings.setAllowCommands(true)).create()) {
             var server=world.getServer();
             context.waitFor(c->c.player!=null && c.level!=null && c.gui.screen()==null && ClientMedicalState.received());
             server.runOnServer(s->{

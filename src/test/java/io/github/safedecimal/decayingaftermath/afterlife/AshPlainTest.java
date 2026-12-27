@@ -59,7 +59,10 @@ class AshPlainTest {
             var body=EchoPose.pose(Vec3.ZERO,.1f*seed,0,seed);
             assertEquals(15,body.size());
             for(var s:body) {
-                assertTrue(s.bounds().minY>-.04,s.toString());
+                double padding=(s.name().equals("head")?.5:.25)*.9375/16;
+                double clearance=s.center().y-s.verticalExtent(s.rotation(),padding);
+                assertEquals(0,clearance,.008,s.toString());
+                assertTrue(s.bounds().minY>=0,s.toString());
                 assertTrue(s.bounds().maxY<.66,s.toString());
             }
             for(int t=0;t<=170;t+=5) {

@@ -18,13 +18,13 @@ public final class EchoPose {
         float flat=(float)(1-lift);
         frame=new Quaternionf().rotationY(yaw).rotateX(-flat*(float)Math.PI/2);
         // Offset the hip so the torso passes through the camera's focal point.
-        hip=ground.add(0,.151+lift*2.23,0).add(offset(frame,0,-3*flat,0));
-        // The skull is twice as deep as the torso. A turned head also rests
-        // on a corner, so lift the neck while the shoulders lie flat.
+        hip=ground.add(0,2.25*PX+lift*2.23,0).add(offset(frame,0,-3*flat,0));
+        // The jacket rests 2.25 pixels from the spine. A gently turned head
+        // rests on the hat layer, about three pixels above that same spine.
         Vec3 waist=point(0,6,0), neck=point(0,12,3*flat);
         bone("lower_torso",BodyPart.TORSO,-1,hip,frame,8,6,4,true);
         bone("upper_torso",BodyPart.TORSO,0,waist,frame,8,6,4,true);
-        var head=new Quaternionf(frame).rotateX((float)(.35*flat+.16*lift)).rotateY(flat*((bits&1)==0?.64f:-.45f));
+        var head=new Quaternionf(frame).rotateX((float)(.06*flat+.16*lift)).rotateY(flat*((bits&1)==0?.20f:-.20f));
         bone("head",BodyPart.HEAD,1,neck,head,8,8,8,true);
         for(int side:new int[]{1,-1}) {
             boolean left=side==1;
