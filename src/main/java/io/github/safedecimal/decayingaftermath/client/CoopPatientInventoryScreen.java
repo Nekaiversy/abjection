@@ -14,16 +14,25 @@ import org.lwjgl.sdl.SDLMouse;
 /** The same anatomical inventory as self, backed by server-guarded patient slots. */
 public final class CoopPatientInventoryScreen extends CanvasContainerScreen<CoopInventoryMenu> {
     private final ProcedureCursor cursor=new ProcedureCursor();
+    private PatientField field;
     private float scale=1;
     private int originX,originY;
     private BodyPart selected=BodyPart.TORSO;
-    public CoopPatientInventoryScreen(CoopInventoryMenu menu,Inventory inventory,Component title){super(menu,inventory,title,CoopPatientLayout.WIDTH,CoopPatientLayout.HEIGHT);}
+    public CoopPatientInventoryScreen(CoopInventoryMenu menu,Inventory inventory,Component title){
+        super(menu,inventory,title,BackpackClient.oldInventory()?CoopPatientLayout.WIDTH:FieldLayout.WIDTH,
+                BackpackClient.oldInventory()?CoopPatientLayout.HEIGHT:FieldLayout.HEIGHT);
+    }
     @Override protected void init() {
         super.init();leftPos=topPos=0;
-        var view=CoopPatientLayout.forScreen(width,height);
-        scale=view.scale();originX=view.x();originY=view.y();
+        field=BackpackClient.oldInventory()?null:new PatientField(width,height);
+        if(field==null) {
+            var view=CoopPatientLayout.forScreen(width,height);
+            scale=view.scale();originX=view.x();originY=view.y();
+        } else {
+            scale=field.view.scale();originX=field.view.left();originY=field.view.top();
+        }
         for(int index=0;index<menu.slots.size();index++) {
-            var pos=index<CoopInventoryMenu.PATIENT_SLOTS?CoopPatientLayout.patientSlot(index):CoopPatientLayout.helperSlot(index);
+            var pos=field!=null?PatientField.menuSlot(index):index<CoopInventoryMenu.PATIENT_SLOTS?CoopPatientLayout.patientSlot(index):CoopPatientLayout.helperSlot(index);
             var slot=(SlotPositionAccessor)(Object)menu.slots.get(index);
             slot.decayingAftermath$setX(pos.x());slot.decayingAftermath$setY(pos.y());
         }
@@ -32,8 +41,23 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
     private double localX(double x){return (x-originX)/scale;}
     private double localY(double y){return (y-originY)/scale;}
     private MouseButtonEvent local(MouseButtonEvent e){return new MouseButtonEvent(localX(e.x()),localY(e.y()),e.buttonInfo());}
+    @Override protected boolean hideSlot(Slot s) {
+        return field!=null && (s.index<27 && PatientField.patientLocked() || !s.isActive());
+    }
     @Override public void extractBackground(GuiGraphicsExtractor g) {
         int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();
+        if(field!=null) {
+            FieldArt.backdrop(g,width,height);
+            double x=localX(mx), y=localY(my);
+            field.begin(g,x,y,selected,menu.getCarried().isEmpty(),true);
+            for(var s:menu.slots)if(!hideSlot(s)) {
+                boolean over=inside(x,y,s.x-1,s.y-1,18,18);
+                int size=s.index>=CoopInventoryMenu.PATIENT_SLOTS+27?22:18;
+                FieldArt.tile(g,s.x+8-size/2,s.y+8-size/2,size,over?1:0);
+            }
+            g.pose().popMatrix();
+            return;
+        }
         extractTransparentBackground(g);
         CoopPatientScreen.extractPatientMonitor(g,CoopPatientLayout.forScreen(width,height));
         g.pose().pushMatrix();g.pose().translate(originX,originY);g.pose().scale(scale,scale);
@@ -48,6 +72,7 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
         g.pose().popMatrix();
     }
     @Override protected void extractLabels(GuiGraphicsExtractor g) {
+        if(field!=null)return;
         int mx=g.mouseX(), my=g.mouseY();
         var lines=font.split(title,168);
         for(int i=0;i<Math.min(3,lines.size());i++)g.text(font,lines.get(i),274,7+i*10,0xFFF0F0F0,false);
@@ -59,8 +84,12 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
         int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();
         g.pose().pushMatrix();g.pose().translate(originX,originY);g.pose().scale(scale,scale);
         extractCanvas(g,(int)localX(mx),(int)localY(my));
-        for(Slot slot:menu.slots)MedicalSupplyOverlay.extract(g,slot.getItem(),slot.x,slot.y);
+        for(Slot slot:menu.slots)if(!hideSlot(slot))MedicalSupplyOverlay.extract(g,slot.getItem(),slot.x,slot.y);
         g.pose().popMatrix();
+        if(field!=null) {
+            MedicalPanelRenderer.extractTooltip(g,field.view.monitor(),mx,my);
+            return;
+        }
         CoopPatientScreen.extractPatientTooltip(g,CoopPatientScreen.snapshot(),selected,localX(mx),localY(my),mx,my,width);
         if(minecraft.gui.screen()==this&&minecraft.isWindowActive()) {
             g.nextStratum();g.pose().pushMatrix();g.pose().translate(mx,my);g.pose().scale(.28f,.28f);
@@ -71,8 +100,9 @@ public final class CoopPatientInventoryScreen extends CanvasContainerScreen<Coop
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
         double x=localX(e.x()),y=localY(e.y());
         if(e.button()==SDLMouse.SDL_BUTTON_LEFT) {
-            if(inside(x,y,270,223,176,22)){onClose();return true;}
-            var part=MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(CoopPatientScreen.patientSkin()),p->CoopPatientScreen.snapshot().part(p).amputated());
+            if(field!=null?PatientField.CLOSE.contains(x,y):inside(x,y,270,223,176,22)){onClose();return true;}
+            if(field!=null&&FieldLayout.TURN.contains(x,y)){field.rotate();return true;}
+            var part=field!=null?field.pointed(x,y):MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(CoopPatientScreen.patientSkin()),p->CoopPatientScreen.snapshot().part(p).amputated());
             if(part!=null){selected=part;return true;}
         }
         return super.mouseClicked(local(e),doubleClick);

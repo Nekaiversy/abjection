@@ -23,6 +23,25 @@ final class LocalTrauma {
         return force*(.12+.88*normal*normal)*(joint?1.24:1)/Math.clamp(section,.56,2.6);
     }
 
+    /** Game balance, based on the gun pack's per-projectile damage after protection and falloff.
+     * A pellet contributes only its own share. Unknown packs keep scaling with their damage. */
+    static double gunLoad(String gun,String ammo,float damage,double incidence,double section,boolean joint,double site) {
+        if (!Float.isFinite(damage) || damage<=0 || !Double.isFinite(site)) return 0;
+        double factor=switch(ammo) {
+            case "50bmg", "338" -> 1.12;
+            case "12g" -> .82;
+            case "30_06", "762x54", "792x57", "45_70", "500mag" -> .88;
+            case "308", "50ae", "357mag" -> .68;
+            case "9mm", "22wmr", "45acp", "46x30", "57x28" -> .30;
+            default -> .55;
+        };
+        if (gun.equals("minigun") || gun.equals("aa12")) factor*=.85;
+        double distal=site>=.80?1.30:site>=.45?1:.87;
+        double normal=Math.clamp(incidence,0,1);
+        return Math.max(0,damage-1)*factor*distal*(joint?1.22:1)
+                *(.10+.90*normal*normal)/Math.clamp(section,.56,2.6);
+    }
+
     boolean strike(String chain,double at,double load,long tick) {
         if (!Double.isFinite(load) || load<=0 || !Double.isFinite(at)) return false;
         sites.removeIf(s->tick<s.time || tick-s.time>MEMORY);

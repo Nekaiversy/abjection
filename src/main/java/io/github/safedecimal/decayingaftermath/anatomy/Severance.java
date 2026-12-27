@@ -71,19 +71,22 @@ public final class Severance {
                 || source.is(DamageTypeTags.IS_FIRE) || source.is(DamageTypeTags.IS_FALL)) return false;
         boolean player=victim instanceof ServerPlayer;
         if (!player && (!(victim instanceof Mob) || !struck.name().startsWith("/"))) return false;
-        var type=mechanism(source);
+        var shot=io.github.safedecimal.decayingaftermath.compat.TaczImpact.current(victim,source);
+        if (shot!=null && !shot.verified()) return false;
+        var type=shot!=null?LocalTrauma.Mechanism.PROJECTILE:mechanism(source);
         if (type==null) return false;
         Vec3 origin=source.getSourcePosition();
         if (source.getDirectEntity() instanceof LivingEntity actor) origin=actor.getEyePosition();
         Vec3 direction=origin==null?hit.normal().scale(-1):hit.point().subtract(origin).normalize();
-        if (source.is(DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity()!=null
+        if (type==LocalTrauma.Mechanism.PROJECTILE && source.getDirectEntity()!=null
                 && source.getDirectEntity().getDeltaMovement().lengthSqr()>1e-6)
             direction=source.getDirectEntity().getDeltaMovement().normalize();
         double angle=Math.max(0,-direction.dot(hit.normal()));
         double where=site(struck,hit.point(),player);
         double width=Math.sqrt(struck.half().x*struck.half().z)/.125;
         boolean joint=Math.abs(where-.5)<.10 || Math.abs(where-10./12)<.065;
-        double load=LocalTrauma.load(type,amount,angle,width,joint);
+        double load=shot==null?LocalTrauma.load(type,amount,angle,width,joint)
+                :LocalTrauma.gunLoad(shot.gun(),shot.ammo(),amount,angle,width,joint,where);
         if (load<=0) return false;
         String chain=player?part.name():struck.name();
         if (!DAMAGE.computeIfAbsent(victim,ignored->new LocalTrauma()).strike(chain,where,load,level.getGameTime()))

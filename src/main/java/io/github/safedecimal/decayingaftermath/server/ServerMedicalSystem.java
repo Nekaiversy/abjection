@@ -1,5 +1,7 @@
 package io.github.safedecimal.decayingaftermath.server;
 
+import io.github.safedecimal.decayingaftermath.compat.TaczImpact;
+
 import static io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy.limbPenalty;
 
 import java.util.Map;
@@ -307,6 +309,7 @@ public final class ServerMedicalSystem {
             player.awardStat(Stats.DAMAGE_TAKEN, Math.round(mitigated * 10.0f));
         }
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
+        if (TaczImpact.capture(player,source,mitigated)) return mitigated;
         if (source.getEntity() != null || source.is(DamageTypeTags.IS_FALL) || source.is(DamageTypeTags.IS_EXPLOSION))
             io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds.onTrauma(player, mitigated);
         applyDamageToPart(player, hit, source, mitigated);
@@ -362,7 +365,7 @@ public final class ServerMedicalSystem {
             for (BodyPart part : BodyPart.values()) {
                 model.damage(part, amount / BodyPart.values().length, DamageKind.BURN);
             }
-        } else if (source.is(DamageTypeTags.IS_PROJECTILE)) {
+        } else if (source.is(DamageTypeTags.IS_PROJECTILE) || TaczImpact.current(player,source)!=null) {
             boolean embedded = source.getDirectEntity() instanceof AbstractArrow
                     && !(source.getDirectEntity() instanceof ThrownTrident);
             model.projectile(hitPart, amount, embedded, hit.region(), hit.site());
@@ -721,7 +724,8 @@ public final class ServerMedicalSystem {
 
     private static BodyHit resolveHit(ServerPlayer player, DamageSource source) {
         if (source.is(DamageTypeTags.DAMAGES_HELMET)) return new BodyHit(BodyPart.HEAD);
-        if (source.getEntity()==null && !source.is(DamageTypeTags.IS_PROJECTILE)) return new BodyHit(BodyPart.TORSO);
+        if (source.getEntity()==null && !source.is(DamageTypeTags.IS_PROJECTILE) && TaczImpact.current(player,source)==null)
+            return new BodyHit(BodyPart.TORSO);
         var hit = io.github.safedecimal.decayingaftermath.anatomy.Anatomy.impact(player,source);
         var bone = hit.segment();
         Vec3 local = bone.toLocal(hit.point());

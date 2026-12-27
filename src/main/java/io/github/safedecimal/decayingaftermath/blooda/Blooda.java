@@ -79,7 +79,8 @@ public final class Blooda {
         String material=Anatomy.material(entity);
         int size=Math.clamp(Math.round(4+damage*1.35f),5,24);
         boolean flesh="flesh".equals(material);
-        int kind=injury(source,damage);
+        int kind=io.github.safedecimal.decayingaftermath.compat.TaczImpact.current(entity,source)!=null
+                ? PUNCTURE : injury(source,damage);
         int intensity=size;
         long now=level.getGameTime();
         int rgb=BloodColor.DEFAULT;

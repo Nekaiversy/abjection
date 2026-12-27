@@ -18,6 +18,7 @@
     "GuiItemSupplyMixin",
     "RecipeBookScreenAccessor",
     "ContainerScreenAccessor",
+    "StorageBackpackMixin",
     "SlotPositionAccessor",
     "SoundEngineMixin",
     "SoundEngineAccessor",

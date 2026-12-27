@@ -17,6 +17,33 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import io.github.safedecimal.decayingaftermath.medical.*;
 
 public final class BackpackClientGameTest implements FabricClientGameTest {
+    private static void storage(net.minecraft.server.level.ServerPlayer player, int rows) {
+        var chest=new net.minecraft.world.SimpleContainer(9*rows);
+        chest.setItem(0,new ItemStack(Items.EMERALD,7));
+        chest.setItem(9*rows-1,new ItemStack(Items.BREAD,3));
+        player.openMenu(new net.minecraft.world.SimpleMenuProvider((id,inventory,viewer)->
+                rows==3?net.minecraft.world.inventory.ChestMenu.threeRows(id,inventory,chest)
+                        :net.minecraft.world.inventory.ChestMenu.sixRows(id,inventory,chest),
+                net.minecraft.network.chat.Component.translatable(rows==3?"container.chest":"container.chestDouble")));
+    }
+    private static void checkStorage(ClientGameTestContext context,int rows,boolean locked) {
+        context.waitFor(c->c.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen
+                && c.player.containerMenu.getSlot(0).getItem().is(Items.EMERALD));
+        context.getInput().setCursorPos(2,2);
+        context.waitTicks(4);
+        context.runOnClient(c->{
+            var menu=c.player.containerMenu;
+            var grid=StorageBackpack.lockedGrid(menu,c.player.getInventory());
+            if((grid!=null)!=locked || locked && grid!=menu.getSlot(rows*9)
+                    || !menu.getSlot(rows*9-1).getItem().is(Items.BREAD)
+                    || !menu.getSlot(rows*9+27).isActive())throw new AssertionError("Masked a storage or hotbar slot");
+            for(int i=0;i<27;i++)if(menu.getSlot(rows*9+i).isActive()==locked)
+                throw new AssertionError("Unexpected player slot activity at "+i);
+        });
+        context.takeScreenshot("chest-"+rows+(locked?"-locked":"-worn"));
+        context.runOnClient(c->c.gui.screen().onClose());
+        context.waitFor(c->c.gui.screen()==null && c.player.containerMenu==c.player.inventoryMenu);
+    }
     private static void drag(FieldInventoryScreen screen,int x,int y,int tx,int ty,int button) {
         var v=FieldLayout.fit(screen.width,screen.height);
         var info=new MouseButtonInfo(button,0);
@@ -249,6 +276,10 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             context.runOnClient(c -> drag(screen,275,90,275,90,3));
             context.waitFor(c -> !BackpackClient.equipped() && c.player.inventoryMenu.getSlot(36).getItem().is(SurvivalItems.BACKPACK));
             context.runOnClient(c -> c.gui.screen().onClose());
+            for(int rows:new int[]{3,6}) {
+                world.getServer().runOnServer(s->storage(s.getPlayerList().getPlayers().getFirst(),rows));
+                checkStorage(context,rows,true);
+            }
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 var inv=p.inventoryMenu;
@@ -294,6 +325,9 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 context.takeScreenshot("critical-"+phase);
             }
             context.runOnClient(c -> c.gui.screen().onClose());
+            world.getServer().runOnServer(s->storage(s.getPlayerList().getPlayers().getFirst(),3));
+            checkStorage(context,3,false);
+            System.out.println("ABJECTION_STORAGE_PASS 3/6 rows locked, 3 rows worn");
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 p.level().getGameRules().set(GameRules.KEEP_INVENTORY,true,s);

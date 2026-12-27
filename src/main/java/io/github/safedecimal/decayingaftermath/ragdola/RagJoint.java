@@ -33,7 +33,11 @@ final class RagJoint {
         a = parent;
         b = child;
         String name = RagAttachments.partName(b.source);
-        limit = Limit.forBone(name);
+        // A villager's joined sleeves span both shoulders. Keep the paired assembly
+        // near the chest and let the nested folded hands follow it through the fall.
+        String path = b.source.name();
+        limit = path.equals("/arms") ? new Limit(-.36,.48,.16,.14)
+                : path.startsWith("/arms/") ? new Limit(-.14,.14,.10,.12) : Limit.forBone(name);
         Vec3 h = b.source.half();
         // Limb anchors are calculated from the actual posed chain, preserving slim, baby and partial rigs.
         Vec3 joint;

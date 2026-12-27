@@ -57,6 +57,13 @@ class VillagerFallTest {
                             layer+" upright at "+tick+" position="+root.center()+" reduced="+reduced);
                     assertTrue(root.rotate(Vec3.Y_AXIS).y<.65,
                             layer+" braced on legs at "+tick+" reduced="+reduced);
+                    int arms=initial.stream().map(Segment::name).toList().indexOf("/arms");
+                    if (arms>=0) {
+                        Vec3 axis=motion.segments().get(arms).rotate(Vec3.X_AXIS);
+                        Vec3 rest=torso.unrotate(initial.get(arms).rotate(Vec3.X_AXIS));
+                        assertTrue(root.unrotate(axis).dot(rest)>.90,
+                                layer+" folded sleeves twisted away from chest at "+tick);
+                    }
                 }
             }
         }

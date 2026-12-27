@@ -60,6 +60,10 @@ abstract class RagDamageMixin {
         LivingEntity living=(LivingEntity)(Object)this;
         float before=living.getHealth();
         original.call(level,source,amount);
-        if(living instanceof Mob&&living.getHealth()<before)RagWorld.hurt(living,source,before-living.getHealth());
+        if(living instanceof Mob&&living.getHealth()<before) {
+            float applied=before-living.getHealth();
+            if(!io.github.safedecimal.decayingaftermath.compat.TaczImpact.capture(living,source,applied))
+                RagWorld.hurt(living,source,applied);
+        }
     }
 }

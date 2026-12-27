@@ -230,6 +230,16 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
                 ServerMedicalSystem.healFully(actor);
             });
             System.out.println("ABJECTION_ANATOMY_PASS aquatic, trauma, movement, blood loss, corpse and fragment sync");
+            if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("tacz")) {
+                server.runCommand("tp @a 6.5 180 -2.5 0 0");
+                server.runCommand("gamemode survival @a");
+                context.waitFor(c->!c.player.isCreative() && Math.abs(c.player.getX()-6.5)<.1);
+                context.waitTicks(10);
+                server.runOnServer(s->TaczGameCheck.run(s.getPlayerList().getPlayers().getFirst()));
+                context.waitFor(c->ClientMedicalState.snapshot().part(LEFT_ARM).limb().retained()==2);
+                context.waitTicks(5);
+                context.takeScreenshot("tacz-impact");
+            }
         }
     }
 }
