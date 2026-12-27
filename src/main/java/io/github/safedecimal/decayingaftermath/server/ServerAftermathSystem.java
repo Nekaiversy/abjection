@@ -247,7 +247,7 @@ public final class ServerAftermathSystem {
     }
     private static void toSky(ServerPlayer player,Session session) {
         var sky=player.level().getServer().overworld();
-        var at=Level.OVERWORLD.equals(session.dimension)?session.anchor:sky.getRespawnData().pos().getCenter();
+        var at=Level.OVERWORLD.equals(session.dimension)?session.anchor:Vec3.atCenterOf(sky.getRespawnData().pos());
         int y=sky.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
                 (int)Math.floor(at.x),(int)Math.floor(at.z));
         move(player,sky,new Vec3(at.x,Math.min(sky.getMaxY()-2,Math.max(y,at.y)+9),at.z),session.yaw,32);
