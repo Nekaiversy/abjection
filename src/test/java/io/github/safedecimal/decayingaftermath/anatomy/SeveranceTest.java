@@ -98,6 +98,20 @@ class SeveranceTest {
         assertEquals("right_arm",retained.get(2).name());
     }
 
+    @Test void movementPenaltyAppliesOnceAcrossForwardInputAndGroundAcceleration() {
+        var both=MobInjuries.State.HEALTHY.cut(cut(4,5)).cut(cut(5,5));
+        var one=both.cut(cut(2,0));
+        var none=one.cut(cut(3,0));
+        for (var state:List.of(MobInjuries.State.HEALTHY,both,one,none)) {
+            double speed=state.speed(0);
+            double scale=MobInjuries.movementFactor(speed,true);
+            assertEquals(speed,scale*scale,1e-8);
+            assertEquals(speed,MobInjuries.movementFactor(speed,false));
+        }
+        assertTrue(both.speed(0)>one.speed(0) && one.speed(0)>0);
+        assertEquals(0,MobInjuries.movementFactor(none.speed(0),true));
+    }
+
     @Test void sideSpecificAttackLossStumblingCrawlingAndImmobilityAreSeparateStates() {
         var base=MobInjuries.State.HEALTHY;
         var right=base.cut(cut(3,6));

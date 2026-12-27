@@ -18,6 +18,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 
 /** The server persists exact model paths. Two tentacles on the same side are separate limbs. */
 public final class MobInjuries {
@@ -141,9 +142,17 @@ public final class MobInjuries {
         apply(mob,state,now);
     }
 
+    /** Mob.setSpeed sets both the forward input and the speed used by travelInAir
+     * for grounded acceleration. Applying the full penalty to each would square
+     * the intended slowdown and put a crawl below the movement dead zone. */
+    static double movementFactor(double speed,boolean groundNavigation) {
+        return groundNavigation ? Math.sqrt(speed) : speed;
+    }
+
     private static void apply(Mob mob,State state,long now) {
         double speed=state.speed(now);
-        modifier(mob.getAttribute(Attributes.MOVEMENT_SPEED),SPEED,speed);
+        modifier(mob.getAttribute(Attributes.MOVEMENT_SPEED),SPEED,
+                movementFactor(speed,mob.getNavigation() instanceof GroundPathNavigation));
         modifier(mob.getAttribute(Attributes.JUMP_STRENGTH),JUMP,speed==1?1:speed>.5?.5:0);
         if (speed<1) mob.setSprinting(false);
         if (speed==0) {
