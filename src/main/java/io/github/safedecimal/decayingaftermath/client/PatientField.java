@@ -50,13 +50,8 @@ final class PatientField {
     void rotate() { target = target == 0 ? 180 : 0; }
     BodyPart pointed(double x,double y) {
         if (turn > 5) return null;
-        BodyPart label = labelAt(x,y);
-        if (label != null) return label;
         boolean slim = MedicalInventoryAppearance.slim(CoopPatientScreen.patientSkin());
-        var part = part(x,y,slim);
-        if (part != null && CoopPatientScreen.snapshot().part(part).amputated() && y > box(part,slim).y()+18)
-            return null;
-        return part;
+        return inspectAt(x,y,slim,CoopPatientScreen.snapshot());
     }
 
     void begin(GuiGraphicsExtractor g, double x,double y, BodyPart selected, boolean free, boolean transfer) {

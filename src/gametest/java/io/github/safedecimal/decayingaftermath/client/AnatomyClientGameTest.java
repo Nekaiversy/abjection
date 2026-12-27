@@ -213,7 +213,10 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
             context.waitTicks(50);
             context.runOnClient(c->VillagerRenderCheck.check(c,scene.villagers()));
             context.takeScreenshot("anatomy-villager-ragdolls");
+            server.runCommand("setblock -5 181 6 minecraft:barrier");
+            server.runCommand("tp @a -4.5 182 6.5 0 87");
             context.waitTicks(15);
+            context.takeScreenshot("anatomy-villager-shoulders");
             server.runOnServer(s->{
                 var actor=s.getPlayerList().getPlayers().getFirst();
                 for (int id:scene.villagers()) {

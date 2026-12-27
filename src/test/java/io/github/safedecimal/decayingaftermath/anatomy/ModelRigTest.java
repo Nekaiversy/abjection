@@ -17,6 +17,7 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.monster.warden.WardenModel;
+import net.minecraft.client.model.npc.VillagerModel;
 import net.minecraft.client.renderer.entity.state.*;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.Mth;
@@ -75,6 +76,25 @@ class ModelRigTest {
             var leg = segments.values().stream().filter(s -> s.name().endsWith("/left_leg")).findFirst().orElseThrow();
             assertTrue(head.center().y > ORIGIN.y + 2);
             assertTrue(leg.center().y > ORIGIN.y && leg.center().y < ORIGIN.y + 1);
+        }
+    }
+
+    @Test void walkingKeepsFoldedArmsAtTheChestAndMatchesBothVillagerLegs() {
+        for (boolean baby : new boolean[]{false,true}) {
+            var root=layers.get(baby ? ModelLayers.VILLAGER_BABY : ModelLayers.VILLAGER).bakeRoot();
+            var model=new VillagerModel(root);
+            for (float phase : new float[]{0,1.7f,4.1f}) {
+                var state=new VillagerRenderState();
+                state.walkAnimationPos=phase;
+                state.walkAnimationSpeed=.85f;
+                state.yRot=23;
+                state.xRot=-8;
+                model.setupAnim(state);
+                var pose=compareToVanilla(baby ? "VILLAGER_BABY" : "VILLAGER",root,51,.9375f,
+                        ModelRig.Gait.VILLAGER,state);
+                assertTrue(pose.keySet().stream().anyMatch(key -> key.startsWith("/arms")));
+                assertTrue(pose.containsKey("/left_leg") && pose.containsKey("/right_leg"));
+            }
         }
     }
 

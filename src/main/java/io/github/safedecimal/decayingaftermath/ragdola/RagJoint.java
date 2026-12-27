@@ -33,16 +33,19 @@ final class RagJoint {
         a = parent;
         b = child;
         String name = RagAttachments.partName(b.source);
-        // A villager's joined sleeves span both shoulders. Keep the paired assembly
-        // near the chest and let the nested folded hands follow it through the fall.
-        String path = b.source.name();
-        limit = path.equals("/arms") ? new Limit(-.36,.48,.16,.14)
-                : path.startsWith("/arms/") ? new Limit(-.14,.14,.10,.12) : Limit.forBone(name);
+        String id = b.source.name();
+        boolean folded = id.equals("/arms") || id.startsWith("/arms/");
+        limit = folded ? new Limit(-.06,.20,.05,.045) : Limit.forBone(name);
         Vec3 h = b.source.half();
         // Limb anchors are calculated from the actual posed chain, preserving slim, baby and partial rigs.
         Vec3 joint;
-        String id = b.source.name();
-        if (r15 || id.endsWith("_leg") || id.endsWith("_arm") || id.startsWith("tentacle")) {
+        if (id.equals("/arms")) {
+            // Both sleeves and the folded forearms share one pivot. Anchoring
+            // the nearest point of just the first sleeve rolls the other one
+            // across the face. Use the midpoint between the two shoulders.
+            Vec3 shoulder = a.source.toLocal(b.source.toWorld(new Vec3(0, h.y * .5, 0)));
+            joint = a.source.toWorld(new Vec3(0, shoulder.y, shoulder.z));
+        } else if (r15 || id.endsWith("_leg") || id.endsWith("_arm") || id.startsWith("tentacle")) {
             double y = name.equals("upper_torso") || name.equals("head") ? -h.y : h.y;
             joint = b.source.toWorld(new Vec3(0, y, 0));
         } else {

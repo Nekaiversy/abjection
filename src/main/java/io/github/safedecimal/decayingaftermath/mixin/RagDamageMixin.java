@@ -4,6 +4,7 @@ import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
 import io.github.safedecimal.decayingaftermath.anatomy.MobInjuries;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -55,14 +56,18 @@ abstract class RagDamageMixin {
         if((Object)this instanceof Mob mob)RagWorld.death(mob,source);
     }
 
-    @WrapMethod(method="actuallyHurt")
-    private void abjection$afterMobMitigation(ServerLevel level, DamageSource source,float amount,Operation<Void> original){
-        LivingEntity living=(LivingEntity)(Object)this;
+    @WrapOperation(method="actuallyHurt",at=@At(value="INVOKE",
+            target="Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"))
+    private void abjection$afterMobMitigation(LivingEntity living,float requested,Operation<Void> original,
+                                             ServerLevel level,DamageSource source) {
         float before=living.getHealth();
-        original.call(level,source,amount);
+        original.call(living,requested);
         if(living instanceof Mob&&living.getHealth()<before) {
+            // setHealth clamps at zero. The requested value already reflects
+            // armor, magic and absorption, even when the target had only 1 HP.
             float applied=before-living.getHealth();
-            if(!io.github.safedecimal.decayingaftermath.compat.TaczImpact.capture(living,source,applied))
+            float impact=living.getHealth()==0 && requested<0 ? before-requested : applied;
+            if(!io.github.safedecimal.decayingaftermath.compat.TaczImpact.capture(living,source,impact))
                 RagWorld.hurt(living,source,applied);
         }
     }

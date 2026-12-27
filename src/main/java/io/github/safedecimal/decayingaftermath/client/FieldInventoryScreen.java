@@ -151,11 +151,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     }
     private BodyPart pointed(double x,double y) {
         if(!front()||rotating)return null;
-        var p=labelAt(x,y);
-        if(p!=null)return p;
-        p=part(x,y,slim());
-        if(p!=null&&ClientMedicalState.snapshot().part(p).amputated()&&y>box(p,slim()).y()+18)return null;
-        return p;
+        return inspectAt(x,y,slim(),ClientMedicalState.snapshot());
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {

@@ -12,35 +12,79 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.HopperMenu;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.ItemContainerContents;
 import io.github.safedecimal.decayingaftermath.medical.*;
 
 public final class BackpackClientGameTest implements FabricClientGameTest {
-    private static void storage(net.minecraft.server.level.ServerPlayer player, int rows) {
-        var chest=new net.minecraft.world.SimpleContainer(9*rows);
-        chest.setItem(0,new ItemStack(Items.EMERALD,7));
-        chest.setItem(9*rows-1,new ItemStack(Items.BREAD,3));
-        player.openMenu(new net.minecraft.world.SimpleMenuProvider((id,inventory,viewer)->
-                rows==3?net.minecraft.world.inventory.ChestMenu.threeRows(id,inventory,chest)
-                        :net.minecraft.world.inventory.ChestMenu.sixRows(id,inventory,chest),
-                net.minecraft.network.chat.Component.translatable(rows==3?"container.chest":"container.chestDouble")));
+    private interface Factory {
+        AbstractContainerMenu create(int id, Inventory inventory, Container contents);
     }
-    private static void checkStorage(ClientGameTestContext context,int rows,boolean locked) {
-        context.waitFor(c->c.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen
+    private enum Storage {
+        CHEST("chest-3","container.chest",27,ChestMenu::threeRows),
+        DOUBLE("chest-6","container.chestDouble",54,ChestMenu::sixRows),
+        HOPPER("hopper","container.hopper",5,HopperMenu::new),
+        DISPENSER("dispenser","container.dispenser",9,DispenserMenu::new),
+        SHULKER("shulker","container.shulkerBox",27,ShulkerBoxMenu::new);
+
+        final String scene, title;
+        final int size;
+        final Factory factory;
+        Storage(String scene,String title,int size,Factory factory) {
+            this.scene=scene; this.title=title; this.size=size; this.factory=factory;
+        }
+    }
+    private static void storage(net.minecraft.server.level.ServerPlayer player, Storage type) {
+        var chest=new net.minecraft.world.SimpleContainer(type.size);
+        chest.setItem(0,new ItemStack(Items.EMERALD,7));
+        chest.setItem(type.size-1,new ItemStack(Items.BREAD,3));
+        player.openMenu(new net.minecraft.world.SimpleMenuProvider((id,inventory,viewer)->
+                type.factory.create(id,inventory,chest),net.minecraft.network.chat.Component.translatable(type.title)));
+    }
+    private static void checkStorage(ClientGameTestContext context,Storage type,boolean locked) {
+        context.waitFor(c->c.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
+                && c.player.containerMenu.slots.size()==type.size+36
                 && c.player.containerMenu.getSlot(0).getItem().is(Items.EMERALD));
         context.getInput().setCursorPos(2,2);
         context.waitTicks(4);
         context.runOnClient(c->{
             var menu=c.player.containerMenu;
             var grid=StorageBackpack.lockedGrid(menu,c.player.getInventory());
-            if((grid!=null)!=locked || locked && grid!=menu.getSlot(rows*9)
-                    || !menu.getSlot(rows*9-1).getItem().is(Items.BREAD)
-                    || !menu.getSlot(rows*9+27).isActive())throw new AssertionError("Masked a storage or hotbar slot");
-            for(int i=0;i<27;i++)if(menu.getSlot(rows*9+i).isActive()==locked)
-                throw new AssertionError("Unexpected player slot activity at "+i);
+            if((grid!=null)!=locked || locked && grid!=menu.getSlot(type.size)
+                    || !menu.getSlot(type.size-1).getItem().is(Items.BREAD))
+                throw new AssertionError("Wrong grid for "+type);
+            for(int i=0;i<menu.slots.size();i++) {
+                boolean blocked=locked && i>=type.size && i<type.size+27;
+                if(menu.getSlot(i).isActive()==blocked)
+                    throw new AssertionError(type+" unexpected slot activity at "+i);
+            }
         });
-        context.takeScreenshot("chest-"+rows+(locked?"-locked":"-worn"));
+        context.takeScreenshot(type.scene+(locked?"-locked":"-worn"));
+        if (locked) {
+            // A full hotbar must leave the stack in storage. Picking it up by
+            // hand must still work, without dropping it through the hidden grid.
+            context.runOnClient(c->c.gameMode.handleContainerInput(c.player.containerMenu.containerId,0,0,
+                    ContainerInput.QUICK_MOVE,c.player));
+            context.waitTicks(4);
+            context.runOnClient(c->{
+                var menu=c.player.containerMenu;
+                if (menu.getSlot(0).getItem().getCount()!=7) throw new AssertionError("Quick move into hidden "+type+" grid");
+                c.gameMode.handleContainerInput(menu.containerId,0,0,ContainerInput.PICKUP,c.player);
+            });
+            context.waitFor(c->c.player.containerMenu.getCarried().getCount()==7);
+            context.runOnClient(c->c.gameMode.handleContainerInput(c.player.containerMenu.containerId,0,0,
+                    ContainerInput.PICKUP,c.player));
+            context.waitFor(c->c.player.containerMenu.getCarried().isEmpty()
+                    && c.player.containerMenu.getSlot(0).getItem().getCount()==7);
+        }
         context.runOnClient(c->c.gui.screen().onClose());
         context.waitFor(c->c.gui.screen()==null && c.player.containerMenu==c.player.inventoryMenu);
     }
@@ -276,9 +320,13 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             context.runOnClient(c -> drag(screen,275,90,275,90,3));
             context.waitFor(c -> !BackpackClient.equipped() && c.player.inventoryMenu.getSlot(36).getItem().is(SurvivalItems.BACKPACK));
             context.runOnClient(c -> c.gui.screen().onClose());
-            for(int rows:new int[]{3,6}) {
-                world.getServer().runOnServer(s->storage(s.getPlayerList().getPlayers().getFirst(),rows));
-                checkStorage(context,rows,true);
+            world.getServer().runOnServer(s->{
+                var inventory=s.getPlayerList().getPlayers().getFirst().getInventory();
+                for(int i=0;i<9;i++)if(inventory.getItem(i).isEmpty())inventory.setItem(i,new ItemStack(Items.STICK));
+            });
+            for(var type:Storage.values()) {
+                world.getServer().runOnServer(s->storage(s.getPlayerList().getPlayers().getFirst(),type));
+                checkStorage(context,type,true);
             }
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
@@ -287,7 +335,6 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 var cargo=pack.getOrDefault(DataComponents.CONTAINER,ItemContainerContents.EMPTY);
                 if(cargo.size()!=27||inv.getSlot(35).hasItem()||inv.getSlot(9).mayPlace(new ItemStack(Items.APPLE)))
                     throw new AssertionError("Storage did not lock or cargo lost");
-                for(int i=0;i<9;i++)if(p.getInventory().getItem(i).isEmpty())p.getInventory().setItem(i,new ItemStack(Items.STICK));
                 var overflow=new ItemStack(Items.BRICK);
                 if(p.getInventory().add(overflow)||overflow.isEmpty())throw new AssertionError("Pickup into locked pack");
                 s.getCommands().performPrefixedCommand(p.createCommandSourceStack(),"enableoldinventory");
@@ -325,9 +372,11 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 context.takeScreenshot("critical-"+phase);
             }
             context.runOnClient(c -> c.gui.screen().onClose());
-            world.getServer().runOnServer(s->storage(s.getPlayerList().getPlayers().getFirst(),3));
-            checkStorage(context,3,false);
-            System.out.println("ABJECTION_STORAGE_PASS 3/6 rows locked, 3 rows worn");
+            for(var type:Storage.values()) {
+                world.getServer().runOnServer(s->storage(s.getPlayerList().getPlayers().getFirst(),type));
+                checkStorage(context,type,false);
+            }
+            System.out.println("ABJECTION_STORAGE_PASS chest, double, hopper, dispenser, shulker: locked and worn, full hotbar and pickup");
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 p.level().getGameRules().set(GameRules.KEEP_INVENTORY,true,s);

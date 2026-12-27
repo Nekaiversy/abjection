@@ -61,6 +61,7 @@ final class MobPose {
         if (!nativeModel.isEmpty()) {
             var gait = switch (id) {
                 case "cow", "mooshroom", "pig", "sheep" -> ModelRig.Gait.QUADRUPED;
+                case "villager", "wandering_trader", "witch" -> ModelRig.Gait.VILLAGER;
                 case "warden" -> ModelRig.Gait.WARDEN;
                 default -> ModelRig.Gait.GENERIC;
             };

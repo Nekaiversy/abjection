@@ -275,6 +275,8 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
                 +(part.amputated()?Component.translatable("abjection.status.amputated").getString():"")
                 +(part.tourniquet()?Component.translatable("abjection.status.remove_tourniquet").getString():"")
                 +(part.splinted()?Component.translatable("abjection.status.remove_splint").getString():"")));
+        if (part.limb().partial())
+            lines.add(Component.translatable("abjection.callout."+PartCallouts.missingSegment(hover,part)));
         for(var type:MedicalStatusIcons.bleedingTypes(part)) lines.add(Component.translatable(type.translationKey));
         if (part.fractured()) {
             int progress = Math.min(99, (int) (part.boneRecovery() * 100));

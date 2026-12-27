@@ -21,7 +21,7 @@ public final class ModelRig {
     private static final float PIXEL = 1f / 16;
     private static final float MODEL_FLOOR = 1.501f;
 
-    enum Gait { GENERIC, QUADRUPED, WARDEN }
+    enum Gait { GENERIC, QUADRUPED, VILLAGER, WARDEN }
 
     record Motion(float headYaw, float headPitch, float headDrop,
                   float walkPosition, float walkSpeed, float age) {}
@@ -65,6 +65,12 @@ public final class ModelRig {
                         case "left_hind_leg", "right_front_leg" ->
                                 xRot = Mth.cos(walkPhase + Mth.PI) * 1.4f * motion.walkSpeed();
                     }
+                }
+                case VILLAGER -> {
+                    // VillagerModel only swings the legs. The crossed sleeves and the
+                    // baby's nested hands share a fixed pivot throughout the stride.
+                    if (name.equals("right_leg")) xRot = walk * 1.4f * motion.walkSpeed() * .5f;
+                    if (name.equals("left_leg")) xRot = Mth.cos(walkPhase + Mth.PI) * 1.4f * motion.walkSpeed() * .5f;
                 }
                 case WARDEN -> {
                     float sin = Mth.sin(walkPhase);

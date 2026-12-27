@@ -90,6 +90,13 @@ final class TaczGameCheck {
             if(zombie.getHealth()!=240||MobInjuries.injured(zombie))throw new AssertionError("A miss cut the target");
             pistol.shoot(actor,leg.center());
             if(zombie.getHealth()>=240||MobInjuries.injured(zombie))throw new AssertionError("Light shot "+zombie.getHealth());
+            zombie.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(160);
+            zombie.setAbsorptionAmount(160);
+            float protectedHp=zombie.getHealth();
+            heavy.shoot(actor,limb(zombie,BodyPart.LEFT_LEG).center());
+            if(zombie.getAbsorptionAmount()>=160 || zombie.getHealth()!=protectedHp || MobInjuries.injured(zombie))
+                throw new AssertionError("Fully absorbed hit caused trauma or missed entirely");
+            zombie.setAbsorptionAmount(0);
             heavy.shoot(actor,Anatomy.pose(zombie).getFirst().center());
             if(MobInjuries.injured(zombie))throw new AssertionError("Torso hit removed a limb");
             long before=RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count();
@@ -98,6 +105,13 @@ final class TaczGameCheck {
             if(after!=before+1 || !MobInjuries.injured(zombie) || limb(zombie,BodyPart.RIGHT_LEG).slice().end()>=16
                     || limb(zombie,BodyPart.LEFT_LEG).slice().end()!=16)
                 throw new AssertionError("TaCZ split hit should cut only the right leg once: "+before+" -> "+after);
+            var gap=leg.toWorld(new Vec3(0,-leg.half().y*.72,0));
+            if(Anatomy.clip(zombie,gap.add(0,0,-1.4),gap.add(0,0,1.4))!=null)
+                throw new AssertionError("Missing-limb fixture did not clear the remaining pose");
+            float health=zombie.getHealth();
+            heavy.shoot(actor,gap);
+            if (zombie.getHealth()!=health || RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count()!=after)
+                throw new AssertionError("TaCZ damaged a missing leg through the original entity box");
             var hand=Anatomy.pose(actor).stream().filter(s->s.name().equals("left_hand")).findFirst().orElseThrow();
             heavy.shoot(zombie,hand.center());
             var body=ServerMedicalSystem.get(actor).snapshot();
@@ -105,7 +119,18 @@ final class TaczGameCheck {
             if(left.limb().retained()!=2||body.part(BodyPart.RIGHT_ARM).limb().retained()!=3
                     ||body.part(BodyPart.TORSO).integrity()<.99f)
                 throw new AssertionError("TaCZ missed exact player hand "+left.limb()+" at "+hand.center());
-            System.out.println("ABJECTION_TACZ_PASS miss, light hit, torso, one right leg fragment, left hand retained=2");
+            // The lethal first channel must create one fragment before vanilla
+            // snapshots the corpse, even when the target has very little HP.
+            var arm=limb(zombie,BodyPart.LEFT_ARM);
+            zombie.setHealth(2);
+            long fragments=RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count();
+            heavy.shoot(actor,arm.center());
+            var corpse=RagWorld.bodies(level).stream().filter(b->b.appearance().entity()==zombie.getId()
+                    && !b.appearance().fragment() && b.dead()).findFirst().orElseThrow();
+            if (zombie.isAlive() || RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count()!=fragments+1
+                    || corpse.segments().stream().anyMatch(s->s.part()==BodyPart.LEFT_ARM && s.slice().end()==16))
+                throw new AssertionError("Lethal TaCZ contact lost its strength or duplicated the arm");
+            System.out.println("ABJECTION_TACZ_PASS miss, light hit, full absorption, torso, one right leg fragment, gap, left hand retained=2, lethal hit at 2 HP");
         } catch(ReflectiveOperationException e) {
             throw new AssertionError("Failed to exercise TaCZ runtime",e);
         } finally {
