@@ -55,6 +55,10 @@ public final class PartRay implements Predicate<Entity> {
             // Test the rendered position too. Even a pig's turning snout can reach past
             // the old margin, especially on a diagonal or with a scale attribute.
             double extent = Math.max(.55, Math.max(living.getBbWidth(),living.getBbHeight())*.75);
+            if (living instanceof net.minecraft.world.entity.Mob mob && MobInjuries.prone(mob))
+                extent=Math.max(extent,living.getType().getDimensions().height()*living.getScale());
+            if (living instanceof net.minecraft.world.entity.animal.squid.Squid)
+                extent=Math.max(extent,1.35*living.getScale());
             var broad = living.getBoundingBox().inflate(extent);
             if (partial != 1) broad = broad.move(Anatomy.origin(living,partial).subtract(living.position()));
             if (!broad.contains(from) && broad.clip(from,to).isEmpty()) return;

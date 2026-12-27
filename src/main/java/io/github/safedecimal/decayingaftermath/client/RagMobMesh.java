@@ -6,6 +6,7 @@ import io.github.safedecimal.decayingaftermath.anatomy.Segment;
 import io.github.safedecimal.decayingaftermath.client.mixin.RagMaterialAccessor;
 import io.github.safedecimal.decayingaftermath.ragdola.RagBody;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -30,17 +32,18 @@ import org.joml.Vector3f;
 /** Bind vanilla cuboids and their original UVs to the server skeleton, once per baked model.
  * Never submit the shared renderer model: another entity can animate it before the deferred draw. */
 public final class RagMobMesh {
-    private static final Map<ModelPart, Mesh> CACHE = new WeakHashMap<>();
-    private record Piece(Matrix4f bind, ModelPart part) {}
-    private record Mesh(List<String> names, List<Group> groups) {
+    private static final Map<ModelPart, List<Mesh>> CACHE = new WeakHashMap<>();
+    record Piece(Matrix4f bind, ModelPart part) {}
+    record Mesh(List<String> names, List<Segment.Slice> slices, List<Group> groups) {
         boolean matches(List<Segment> pose) {
             if (pose.size() != names.size()) return false;
-            for (int i = 0; i < pose.size(); i++) if (!pose.get(i).name().equals(names.get(i))) return false;
+            for (int i = 0; i < pose.size(); i++) if (!pose.get(i).name().equals(names.get(i))
+                    || !pose.get(i).slice().equals(slices.get(i))) return false;
             return true;
         }
     }
 
-    private static final class Group {
+    static final class Group {
         final int index;
         final List<Piece> pieces = new ArrayList<>();
         final Vector3f min = new Vector3f(Float.POSITIVE_INFINITY);
@@ -50,7 +53,6 @@ public final class RagMobMesh {
         void add(Matrix4f bind, List<ModelPart.Cube> cubes) {
             pieces.add(new Piece(bind, new ModelPart(List.copyOf(cubes), Map.of())));
             var lo = new Vector3f();
-            var hi = new Vector3f();
             for (var cube : cubes) {
                 for (var face : cube.polygons) for (var vertex : face.vertices()) {
                     bind.transformPosition(vertex.worldX(), vertex.worldY(), vertex.worldZ(), lo);
@@ -96,7 +98,8 @@ public final class RagMobMesh {
         var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(state);
         if (renderer == null) return false;
         Costume costume = appearance == null ? null : COSTUMES.get(appearance);
-        if (costume == null || costume.renderer != renderer) {
+        if (costume == null || costume.renderer != renderer ||
+                !costume.layers.isEmpty() && !costume.layers.getFirst().mesh.matches(pose)) {
             // Ask the original renderer which model, textures and overlays belong to this variant.
             // Keep only model draws: death rays, name tags, shadows and leashes must not be replayed.
             var storage = new SubmitNodeStorage();
@@ -106,10 +109,13 @@ public final class RagMobMesh {
                 if (!(node instanceof ModelFeatureRenderer.Submit<?> draw) || draw.renderType().isOutline()
                         || !(draw.model() instanceof EntityModel<?> model)) return;
                 var root = model.root();
-                Mesh mesh = CACHE.get(root);
-                if (mesh == null || !mesh.matches(pose)) {
+                var variants=CACHE.computeIfAbsent(root,ignored -> new ArrayList<>());
+                Mesh mesh = null;
+                for (var candidate:variants) if (candidate.matches(pose)) { mesh=candidate; break; }
+                if (mesh == null) {
                     mesh = bind(root, pose);
-                    CACHE.put(root, mesh);
+                    if (variants.size()>=24) variants.removeFirst();
+                    variants.add(mesh);
                 }
                 if (!mesh.groups.isEmpty()) layers.add(new Layer(mesh, draw.renderType(),
                         fadeType(draw.renderType()), draw.tintedColor(), draw.uvMapping(), draw.lightCoords() == 15728880));
@@ -132,6 +138,7 @@ public final class RagMobMesh {
             int color = (alpha << 24) | (layer.tint & 0xffffff);
             var material = fade < 1 ? layer.translucent : layer.material;
             for (Group group : layer.mesh.groups) {
+                if (!costume.fit[group.index].min.isFinite()) continue;
                 matrix.pushPose();
                 costume.fit[group.index].position(matrix, state, pose);
                 for (Piece piece : group.pieces) {
@@ -155,13 +162,14 @@ public final class RagMobMesh {
         return material;
     }
 
-    private static Mesh bind(ModelPart root, List<Segment> pose) {
+    static Mesh bind(ModelPart root, List<Segment> pose) {
         Map<String, Integer> names = new HashMap<>();
         for (int i = 0; i < pose.size(); i++) names.put(pose.get(i).name(), i);
         Map<String, List<ModelPart.Cube>> paths = new LinkedHashMap<>();
         root.visit(new PoseStack(), (ignored, path, index, cube) ->
                 paths.computeIfAbsent(path, key -> new ArrayList<>()).add(cube));
         Map<Integer, Group> groups = new LinkedHashMap<>();
+        boolean hasPathKeys = names.keySet().stream().anyMatch(name -> name.startsWith("/"));
         for (var entry : paths.entrySet()) {
             String path = entry.getKey();
             // Illagers ship both crossed and individual arms in one mesh.
@@ -190,16 +198,62 @@ public final class RagMobMesh {
                     groups.computeIfAbsent(arm, Group::new).add(transform, List.of(cube));
                 }
             } else {
-                boolean hasPathKeys = names.keySet().stream().anyMatch(name -> name.startsWith("/"));
                 for (int cubeIndex = 0; cubeIndex < entry.getValue().size(); cubeIndex++) {
                     var cube = entry.getValue().get(cubeIndex);
                     Integer exact = names.get(ModelRig.key(path, cubeIndex));
-                    if (exact != null) groups.computeIfAbsent(exact, Group::new).add(new Matrix4f(), List.of(cube));
+                    if (exact != null) groups.computeIfAbsent(exact, Group::new).add(new Matrix4f(),
+                            List.of(crop(cube,pose.get(exact).slice())));
                     else if (!hasPathKeys) groups.computeIfAbsent(target, Group::new).add(transform, List.of(cube));
+                    else if (!path.isEmpty() && (cube.minX == cube.maxX || cube.minY == cube.maxY || cube.minZ == cube.maxZ)) {
+                        // The Warden's ribs and tendrils are planes. They have no collision volume
+                        // and must never stretch the torso/head fit. Their local pivot also exists
+                        // on the emissive layer, even where its parent has no drawn cube.
+                        var parent = names.get(ModelRig.key(path.substring(0, path.lastIndexOf('/')), 0));
+                        if (parent == null) continue;
+                        var p = node.getInitialPose();
+                        var local = new Matrix4f().translation(p.x()/16, p.y()/16, p.z()/16)
+                                .rotateZYX(p.zRot(), p.yRot(), p.xRot()).scale(p.xScale(), p.yScale(), p.zScale());
+                        groups.computeIfAbsent(parent, Group::new).pieces.add(
+                                new Piece(local, new ModelPart(List.of(cube), Map.of())));
+                    }
                 }
             }
         }
-        return new Mesh(pose.stream().map(Segment::name).toList(), List.copyOf(groups.values()));
+        return new Mesh(pose.stream().map(Segment::name).toList(),pose.stream().map(Segment::slice).toList(),
+                List.copyOf(groups.values()));
+    }
+
+    /** Cut both the cube and its UV interval. Never mutate the shared vanilla cube or stretch
+     * the entire arm texture over each of the two pieces. */
+    static ModelPart.Cube crop(ModelPart.Cube source, Segment.Slice slice) {
+        if (slice.equals(Segment.Slice.FULL) || source.polygons.length==0) return source;
+        var faces=EnumSet.allOf(Direction.class);
+        while (faces.size()>source.polygons.length) faces.remove(faces.iterator().next());
+        var copy=new ModelPart.Cube(0,0,0,0,0,1,1,1,0,0,0,false,16,16,faces);
+        float min=Float.POSITIVE_INFINITY,max=Float.NEGATIVE_INFINITY;
+        for (var face:source.polygons) for (var v:face.vertices()) {
+            min=Math.min(min,v.y());
+            max=Math.max(max,v.y());
+        }
+        for (int i=0;i<source.polygons.length;i++) {
+            var face=source.polygons[i];
+            var original=face.vertices();
+            var result=original.clone();
+            for (int j=0;j<original.length;j++) {
+                var v=original[j];
+                float t=(v.y()==min?slice.start():slice.end())/16f;
+                float u=v.u(),uv=v.v();
+                for (var other:original) if (other.x()==v.x() && other.z()==v.z() && other.y()!=v.y()) {
+                    float blend=v.y()==min?t:1-t;
+                    u+=(other.u()-u)*blend;
+                    uv+=(other.v()-uv)*blend;
+                    break;
+                }
+                result[j]=new ModelPart.Vertex(v.x(),min+(max-min)*t,v.z(),u,uv);
+            }
+            copy.polygons[i]=new ModelPart.Polygon(result,face.normal());
+        }
+        return copy;
     }
 
     // Unnamed details (horns, beaks, hats, etc.) inherit the nearest matching ancestor.

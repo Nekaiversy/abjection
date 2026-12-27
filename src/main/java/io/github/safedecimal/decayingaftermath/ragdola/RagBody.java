@@ -18,6 +18,14 @@ import org.joml.Quaternionf;
 public final class RagBody {
     public record Appearance(UUID owner,int entity,Identifier type,boolean dead,boolean player,
             int mounts,List<Integer> care,Map<EquipmentSlot,ItemStack> equipment,List<DataValue<?>> variant) {
+        // Fragments have a skin owner but no corresponding world entity to replace or hide.
+        public boolean fragment() { return dead && entity==-1; }
+        static Appearance fragmentOf(LivingEntity e) {
+            var original=capture(e,true);
+            return new Appearance(original.owner,-1,original.type,true,original.player,original.mounts&~15,
+                    original.player ? io.github.safedecimal.decayingaftermath.compat.MedicalVisualPayload.ZERO_FLAGS : List.of(),
+                    Map.of(),original.variant);
+        }
         static Appearance capture(LivingEntity e,boolean dead) {
             var worn=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
             for (var slot: EquipmentSlot.values()) {
@@ -135,13 +143,13 @@ public final class RagBody {
         return displayed=current;
     }
 
-    List<Segment> visiblePose(){return displayed==null?current:displayed;}
+    public List<Segment> visiblePose(){return displayed==null?segments():displayed;}
 
     private static boolean sameRig(List<Segment> before,List<Segment> after) {
         for(int i=0;i<after.size();i++){
             var a=before.get(i);
             var b=after.get(i);
-            if(!a.name().equals(b.name()) || a.parent()!=b.parent() || a.part()!=b.part())return false;
+            if(!a.name().equals(b.name()) || a.parent()!=b.parent() || a.part()!=b.part() || !a.slice().equals(b.slice()))return false;
         }
         return true;
     }
@@ -164,7 +172,7 @@ public final class RagBody {
                 double lift=floor+b.verticalExtent(rotation,pad)-center.y;
                 if(lift>0)center=center.add(0,lift,0);
             }
-            result.add(new Segment(b.name(),b.part(),b.parent(),center,b.half(),rotation));
+            result.add(b.moved(center,rotation));
         }
         for(int i=0;i<to.size();i++){
             int owner=owners[i];
@@ -176,7 +184,7 @@ public final class RagBody {
             Vec3 local=before.toLocal(a.center()).lerp(after.toLocal(b.center()),t);
             var rotation=new Quaternionf(before.rotation()).conjugate().mul(a.rotation())
                     .slerp(new Quaternionf(after.rotation()).conjugate().mul(b.rotation()),t);
-            result.set(i,new Segment(b.name(),b.part(),b.parent(),anchor.toWorld(local),b.half(),
+            result.set(i,b.moved(anchor.toWorld(local),
                     new Quaternionf(anchor.rotation()).mul(rotation).normalize()));
         }
         return result;

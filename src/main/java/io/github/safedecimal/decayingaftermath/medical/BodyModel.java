@@ -868,6 +868,16 @@ public final class BodyModel {
         return true;
     }
 
+    /** Only a newly detached length takes a share of the current circulating reserve. */
+    public float transferLimbBlood(BodyPart part,int before,int keep) {
+        if (!part.isLimb() || keep<0 || before>3 || before<=keep || limbs[part.ordinal()].retained()!=keep) return 0;
+        float length=(LimbState.length(before)-LimbState.length(keep))/12f;
+        float moved=survival.loseBlood(blood*length*(part.isLeg()?.065f:.035f));
+        blood=survival.bloodVolume();
+        evaluateAndAlign(false);
+        return moved;
+    }
+
     /** Explicit lethal sources such as void/kill; ordinary attacks use damage(). */
     public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = cprSupportTicks = 0; dyingTicks = 0; }
 

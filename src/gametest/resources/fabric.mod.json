@@ -8,6 +8,7 @@
     "fabric-client-gametest": [
       "io.github.safedecimal.decayingaftermath.client.BackpackClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.BriefcaseClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.AnatomyClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopSocialClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopCareClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopThoughtClientGameTest",

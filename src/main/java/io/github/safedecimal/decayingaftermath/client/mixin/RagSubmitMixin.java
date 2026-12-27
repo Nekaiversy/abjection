@@ -20,10 +20,13 @@ public abstract class RagSubmitMixin {
     private void abjection$submit(EntityRenderState state, CameraRenderState camera, double x,double y,double z,
                                   PoseStack matrix, SubmitNodeCollector out, CallbackInfo ci){
         var draw=state.getData(RagClient.DRAW);
-        if(draw==null)return;
+        var injured=state.getData(RagClient.INJURED);
+        if(draw==null && injured==null)return;
         matrix.pushPose();
         matrix.translate(x,y,z);
-        if(draw.look().player()&&state instanceof AvatarRenderState player){
+        if (draw==null) {
+            if (RagMobMesh.submit(state,injured,matrix,out,1)) ci.cancel();
+        }else if(draw.look().player()&&state instanceof AvatarRenderState player){
             RagPlayerMesh.submit(player,draw,matrix,out);
             ci.cancel();
         }else if(RagMobMesh.submit(state,draw.pose(),matrix,out,draw.fade(),draw.look())) ci.cancel();

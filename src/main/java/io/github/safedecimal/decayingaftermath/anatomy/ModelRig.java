@@ -29,10 +29,16 @@ public final class ModelRig {
     /** Build collision boxes from vanilla model layer metadata baked during resource processing. */
     static List<Segment> segments(Vec3 origin, List<Profiles.ModelPart> source, Quaternionf frame,
                                   float scale, Gait gait, Motion motion) {
+        return segments(origin, source, frame, scale, gait, motion, null);
+    }
+
+    static List<Segment> segments(Vec3 origin, List<Profiles.ModelPart> source, Quaternionf frame,
+                                  float scale, Gait gait, Motion motion, AquaticPose aquatic) {
         // LivingEntityRenderer applies a 180-degree yaw, flips X and Y, and moves the model up
         // from its pixel-space floor. After removing the body yaw this is a flip of Y and Z.
-        Matrix4f root = new Matrix4f().rotation(frame).scale(scale)
-                .translate(0, MODEL_FLOOR, 0).scale(1, -1, -1);
+        Matrix4f root = new Matrix4f().rotation(frame).scale(scale);
+        if (aquatic != null) aquatic.rotateBody(root, motion.age());
+        root.translate(0, MODEL_FLOOR, 0).scale(1, -1, -1);
         Map<String,Matrix4f> transforms = new HashMap<>();
         List<Box> boxes = new ArrayList<>();
         float walkPhase = motion.walkPosition() * (gait == Gait.WARDEN ? .8662f : .6662f);
@@ -47,12 +53,12 @@ public final class ModelRig {
             Matrix4f parent = path.isEmpty() ? root : transforms.get(path.substring(0, path.lastIndexOf('/')));
             String name = leaf(path);
             float y = p[1], xRot = p[3], yRot = p[4], zRot = p[5];
-            if (name.equals("head") || name.equals("skull") || name.equals("center_head")) {
+            if (aquatic == null && (name.equals("head") || name.equals("skull") || name.equals("center_head"))) {
                 xRot += motion.headPitch();
                 yRot += motion.headYaw();
                 y += motion.headDrop();
             }
-            switch (gait) {
+            if (aquatic == null) switch (gait) {
                 case QUADRUPED -> {
                     switch (name) {
                         case "right_hind_leg", "left_front_leg" -> xRot = walk * 1.4f * motion.walkSpeed();
@@ -86,8 +92,10 @@ public final class ModelRig {
                     }
                 }
             }
-            Matrix4f transform = new Matrix4f(parent).translate(p[0] * PIXEL, y * PIXEL, p[2] * PIXEL)
-                    .rotateZYX(zRot, yRot, xRot).scale(p[6], p[7], p[8]);
+            Matrix4f transform = new Matrix4f(parent).translate(p[0] * PIXEL, y * PIXEL, p[2] * PIXEL);
+            if (aquatic != null) aquatic.rotatePart(transform, name, motion, xRot, yRot, zRot);
+            else transform.rotateZYX(zRot, yRot, xRot);
+            transform.scale(p[6], p[7], p[8]);
             transforms.put(path, transform);
             for (int i = 0; i < part.boxes().size(); i++) {
                 float[] b = part.boxes().get(i);

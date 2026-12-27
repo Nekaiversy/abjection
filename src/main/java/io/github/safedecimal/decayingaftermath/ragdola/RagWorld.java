@@ -210,7 +210,7 @@ public final class RagWorld {
             for(var s:prior)old.put(s.name(),s);
             pose=pose.stream().map(s->{
                 var a=old.get(s.name());
-                return a==null?s:new Segment(s.name(),s.part(),s.parent(),a.center(),s.half(),a.rotation());
+                return a==null?s:s.moved(a.center(),a.rotation());
             }).toList();
         }
         var cfg=SurvivalConfig.get();
@@ -220,11 +220,34 @@ public final class RagWorld {
                 new RagPhysics(pose,velocity,Anatomy.mass(entity)),now,dead?now+ttl:Long.MAX_VALUE);
         if(prior==null)b.physics.placeAt(entity.getY());
         b.peakY=b.bounds().minY+Math.max(0,entity.fallDistance);
-        if(!player){
+        if(!player)limitRemains(entity,world,now);
+        byId.put(b.id(),b);
+        if(!dead)live.put(b.owner(),b);
+        return b;
+    }
+
+    /** A detached chain participates in normal contact, dragging, sleep and expiry. It has no
+     * inventory and never enters the live map or the vanilla death/loot path. */
+    public static RagBody fragment(LivingEntity entity,List<Segment> chain,Vec3 point,Vec3 direction) {
+        var level=(ServerLevel)entity.level();
+        var world=get(level);
+        long now=level.getGameTime();
+        world.limitRemains(entity,level,now);
+        Vec3 impulse=direction.normalize().scale(.092).add(0,.065,0);
+        var physics=new RagPhysics(chain,entity.getDeltaMovement().scale(.55).add(impulse),.55);
+        var fragment=new RagBody(++serial,RagBody.Appearance.fragmentOf(entity),physics,now,
+                now+Math.min(120,SurvivalConfig.get().ragdollMobSeconds)*20L);
+        physics.impulse(point,impulse.scale(.65));
+        world.byId.put(fragment.id(),fragment);
+        return fragment;
+    }
+
+    private void limitRemains(LivingEntity entity,ServerLevel world,long now) {
+            var cfg=SurvivalConfig.get();
             long chunk=entity.chunkPosition().pack();
             int here=0,total=0;RagBody first=null,local=null;
             for(var other:byId.values()){
-                if(other.look.player()||other.expires<=now+14)continue;
+                if(other.look.player()&&!other.look.fragment()||other.expires<=now+14)continue;
                 if(first==null)first=other;
                 total++;
                 if(ChunkPos.pack(BlockPos.containing(other.bounds().getCenter()))==chunk){
@@ -236,12 +259,8 @@ public final class RagWorld {
             if(oldest!=null)oldest.expires=now+14;
             // Bound even a single-tick farm burst, including the short fade queue.
             if(byId.size()>cfg.ragdollPerLevel+world.players().size()+12) {
-                for(var old:byId.values())if(!old.look.player()){retire(world,old);break;}
+                for(var old:byId.values())if(!old.look.player()||old.look.fragment()){retire(world,old);break;}
             }
-        }
-        byId.put(b.id(),b);
-        if(!dead)live.put(b.owner(),b);
-        return b;
     }
 
     public static void hurt(LivingEntity e,DamageSource source,float amount) {
@@ -266,7 +285,11 @@ public final class RagWorld {
                 double hit=s.intersect(eye,ray,best);
                 if(hit<best){target=b;best=hit;}
             }
-        if(target!=null)target.physics.strike(eye.add(ray.scale(best)),direction,.115);
+        if(target!=null) {
+            target.physics.strike(eye.add(ray.scale(best)),direction,.115);
+            var hit=Anatomy.clip(target.segments(),eye,eye.add(ray));
+            if (hit!=null) Blooda.cutCorpse(p,target,hit);
+        }
     }
     private static boolean canDrag(ServerPlayer p) {
         return p.isAlive()&&!p.isSpectator()&&!p.isPassenger()&&!p.isSleeping()&&live(p)==null
@@ -488,7 +511,7 @@ public final class RagWorld {
             else {
                 if(c.index()>=parts.size())return;
                 Segment old=parts.get(c.index());
-                parts.set(c.index(),new Segment(old.name(),old.part(),old.parent(),c.value().center(),old.half(),c.value().rotation()));
+                parts.set(c.index(),old.moved(c.value().center(),c.value().rotation()));
             }
         }
         b.receive(List.copyOf(parts),frame.tick(),now);

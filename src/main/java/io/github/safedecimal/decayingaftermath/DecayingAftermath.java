@@ -31,6 +31,7 @@ public final class DecayingAftermath implements ModInitializer {
         io.github.safedecimal.decayingaftermath.server.ServerAftermathSystem.register();
         io.github.safedecimal.decayingaftermath.server.ServerLifeSystem.register();
         io.github.safedecimal.decayingaftermath.server.ServerSuicideSystem.register();
+        io.github.safedecimal.decayingaftermath.anatomy.MobInjuries.register();
         io.github.safedecimal.decayingaftermath.ragdola.RagWorld.register();
         io.github.safedecimal.decayingaftermath.blooda.Blooda.register();
         LOGGER.info("Abjection initialized.");

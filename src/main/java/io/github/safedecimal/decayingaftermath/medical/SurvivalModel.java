@@ -41,6 +41,18 @@ public final class SurvivalModel {
                 iron,hemoglobin);
     }
     public float bloodVolume() { return plasma*.55f+redCells*.45f; }
+    /** Transfer out of circulation once, sharing the normal fluid and iron accounting. */
+    float loseBlood(float lostBlood) {
+        float volume=bloodVolume();
+        if (volume<=0 || !Float.isFinite(lostBlood) || lostBlood<=0) return 0;
+        float fraction=Math.min(1,lostBlood/volume);
+        bloodLostLiters=Math.min(10000,bloodLostLiters+volume*fraction*bodyMassKg*.07);
+        iron=unit(iron-.25f*hemoglobin*fraction);
+        hemoglobin=unit(hemoglobin*(1-fraction));
+        plasma=unit(plasma*(1-fraction));
+        redCells=unit(redCells*(1-fraction));
+        return volume-bloodVolume();
+    }
     public float effectiveOpiate(float burden) { return burden/(1+antagonist*4); }
     public float clottingFactor() { return Math.clamp((.25f+.75f*organs.health(OrganType.LIVER))+coagulant*.65f-toxin*.3f, .1f,2); }
     public float antibioticAction() { return Math.clamp(antibiotic,0,1); }
@@ -94,16 +106,8 @@ public final class SurvivalModel {
             float pain,float brainHealth,float opiateBurden,CharacterProfile profile,boolean activeBleeding) {
         Objects.requireNonNull(e);
         if(!Float.isFinite(lostBlood)||lostBlood<0||!Float.isFinite(sepsis)||!Float.isFinite(perfusion))return;
-        float volume=bloodVolume();
         float oldHydration=hydration;
-        if (volume>0 && lostBlood>0) {
-            // Lose both components in the same proportion; never substitute plasma for red cells.
-            float fraction=Math.min(1,lostBlood/volume);
-            bloodLostLiters=Math.min(10000,bloodLostLiters+volume*fraction*bodyMassKg*.07);
-            iron=unit(iron-.25f*hemoglobin*fraction);
-            hemoglobin=unit(hemoglobin*(1-fraction));
-            plasma=unit(plasma*(1-fraction)); redCells=unit(redCells*(1-fraction));
-        }
+        loseBlood(lostBlood);
         encumbrance=e.encumbrance();carriedMassKg=e.carriedMass();carryingCapacityKg=e.carryingCapacity();
         float effectivePerfusion=unit(perfusion)*organs.cardiacFunction();
         var absorption=organs.digest(effectivePerfusion,gutInfection,1,1-hydration);

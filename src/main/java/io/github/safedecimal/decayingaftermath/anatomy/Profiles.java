@@ -24,6 +24,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.animal.chicken.ChickenVariant;
 import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.fish.Pufferfish;
+import net.minecraft.world.entity.animal.fish.Salmon;
+import net.minecraft.world.entity.animal.fish.TropicalFish;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.pig.PigVariant;
 import net.minecraft.world.phys.Vec3;
@@ -62,7 +65,21 @@ final class Profiles {
         if (layer == null) return List.of();
         // The cold piglet and chick share the standard baby layers. Calves have their own variants.
         boolean baby = entity.isBaby();
-        if (id.equals("cow") && entity instanceof Cow cow) {
+        if (entity instanceof Salmon salmon) {
+            layer = switch (salmon.getVariant()) {
+                case SMALL -> "SALMON_SMALL";
+                case LARGE -> "SALMON_LARGE";
+                case MEDIUM -> "SALMON";
+            };
+        } else if (entity instanceof Pufferfish puffer) {
+            layer = switch (puffer.getPuffState()) {
+                case 0 -> "PUFFERFISH_SMALL";
+                case 1 -> "PUFFERFISH_MEDIUM";
+                default -> "PUFFERFISH_BIG";
+            };
+        } else if (entity instanceof TropicalFish fish && fish.getPattern().base() == TropicalFish.Base.LARGE) {
+            layer = "TROPICAL_FISH_LARGE";
+        } else if (id.equals("cow") && entity instanceof Cow cow) {
             layer = switch (cow.getVariant().value().modelAndTexture().model()) {
                 case COLD -> "COLD_COW";
                 case WARM -> "WARM_COW";

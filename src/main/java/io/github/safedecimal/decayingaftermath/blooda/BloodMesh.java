@@ -49,7 +49,8 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         Vec3 n=w.face().getUnitVec3(),u=tangent(n),v=n.cross(u);
         Vec3 local=w.position().multiply(s.half());
         double x=Math.abs(u.dot(s.half())),y=Math.abs(v.dot(s.half()));
-        double r=Math.min(.031+w.size()*.004, Math.min(x,y)*.93);
+        double r=w.kind()==STUMP ? Math.min(x,y)*.99 : Math.min(.031+w.size()*.004, Math.min(x,y)*.93);
+        if (w.kind()==STUMP && s.part()!=w.part()) r=Math.min(.12,r);
         if (r<=0) return;
         // Only player skins have an overlay extending 1/8 of the half-depth beyond the box.
         double shift=.002+(player?s.half().z*.125:0);
@@ -60,6 +61,19 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         int alpha=(int)(opacity*238);
         var tint=BloodColor.shades(w.rgb(),w.pressure()>0?0:now-w.born(),alpha);
         switch(w.kind()) {
+            case STUMP -> {
+                // The cut face covers the cropped UV cap. Uneven tissue and the short shaft
+                // are geometry in the bone frame, so both ends remain readable edge-on.
+                Vec3 axis=s.rotate(n).scale(r);
+                quad(p,u,v,-1,-1,1,1,tint.deep());
+                quad(p.add(axis.scale(.012)),u,v,-.93,-.89,.88,.86,tint.body());
+                voxel(p,u,v,axis,-.9,-.87,-.46,-.16,.18,tint.film(),tint.deep());
+                voxel(p,u,v,axis,.42,-.66,.97,.29,.24,tint.body(),tint.deep());
+                voxel(p,u,v,axis,-.51,.51,.36,.98,.15,tint.film(),tint.deep());
+                int bone=(alpha<<24)|0xE4CFAD,shadow=(alpha<<24)|0xB88F73;
+                voxel(p,u,v,axis,-.24,-.23,.21,.2,.49,bone,shadow);
+                voxel(p,u,v,axis,-.2,-.21,.037,.18,.61,bone,shadow);
+            }
             case CUT -> {
                 quad(p,u,v,-1,-.45,-.26,-.13,tint.body());
                 quad(p,u,v,-.45,-.24,.47,.17,tint.deep());
@@ -82,6 +96,28 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
                 quad(p,u,v,-.28,-.38,.47,.24,(alpha<<24)|(w.kind()==BURN?0x341A17:0x58273A));
             }
         }
+    }
+    private void voxel(Vec3 p,Vec3 u,Vec3 v,Vec3 n,double x0,double y0,double x1,double y1,
+                       double depth,int top,int side) {
+        quad(p.add(n.scale(depth)),u,v,x0,y0,x1,y1,top);
+        quad(p.add(v.scale(y0)),u,n,x0,0,x1,depth,side);
+        quad(p.add(v.scale(y1)),n,u,0,x0,depth,x1,side);
+        quad(p.add(u.scale(x0)),n,v,0,y0,depth,y1,side);
+        quad(p.add(u.scale(x1)),v,n,y0,0,y1,depth,side);
+    }
+
+    void film(Segment s, SurfaceFlow.Spot spot, boolean player, long now, float opacity) {
+        long age=Math.max(0,now-spot.time());
+        int alpha=(int)(opacity*215*Math.clamp((SurfaceFlow.LIFETIME-age)/60f,0,1));
+        if (alpha<=0) return;
+        Vec3 n=spot.face().getUnitVec3(),u=tangent(n),v=n.cross(u);
+        Vec3 local=spot.unit().multiply(s.half());
+        double x=Math.abs(u.dot(s.half())),y=Math.abs(v.dot(s.half()));
+        double radius=Math.min(spot.radius(),Math.min(x,y));
+        double dx=local.dot(u),dy=local.dot(v);
+        Vec3 p=s.toWorld(local.add(n.scale(.003+(player?s.half().z*.125:0))));
+        quad(p,s.rotate(u),s.rotate(v),Math.max(-radius,-x-dx),Math.max(-radius,-y-dy),
+                Math.min(radius,x-dx),Math.min(radius,y-dy),(alpha<<24)|BloodColor.aged(spot.rgb(),age));
     }
     void mark(Mark m,long now,int lifetime) {
         double d=camera.distanceToSqr(m.point());
