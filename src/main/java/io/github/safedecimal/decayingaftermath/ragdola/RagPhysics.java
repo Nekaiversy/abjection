@@ -11,12 +11,14 @@ import org.joml.Vector3d;
 
 /** One server-owned articulated body. Units are blocks and game ticks, never frame time. */
 public final class RagPhysics {
-    private final RagBone[] bones;
+    private final RagBone[] colliders, bones, attachments;
     private final RagJoint[] joints;
     private final RagBone head;
+    private final double mass;
     private int uprightTicks, tippingTicks;
     private double tipX, tipZ;
     private Vector3d rollAxis;
+    private final Vector3d torsoUp = new Vector3d();
     private int rollSteps;
     private final RagTerrain terrain = new RagTerrain();
     private final Vector3d offset = new Vector3d(), torque = new Vector3d();
@@ -30,18 +32,38 @@ public final class RagPhysics {
     private double impactSpeed;
 
     public RagPhysics(List<Segment> initial, Vec3 velocity) {
+        this(initial,velocity,1);
+    }
+
+    RagPhysics(List<Segment> initial, Vec3 velocity, double mass) {
+        this.mass=mass;
         if (initial.isEmpty()) throw new IllegalArgumentException("Missing skeleton");
-        bones = new RagBone[initial.size()];
+        colliders = new RagBone[initial.size()];
+        for (int i = 0; i < colliders.length; i++) colliders[i] = new RagBone(initial.get(i), velocity);
+        int[] owners = RagAttachments.owners(initial);
+        List<RagBone> moving = new ArrayList<>(), fixed = new ArrayList<>();
+        for (int i = 0; i < colliders.length; i++) {
+            RagBone collider = colliders[i];
+            if (owners[i] == i) moving.add(collider);
+            else {
+                collider.attachTo(colliders[owners[i]]);
+                fixed.add(collider);
+            }
+        }
+        bones = moving.toArray(RagBone[]::new);
+        attachments = fixed.toArray(RagBone[]::new);
         boolean r15 = initial.getFirst().name().equals("lower_torso");
-        boolean biped = r15 || initial.stream().anyMatch(s -> s.name().equals("left_leg"))
-                && initial.stream().anyMatch(s -> s.name().equals("left_arm"));
+        boolean biped = r15 || initial.stream().anyMatch(s -> boneName(s).equals("left_leg"))
+                && initial.stream().anyMatch(s -> boneName(s).equals("left_arm"));
         RagBone skull = null;
         List<RagJoint> links = new ArrayList<>();
-        for (int i = 0; i < bones.length; i++) {
-            Segment part = initial.get(i);
-            RagBone bone = bones[i] = new RagBone(part, velocity);
-            if (biped && part.name().equals("head")) skull = bone;
-            if (part.parent() >= 0) links.add(new RagJoint(bones[part.parent()], bone, r15));
+        for (RagBone bone : bones) {
+            Segment part = bone.source;
+            if (biped && boneName(part).equals("head")) skull = bone;
+            if (part.parent() >= 0) {
+                bone.parent = colliders[part.parent()].owner();
+                links.add(new RagJoint(bone.parent, bone, r15));
+            }
         }
         // A headless R15 still has a spine that can tip off the pelvis.
         head = skull == null && r15 && bones.length > 1 && bones[1].source.name().equals("upper_torso")
@@ -60,13 +82,17 @@ public final class RagPhysics {
         publish();
     }
 
+    private static String boneName(Segment part) {
+        return RagAttachments.partName(part);
+    }
+
     public List<Segment> segments() { return pose; }
     void placeAt(double feetY) { spawnFeetY = feetY; }
     void fit(double[] padding) {
         double largest = 0;
-        for (int i = 0; i < bones.length; i++) {
+        for (int i = 0; i < colliders.length; i++) {
             largest = Math.max(largest, padding[i]);
-            if (bones[i].fit(padding[i])) wake();
+            if (colliders[i].fit(padding[i])) wake();
         }
         // The published hit boxes omit equipment. Its projected thickness is largest on a diagonal.
         contactMargin = Math.sqrt(3) * largest;
@@ -81,10 +107,11 @@ public final class RagPhysics {
     }
 
     private void publish() {
-        List<Segment> snapshot = new ArrayList<>(bones.length);
+        List<Segment> snapshot = new ArrayList<>(colliders.length);
         AABB box = null;
-        for (RagBone bone : bones) {
-            var part = bone.snapshot();
+        for (RagBone collider : colliders) {
+            collider.followOwner();
+            var part = collider.snapshot();
             snapshot.add(part);
             box = box == null ? part.bounds() : box.minmax(part.bounds());
         }
@@ -94,6 +121,19 @@ public final class RagPhysics {
 
     public void impulse(Vec3 worldPoint, Vec3 velocity) {
         impulse(worldPoint, velocity, .3, 1.15);
+    }
+
+    /** Pull the contacted body part toward a server-selected point with capped acceleration. */
+    void drag(int index, Vec3 local, Vec3 target) {
+        var bone=colliders[index].owner();
+        Vec3 point=pose.get(index).toWorld(local);
+        Vec3 arm=point.add(-bone.p.x, -bone.p.y, -bone.p.z);
+        Vec3 speed=new Vec3(bone.velocity.x,bone.velocity.y,bone.velocity.z)
+                .add(new Vec3(bone.spin.x,bone.spin.y,bone.spin.z).cross(arm));
+        Vec3 pull=target.subtract(point).scale(.22).subtract(speed.scale(.38)).add(0,.065,0);
+        double length=pull.length();
+        if(length>.25)pull=pull.scale(.25/length);
+        applyImpulse(index,point,pull,.18,.13);
     }
 
     /** A strike moves the contacted limb locally. The joints transfer most of the reaction. */
@@ -119,12 +159,17 @@ public final class RagPhysics {
                 index = i;
             }
         }
+        applyImpulse(index,worldPoint,velocity,transfer,maxTurn);
+    }
+
+    private void applyImpulse(int index,Vec3 worldPoint,Vec3 velocity,double transfer,double maxTurn) {
+        velocity=velocity.scale(1/mass);
+        var hit = colliders[index].owner();
         for (RagBone bone : bones) {
-            double strength = bone == bones[index] ? 1 : transfer;
+            double strength = bone == hit ? 1 : transfer;
             bone.velocity.add(strength * velocity.x, strength * velocity.y, strength * velocity.z);
             RagBone.cap(bone.velocity, 3.85);
         }
-        var hit = bones[index];
         offset.set(worldPoint.x, worldPoint.y, worldPoint.z).sub(hit.p);
         offset.cross(velocity.x, velocity.y, velocity.z, torque);
         torque.mul(hit.invInertia / hit.invMass);
@@ -138,11 +183,11 @@ public final class RagPhysics {
      * blow, using a stable per-animal side for a head-on hit or a death without a source. */
     void collapseQuadruped(Vec3 origin, int seed) {
         var body = bones[0];
-        if (!body.source.name().equals("body")) return;
+        if (!boneName(body.source).equals("body")) return;
         int legs = 0;
         for (var bone : bones) {
-            String name = bone.source.name();
-            if (bone.source.parent() == 0 && (name.endsWith("_front_leg") || name.endsWith("_hind_leg"))) legs++;
+            String name = boneName(bone.source);
+            if (bone.parent == body && (name.endsWith("_front_leg") || name.endsWith("_hind_leg"))) legs++;
         }
         if (legs != 4) return;
         var left = body.source.rotate(Vec3.X_AXIS);
@@ -153,13 +198,18 @@ public final class RagPhysics {
         // +Z rotation takes the top of the torso towards -X in the model frame.
         if (Math.hypot(left.x, left.z) < .5) return;
         rollAxis = new Vector3d(-left.z, 0, left.x).normalize().mul(-Math.signum(side));
+        // In native quadruped models the torso cube is baked on its side. Track the
+        // body's starting world up in its own frame, regardless of the cube's axes.
+        torsoUp.set(0, 1, 0);
+        body.q.transformInverse(torsoUp);
         rollSteps = 24;
     }
 
     private void rollOnContact() {
         if (rollAxis == null) return;
         var body = bones[0];
-        if (body.submerged > .2 || body.ay.y < .24 * body.source.half().y || rollSteps == 0) {
+        double upright = body.q.transform(torsoUp, torque).y;
+        if (body.submerged > .2 || upright < .24 || rollSteps == 0) {
             rollAxis = null;
             return;
         }
@@ -167,7 +217,7 @@ public final class RagPhysics {
         rollSteps--;
         // Ramp up over the first contacts and let gravity finish the roll. Stop after
         // 12 ticks even against a wall. Waking the corpse never restarts this impulse.
-        double target = .30 * Math.min(1, body.ay.y / (.55 * body.source.half().y));
+        double target = .30 * Math.min(1, upright / .55);
         double turn = Math.clamp(target - body.spin.dot(rollAxis), 0, .16);
         if (turn == 0) return;
         // Distribute the angular impulse about the centre of mass. The feet can slip
@@ -248,7 +298,7 @@ public final class RagPhysics {
         area = area.inflate(.48 + contactMargin);
         terrain.collect(world, area);
         if (Double.isFinite(spawnFeetY)) {
-            for (RagBone bone : bones) terrain.seat(bone, spawnFeetY);
+            for (RagBone collider : colliders) terrain.seat(collider, spawnFeetY);
             spawnFeetY = Double.NaN;
         }
         var nearby = RagSpace.near(world, area);
@@ -272,6 +322,10 @@ public final class RagPhysics {
         double energy = 0;
         for (int step = 0; step < 2; step++) {
             rollOnContact();
+            for (RagBone collider : attachments) {
+                collider.followOwner();
+                collider.savePose();
+            }
             double predicted = 0;
             for (RagBone b : bones) {
                 b.begin(dt);
@@ -286,7 +340,7 @@ public final class RagPhysics {
                     separateSelf();
                     separateBodies(self, nearby, reduced);
                 }
-                for (RagBone bone : bones) contacts.project(bone, pass < passes - 1);
+                for (RagBone collider : colliders) contacts.project(collider, pass < passes - 1);
             }
             double resolved = 0;
             for (RagBone b : bones) {
@@ -333,8 +387,8 @@ public final class RagPhysics {
         for (int i = 1; i < bones.length; i++) {
             var a = bones[i];
             for (int j = 0; j < i; j++) {
-                if (a.source.parent() == j) continue;
                 var b = bones[j];
+                if (a.parent == b || b.parent == a) continue;
                 double distance = a.p.distanceSquared(b.p);
                 double separation = a.radius + b.radius;
                 if (distance >= separation * separation || distance < 1e-12) continue;

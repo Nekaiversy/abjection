@@ -59,6 +59,7 @@ public final class RagBody {
     private final ArrayDeque<Sample> samples=new ArrayDeque<>(6);
     private List<Segment> current,displayed;
     private double[] padding;
+    private int[] owners;
     private AABB box;
     private double clockOffset,playhead,interval,lastRender=Double.NaN;
 
@@ -92,9 +93,10 @@ public final class RagBody {
         // Arrival intervals can alternate between zero and two ticks on a healthy 20 TPS server.
         // Keep the authoritative pose for picking, and a short server-timed history for rendering.
         long gap=samples.isEmpty()?0:serverTick-samples.getLast().tick;
-        if(current==null || gap<=0 || gap>5 || current.size()!=incoming.size()){
+        boolean same=current!=null && current.size()==incoming.size() && sameRig(current,incoming);
+        if(!same || gap<=0 || gap>5){
             samples.clear();
-            if(gap>5 && current.size()==incoming.size())samples.add(new Sample(serverTick-1,current));
+            if(gap>5 && same)samples.add(new Sample(serverTick-1,current));
             playhead=serverTick-(samples.isEmpty()?0:1);
             clockOffset=serverTick-localTick;
             interval=samples.isEmpty()?0:1;
@@ -105,6 +107,7 @@ public final class RagBody {
         }
         if(samples.size()==6)samples.removeFirst();
         samples.addLast(new Sample(serverTick,incoming));
+        if(!same)owners=RagAttachments.owners(incoming);
         current=incoming;
         box=incoming.getFirst().bounds();
         for(int i=1;i<incoming.size();i++)box=box.minmax(incoming.get(i).bounds());
@@ -134,9 +137,22 @@ public final class RagBody {
 
     List<Segment> visiblePose(){return displayed==null?current:displayed;}
 
+    private static boolean sameRig(List<Segment> before,List<Segment> after) {
+        for(int i=0;i<after.size();i++){
+            var a=before.get(i);
+            var b=after.get(i);
+            if(!a.name().equals(b.name()) || a.parent()!=b.parent() || a.part()!=b.part())return false;
+        }
+        return true;
+    }
+
     private List<Segment> interpolate(List<Segment> from,List<Segment> to,float t) {
         List<Segment> result=new ArrayList<>(to.size());
         for(int i=0;i<to.size();i++) {
+            if(owners[i]!=i){
+                result.add(null);
+                continue;
+            }
             Segment a=from.get(i),b=to.get(i);
             var center=a.center().lerp(b.center(),t);
             var rotation=new Quaternionf(a.rotation()).slerp(b.rotation(),t);
@@ -149,6 +165,19 @@ public final class RagBody {
                 if(lift>0)center=center.add(0,lift,0);
             }
             result.add(new Segment(b.name(),b.part(),b.parent(),center,b.half(),rotation));
+        }
+        for(int i=0;i<to.size();i++){
+            int owner=owners[i];
+            if(owner==i)continue;
+            Segment a=from.get(i), b=to.get(i);
+            Segment before=from.get(owner), after=to.get(owner), anchor=result.get(owner);
+            // Interpolate the small packet rounding differences in the owner's frame.
+            // A world-space lerp would cut across the arc swept out by the face.
+            Vec3 local=before.toLocal(a.center()).lerp(after.toLocal(b.center()),t);
+            var rotation=new Quaternionf(before.rotation()).conjugate().mul(a.rotation())
+                    .slerp(new Quaternionf(after.rotation()).conjugate().mul(b.rotation()),t);
+            result.set(i,new Segment(b.name(),b.part(),b.parent(),anchor.toWorld(local),b.half(),
+                    new Quaternionf(anchor.rotation()).mul(rotation).normalize()));
         }
         return result;
     }

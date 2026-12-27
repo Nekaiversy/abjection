@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +21,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.chicken.ChickenVariant;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.animal.pig.PigVariant;
 import net.minecraft.world.phys.Vec3;
 
 /** Cached by entity type, never by instance. Optional overrides use local, dimension-relative coordinates. */
@@ -30,9 +36,14 @@ final class Profiles {
         STRIDER, WORM, SNOWMAN, NAUTILUS, AUTO
     }
     record Bone(String name, BodyPart part, int parent, Vec3 center, Vec3 size, Vec3 rotation) {}
-    record Profile(Shape shape, String material, List<Bone> bones) {}
+    record Profile(Shape shape, String material, List<Bone> bones, double mass) {}
+    record ModelPart(String path, float[] pose, List<float[]> boxes) {}
+    private record ModelData(Map<String,String> types, Map<String,List<ModelPart>> layers) {}
 
-    private static final Map<String,Profile> OVERRIDES = load();
+    private static final class Overrides {
+        private static final Map<String,Profile> VALUES = load();
+    }
+    private static final ModelData MODELS = loadModels();
     private static final Map<EntityType<?>,Profile> CACHE = new ConcurrentHashMap<>();
     private Profiles() {}
 
@@ -40,11 +51,73 @@ final class Profiles {
         return CACHE.computeIfAbsent(entity.getType(), Profiles::resolve);
     }
     static boolean overridden(LivingEntity entity) {
-        return !OVERRIDES.isEmpty() && OVERRIDES.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        return !Overrides.VALUES.isEmpty() && Overrides.VALUES.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
     }
+
+    static List<ModelPart> model(LivingEntity entity) {
+        var key=BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        if(!key.getNamespace().equals("minecraft"))return List.of();
+        String id = key.getPath();
+        String layer = MODELS.types().get(id);
+        if (layer == null) return List.of();
+        // The cold piglet and chick share the standard baby layers. Calves have their own variants.
+        boolean baby = entity.isBaby();
+        if (id.equals("cow") && entity instanceof Cow cow) {
+            layer = switch (cow.getVariant().value().modelAndTexture().model()) {
+                case COLD -> "COLD_COW";
+                case WARM -> "WARM_COW";
+                case NORMAL -> layer;
+            };
+        } else if (!baby && entity instanceof Pig pig
+                && pig.getVariant().value().modelAndTexture().model() == PigVariant.ModelType.COLD) {
+            layer = "COLD_PIG";
+        } else if (!baby && entity instanceof Chicken chicken
+                && chicken.getVariant().value().modelAndTexture().model() == ChickenVariant.ModelType.COLD) {
+            layer = "COLD_CHICKEN";
+        }
+        if (baby && MODELS.layers().containsKey(layer + "_BABY")) layer += "_BABY";
+        return modelLayer(layer);
+    }
+
+    static List<ModelPart> modelLayer(String layer) {
+        return MODELS.layers().getOrDefault(layer, List.of());
+    }
+
+    private static ModelData loadModels() {
+        try(var stream=Profiles.class.getResourceAsStream("/abjection-rigs.json")) {
+            if(stream==null)return new ModelData(Map.of(),Map.of());
+            var root=JsonParser.parseReader(new InputStreamReader(stream)).getAsJsonObject();
+            var types=new HashMap<String,String>();
+            root.getAsJsonObject("types").entrySet().forEach(e->types.put(e.getKey(),e.getValue().getAsString()));
+            var layers=new HashMap<String,List<ModelPart>>();
+            for(var e:root.getAsJsonObject("layers").entrySet()) {
+                var parts=new ArrayList<ModelPart>();
+                for(var value:e.getValue().getAsJsonArray()) {
+                    var part=value.getAsJsonObject();
+                    var pose=new float[9];
+                    var poseJson=part.getAsJsonArray("pose");
+                    for(int i=0;i<pose.length;i++)pose[i]=poseJson.get(i).getAsFloat();
+                    var boxes=new ArrayList<float[]>();
+                    for(var box:part.getAsJsonArray("boxes")) {
+                        var bounds=box.getAsJsonArray();
+                        float[] values=new float[6];
+                        for(int i=0;i<values.length;i++)values[i]=bounds.get(i).getAsFloat();
+                        boxes.add(values);
+                    }
+                    parts.add(new ModelPart(part.get("path").getAsString(),pose,List.copyOf(boxes)));
+                }
+                layers.put(e.getKey(),List.copyOf(parts));
+            }
+            return new ModelData(Map.copyOf(types),Map.copyOf(layers));
+        } catch(RuntimeException|IOException e) {
+            DecayingAftermath.LOGGER.warn("Could not read generated mob rigs",e);
+            return new ModelData(Map.of(),Map.of());
+        }
+    }
+
     private static Profile resolve(EntityType<?> type) {
         Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
-        Profile custom = OVERRIDES.get(key.toString());
+        Profile custom = Overrides.VALUES.get(key.toString());
         if (custom != null && !key.toString().equals("minecraft:player")) return custom;
         String id = key.getNamespace().equals("minecraft") ? key.getPath() : "";
         Shape shape = switch (id) {
@@ -86,7 +159,7 @@ final class Profiles {
             case "sulfur_cube","breeze","creaking","snow_golem","armor_stand","shulker" -> "stone";
             default -> "flesh";
         };
-        return new Profile(shape,material,List.of());
+        return new Profile(shape,material,List.of(),mass(id));
     }
 
     private static Map<String,Profile> load() {
@@ -96,7 +169,7 @@ final class Profiles {
         try (var input = Files.newBufferedReader(path)) {
             for (var entry : JsonParser.parseReader(input).getAsJsonObject().entrySet()) {
                 try {
-                    profiles.put(entry.getKey(),read(entry.getValue().getAsJsonObject()));
+                    profiles.put(entry.getKey(),read(entry.getKey(),entry.getValue().getAsJsonObject()));
                 } catch (RuntimeException e) {
                     DecayingAftermath.LOGGER.warn("Ignoring anatomy profile {}: {}",entry.getKey(),e.getMessage());
                 }
@@ -107,7 +180,15 @@ final class Profiles {
         return Map.copyOf(profiles);
     }
 
-    private static Profile read(JsonObject obj) {
+    private static double mass(String id) {
+        return switch(id) {
+            case "warden", "iron_golem", "ravager", "minecraft:warden", "minecraft:iron_golem", "minecraft:ravager" -> 2;
+            case "allay", "vex", "bat", "minecraft:allay", "minecraft:vex", "minecraft:bat" -> .6;
+            default -> 1;
+        };
+    }
+
+    private static Profile read(String id,JsonObject obj) {
         var shape = obj.has("shape") ? Shape.valueOf(obj.get("shape").getAsString().toUpperCase(Locale.ROOT)) : Shape.AUTO;
         String material = obj.has("material") ? obj.get("material").getAsString() : "flesh";
         if (!Set.of("flesh","bone","metal","slime","magma","stone").contains(material))
@@ -131,7 +212,9 @@ final class Profiles {
                 bones.add(new Bone(name,part,parent,center,size,rotation));
             }
         }
-        return new Profile(shape,material,List.copyOf(bones));
+        double mass=obj.has("mass")?obj.get("mass").getAsDouble():mass(id);
+        if(!Double.isFinite(mass)||mass<.5||mass>4)throw new IllegalArgumentException("Expected mass in .5..4");
+        return new Profile(shape,material,List.copyOf(bones),mass);
     }
 
     private static Vec3 readVector(JsonArray json, double min, double max) {

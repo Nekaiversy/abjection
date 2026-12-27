@@ -129,7 +129,7 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         quad(p,u,v,-.72+skew,.38,.82+skew,.77,tint.body());
         quad(p,u,v,-.44,.77,.5,.97,tint.film());
         if (age<160 && r>.09) {
-            int glint=slime?0xFFBC94:BloodColor.mix(tint.film(),0xFFB291,.52);
+            int glint=slime?0xFFBC94:BloodColor.mix(tint.film(),0xFFFFFF,.42);
             quad(p,u,v,.14,-.7,.55,-.56,((alpha/4)<<24)|glint);
         }
     }

@@ -23,7 +23,7 @@ final class RagJoint {
             if (name.endsWith("_hand")) return new Limit(-.8, .72, .6, .35);
             if (name.endsWith("_thigh")) return new Limit(-1.9, .68, .55, .78);
             if (name.endsWith("_upper_arm")) return new Limit(-2.7, .95, 1.28, 1.85);
-            if (name.startsWith("head")) return new Limit(-.6, .72, 1.12, .5);
+            if (RagAttachments.isHead(name)) return new Limit(-.6, .72, 1.12, .5);
             if (name.equals("upper_torso")) return new Limit(-.35, .65, .55, .3);
             return new Limit(-1.15, 1.15, .66, .9);
         }
@@ -32,12 +32,13 @@ final class RagJoint {
     RagJoint(RagBone parent, RagBone child, boolean r15) {
         a = parent;
         b = child;
-        String name = b.source.name();
+        String name = RagAttachments.partName(b.source);
         limit = Limit.forBone(name);
         Vec3 h = b.source.half();
         // Limb anchors are calculated from the actual posed chain, preserving slim, baby and partial rigs.
         Vec3 joint;
-        if (r15 || name.endsWith("_leg") || name.endsWith("_arm") || name.startsWith("tentacle")) {
+        String id = b.source.name();
+        if (r15 || id.endsWith("_leg") || id.endsWith("_arm") || id.startsWith("tentacle")) {
             double y = name.equals("upper_torso") || name.equals("head") ? -h.y : h.y;
             joint = b.source.toWorld(new Vec3(0, y, 0));
         } else {

@@ -48,6 +48,8 @@ public final class Anatomy {
         return physical.isEmpty() ? rest(entity) : physical;
     }
 
+    public static double mass(LivingEntity entity) { return Profiles.of(entity).mass(); }
+
     public static String material(LivingEntity entity) { return Profiles.of(entity).material(); }
 
     // Dragon parts already have separate vanilla IDs and damage routing, and must stay pickable as such.

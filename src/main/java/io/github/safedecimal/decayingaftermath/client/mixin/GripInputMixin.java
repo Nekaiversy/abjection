@@ -19,6 +19,12 @@ public abstract class GripInputMixin {
         return ClientMedicalState.snapshot().part(arm).limb().canGrip();
     }
 
+    @Inject(method="startUseItem",at=@At("HEAD"),cancellable=true)
+    private void abjection$grabRagdoll(CallbackInfo ci) {
+        if (abjection$usable(InteractionHand.MAIN_HAND)
+                && io.github.safedecimal.decayingaftermath.ragdola.RagClient.startDrag(Minecraft.getInstance())) ci.cancel();
+    }
+
     @Redirect(method="startUseItem",at=@At(value="INVOKE",
             target="Lnet/minecraft/world/InteractionHand;values()[Lnet/minecraft/world/InteractionHand;"))
     private InteractionHand[] abjection$usableHands() {
