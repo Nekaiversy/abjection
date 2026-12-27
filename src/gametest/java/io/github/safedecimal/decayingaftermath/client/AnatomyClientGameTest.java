@@ -19,7 +19,6 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -119,12 +118,7 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
         require(still.getAttributeValue(Attributes.MOVEMENT_SPEED)==0,"No limbs should mean no voluntary movement");
         require(crawler.getAttributeValue(Attributes.MOVEMENT_SPEED)>0,"Mob with arms must be able to crawl");
         require(RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count()==6,"Duplicate or missing pieces");
-        for (var mob:List.of(crawler,still)) {
-            mob.setNoAi(false);
-            // The freshly spawned mob has no ground contact before its first gravity step.
-            mob.move(MoverType.SELF,new Vec3(0,-.04,0));
-            require(mob.onGround(),"No supporting block at "+mob.position());
-        }
+        for (var mob:List.of(crawler,still)) mob.setNoAi(false);
 
         var warden=spawn(level,EntityTypes.WARDEN,3.4,5.8);
         var torso=Anatomy.rest(warden).getFirst();
@@ -180,10 +174,17 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
                     require(piece.segments().getFirst().slice().start()>0,"Lost cropped UV interval on wire");
                 }
             });
+            // The first normal travel tick starts with zero velocity. It clears onGround
+            // and applies gravity for the *next* move. Wait for an actual floor collision
+            // on both mobs before asking vanilla GroundPathNavigation for a path.
+            context.waitTicks(4);
             server.runOnServer(s->{
                 var level=s.getPlayerList().getPlayers().getFirst().level();
                 var crawler=(Mob)level.getEntity(scene.crawler());
                 var still=(Mob)level.getEntity(scene.still());
+                for (var mob:List.of(crawler,still))
+                    require(mob.onGround(),"No ground contact after "+mob.tickCount+" ticks at "
+                            +mob.position()+" velocity="+mob.getDeltaMovement());
                 require(crawler.getNavigation().moveTo(-.55,180,.5,1),
                         "Could not plan crawl at "+crawler.position()+" grounded="+crawler.onGround());
                 require(still.getNavigation().moveTo(1.15,180,.5,1),"Control path missing");
