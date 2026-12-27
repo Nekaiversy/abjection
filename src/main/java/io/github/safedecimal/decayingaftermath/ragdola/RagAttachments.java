@@ -43,6 +43,15 @@ final class RagAttachments {
             // A coat encloses the torso and a hat encloses the skull. Independent
             // joints on these nested boxes can brace the body or fight the neck.
             String path = nodePath(parts.get(i).name());
+            // The folded sleeves are one continuous model across the chest.
+            // A separate joint for either side can twist the other into the
+            // face on contact, especially on the baby's nested arm nodes.
+            // Keep each original collider and transmit its impulse to the chest.
+            if ((path.equals("/arms") || path.startsWith("/arms/"))
+                    && names[0].equals("body")) {
+                owners[i] = 0;
+                continue;
+            }
             if (names[i].equals("jacket") && parts.get(i).parent() >= 0
                     && names[parts.get(i).parent()].equals("body")) {
                 owners[i] = primary[parts.get(i).parent()];

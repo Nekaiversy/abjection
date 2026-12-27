@@ -46,6 +46,9 @@ class VillagerFallTest {
                 var initial=rig(layer,reduced?.79f:0);
                 var torso=initial.getFirst();
                 assertEquals("/body",torso.name());
+                var owners=RagAttachments.owners(initial);
+                for (int i=1;i<initial.size();i++)
+                    if(initial.get(i).name().startsWith("/arms")) assertEquals(0,owners[i],layer.toString());
                 var motion=new RagPhysics(initial,reduced?new Vec3(.06,.01,.05):Vec3.ZERO);
                 motion.collapseMob(reduced?new Vec3(-3,1,-1):null,1);
                 for (int tick=0;tick<80;tick++) {
@@ -63,11 +66,11 @@ class VillagerFallTest {
                         var current=motion.segments().get(i);
                         Vec3 axis=current.rotate(Vec3.X_AXIS);
                         Vec3 rest=torso.unrotate(sleeve.rotate(Vec3.X_AXIS));
-                        assertTrue(root.unrotate(axis).dot(rest)>.97,
+                        assertTrue(root.unrotate(axis).dot(rest)>.999,
                                 layer+" folded sleeves twisted away from chest at "+tick);
                         Vec3 chest=root.toLocal(current.center());
                         Vec3 start=torso.toLocal(sleeve.center());
-                        assertTrue(chest.y<=start.y+.07,
+                        assertTrue(chest.distanceTo(start)<.001,
                                 layer+" "+sleeve.name()+" rose toward the face at "+tick+": "+start+" -> "+chest);
                     }
                 }
