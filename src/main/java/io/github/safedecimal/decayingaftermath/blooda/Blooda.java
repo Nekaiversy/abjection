@@ -118,9 +118,14 @@ public final class Blooda {
 
     /** The fragment has its own small finite reserve. Its owner keeps only the remainder. */
     public static void severed(LivingEntity entity,BodyPart part,Impact stump,RagBody fragment,float share) {
-        if (!(entity.level() instanceof ServerLevel level) || !"flesh".equals(Anatomy.material(entity))) return;
+        if (!(entity.level() instanceof ServerLevel level)) return;
         long now=level.getGameTime();
         Field f=field(level);
+        if (!"flesh".equals(Anatomy.material(entity))) {
+            if (f.sprays.size()<96 && !entity.isInvisible())
+                f.sprays.add(new Burst(stump.point(),stump.normal(),"bone",14,BloodColor.DEFAULT));
+            return;
+        }
         Track parent=f.track(entity);
         var first=fragment.segments().getFirst();
         var body=entity instanceof ServerPlayer player ? ServerMedicalSystem.get(player).snapshot() : null;
@@ -129,11 +134,22 @@ public final class Blooda {
             share=parent.remaining*(part.isLeg()?.065f:.035f)*(first.slice().end()-first.slice().start())/16f;
             parent.remaining=Math.max(0,parent.remaining-share);
         } else parent.remaining=body.blood();
-        // Retire displaced contacts. An old wound must never jump from a missing hand to a shoulder.
-        var removed=new HashSet<String>();
-        for (var s:fragment.segments()) removed.add(s.name());
-        parent.list.removeIf(w->removed.contains(w.bone()) || w.part()==part && (w.bone().isEmpty()
-                || w.kind()==STUMP && (body!=null || w.bone().equals(stump.segment().name()))));
+        var piece=new Track(++f.serial,parent,fragment,share,now);
+        // Move old wounds with their actual piece of skin. Do not copy the whole limb's
+        // history to both sides or rescale the entire history onto the shortened stump.
+        var removed=new HashMap<String,Segment.Slice>();
+        for (var s:fragment.segments()) removed.put(s.name(),s.slice());
+        for (var wounds=parent.list.listIterator();wounds.hasNext();) {
+            var wound=wounds.next();
+            var interval=removed.get(wound.bone());
+            if (interval!=null) {
+                var contact=BloodFlow.partition(wound,interval);
+                if (contact.detached()) {
+                    piece.add(contact.wound());
+                    wounds.remove();
+                } else wounds.set(contact.wound());
+            } else if (wound.part()==part && wound.bone().isEmpty()) wounds.remove();
+        }
         var anchor=stump.segment();
         var local=anchor.toLocal(stump.point());
         Vec3 h=anchor.half();
@@ -142,14 +158,6 @@ public final class Blooda {
         parent.add(new Wound(anchor.name(),part,pos,face,STUMP,24,ARTERY,parent.remaining>0?30:0,0,now,rgb));
         if (body!=null) parent.update(body,now);
         else parent.saveMob();
-        var piece=new Track(++f.serial,entity);
-        piece.list.clear();
-        piece.living=null;
-        piece.dead=fragment;
-        piece.pulse=0;
-        piece.remaining=share;
-        piece.initialReserve=Math.max(.00001f,share);
-        piece.diedAt=now;
         piece.add(new Wound(first.name(),part,Vec3.Y_AXIS,Direction.UP,STUMP,18,ARTERY,
                 share>0?14:0,0,now,rgb));
         piece.passive(now,0);
@@ -254,6 +262,11 @@ public final class Blooda {
         long diedAt,lastDrain;
         boolean dirty=true;
         Subject cached;
+        Track(int id,Track parent,RagBody fragment,float share,long now) {
+            this.id=id; owner=parent.owner; entityId=parent.entityId;
+            dead=fragment; pulse=0; diedAt=now; capacity=parent.capacity;
+            remaining=share; initialReserve=Math.max(.00001f,share);
+        }
         Track(int id,LivingEntity entity) {
             this.id=id; owner=entity.getUUID(); entityId=entity.getId(); living=entity;
             lastDrain=entity.level().getGameTime();
@@ -391,23 +404,26 @@ public final class Blooda {
         }
         void clot(long now) {
             float loss=0;
+            boolean changed=false;
             int elapsed=(int)Math.clamp(now-lastDrain,0,5);
             lastDrain=now;
             for (int i=list.size()-1;i>=0;i--) {
                 Wound w=list.get(i);
                 long age=now-w.born();
                 int duration=BloodFlow.clotTicks(w.stream(),w.size());
-                if (age>duration+200 && w.kind()!=STUMP) {list.remove(i);dirty=true;continue;}
-                if (w.stream()==0) continue;
+                if (age>duration+200 && w.kind()!=STUMP) {list.remove(i);changed=dirty=true;continue;}
+                if (w.stream()==0 || w.pressure()==0 || remaining<=0) continue;
                 int force=BloodFlow.clotted(w.stream(),w.size(),age);
                 int rgb=BloodColor.mob(living,w.stream());
-                replace(i,w.flow(w.stream(),force,0,rgb));
+                var next=w.flow(w.stream(),force,0,rgb);
+                changed|=next!=w;
+                replace(i,next);
                 loss+=BloodFlow.rate(w.stream(),force)*Math.clamp(age,0,elapsed);
             }
             float before=remaining;
             drain(loss);
             pendingLoss+=before-remaining;
-            if (loss>0 || dirty) saveMob();
+            if (before!=remaining || changed) saveMob();
         }
         void drain(float loss) {
             remaining=BloodFlow.spend(remaining,loss,capacity);

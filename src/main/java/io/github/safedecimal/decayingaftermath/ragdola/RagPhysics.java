@@ -14,6 +14,7 @@ public final class RagPhysics {
     private final RagBone[] colliders, bones, attachments;
     private final RagJoint[] joints;
     private final RagBone head;
+    private final boolean foldedArms;
     private final double mass;
     private int uprightTicks, tippingTicks;
     private double tipX, tipZ;
@@ -53,8 +54,12 @@ public final class RagPhysics {
         bones = moving.toArray(RagBone[]::new);
         attachments = fixed.toArray(RagBone[]::new);
         boolean r15 = initial.getFirst().name().equals("lower_torso");
-        boolean biped = r15 || initial.stream().anyMatch(s -> boneName(s).equals("left_leg"))
-                && initial.stream().anyMatch(s -> boneName(s).equals("left_arm"));
+        // Villagers, traders and witches share a crossed-arms pivot. The baby
+        // model has the same pivot but its cubes live on child nodes.
+        foldedArms = initial.stream().anyMatch(s -> boneName(s).equals("arms") || s.name().startsWith("/arms/"))
+                && initial.stream().noneMatch(s -> boneName(s).equals("left_arm") || boneName(s).equals("right_arm"));
+        boolean biped = r15 || initial.stream().anyMatch(s -> boneName(s).equals("left_leg") || boneName(s).equals("right_leg"))
+                && (foldedArms || initial.stream().anyMatch(s -> boneName(s).equals("left_arm") || boneName(s).equals("right_arm")));
         RagBone skull = null;
         List<RagJoint> links = new ArrayList<>();
         for (RagBone bone : bones) {
@@ -179,6 +184,23 @@ public final class RagPhysics {
         wake();
     }
 
+    /** Start a bounded fall on contact. A long robe and two flat feet can otherwise
+     * keep a villager balanced indefinitely, even with a limp neck. */
+    void collapseMob(Vec3 origin, int seed) {
+        if (!foldedArms || head == null) {
+            collapseQuadruped(origin, seed);
+            return;
+        }
+        var body = bones[0];
+        if (body.source.rotate(Vec3.Y_AXIS).y < .65 || head.p.y <= body.p.y) return;
+        var away = origin == null ? Vec3.ZERO : body.source.center().subtract(origin);
+        var direction = new Vec3(body.velocity.x, 0, body.velocity.z);
+        if (direction.horizontalDistanceSqr() < .001) direction = new Vec3(away.x, 0, away.z);
+        if (direction.horizontalDistanceSqr() < .001) direction = body.source.rotate(Vec3.Z_AXIS).scale(-1);
+        // Angular velocity about up x direction takes the head away from the blow.
+        startRoll(new Vector3d(direction.z, 0, -direction.x).normalize());
+    }
+
     /** Four planted feet are a stable base even after death. Roll away from the killing
      * blow, using a stable per-animal side for a head-on hit or a death without a source. */
     void collapseQuadruped(Vec3 origin, int seed) {
@@ -197,11 +219,15 @@ public final class RagPhysics {
         else if (Math.abs(side) < .025) side = (seed & 1) == 0 ? 1 : -1;
         // +Z rotation takes the top of the torso towards -X in the model frame.
         if (Math.hypot(left.x, left.z) < .5) return;
-        rollAxis = new Vector3d(-left.z, 0, left.x).normalize().mul(-Math.signum(side));
+        startRoll(new Vector3d(-left.z, 0, left.x).normalize().mul(-Math.signum(side)));
+    }
+
+    private void startRoll(Vector3d axis) {
+        rollAxis = axis;
         // In native quadruped models the torso cube is baked on its side. Track the
         // body's starting world up in its own frame, regardless of the cube's axes.
         torsoUp.set(0, 1, 0);
-        body.q.transformInverse(torsoUp);
+        bones[0].q.transformInverse(torsoUp);
         rollSteps = 24;
     }
 

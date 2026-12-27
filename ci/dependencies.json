@@ -1,0 +1,17 @@
+[
+  {
+    "path": "mods/entity_model_features-3.3.17-26.4-fabric.jar",
+    "url": "https://cdn.modrinth.com/data/4I1XuqiY/versions/wSFU6tGo/entity_model_features-3.3.17-26.4-fabric.jar",
+    "sha512": "447555459dc8671c1da9362b3eb10e1b60b210e7080ce8475d7cda21e8c65e0105fe8296a3337ad398f1785ed7d79a790f814dff36da7fab215f613b259560f8"
+  },
+  {
+    "path": "mods/entity_texture_features-7.2.11-26.4-fabric.jar",
+    "url": "https://cdn.modrinth.com/data/BVzZfTc1/versions/swntgaHk/entity_texture_features-7.2.11-26.4-fabric.jar",
+    "sha512": "459b3cf4ee0f6ed93cefc679da5c5fd0a11f8d9282f51f6bd377c9a44fc46647ac2d452798241bfd8ee4bdce0b86ef936d59d9cff8e43906529bfc64afad5ed8"
+  },
+  {
+    "path": "resourcepacks/FreshAnimations_v1.11.3_26.1+.zip",
+    "url": "https://cdn.modrinth.com/data/50dA9Sha/versions/2xpwnIdv/FreshAnimations_v1.11.3_26.1%2B.zip",
+    "sha512": "d96aee238767a05f3b8cd1da1f27ecbc5b237bbbcc9b2f136361c6fc7180b48b288fdb06c555db6a43d6a0a848be0592878c1b2dcd63d941b29ca867801ee353"
+  }
+]

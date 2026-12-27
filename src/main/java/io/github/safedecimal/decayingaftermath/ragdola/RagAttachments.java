@@ -39,7 +39,16 @@ final class RagAttachments {
             }
         }
         for (int i = 1; i < parts.size(); i++) {
-            if (primary[i] != i || !isFace(names[i])) continue;
+            if (primary[i] != i) continue;
+            // A coat encloses the torso and a hat encloses the skull. Independent
+            // joints on these nested boxes can brace the body or fight the neck.
+            String path = nodePath(parts.get(i).name());
+            if (names[i].equals("jacket") && parts.get(i).parent() >= 0
+                    && names[parts.get(i).parent()].equals("body")) {
+                owners[i] = primary[parts.get(i).parent()];
+                continue;
+            }
+            if (!isFace(names[i]) && !path.contains("/head/hat")) continue;
             int parent = parts.get(i).parent();
             while (parent >= 0 && !heads[primary[parent]]) parent = parts.get(parent).parent();
             if (parent >= 0) owners[i] = primary[parent];

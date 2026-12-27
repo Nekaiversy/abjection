@@ -1,11 +1,29 @@
 package io.github.safedecimal.decayingaftermath.blooda;
 
+import io.github.safedecimal.decayingaftermath.anatomy.Segment;
 import io.github.safedecimal.decayingaftermath.medical.BleedProfile;
+import net.minecraft.world.phys.Vec3;
 import static io.github.safedecimal.decayingaftermath.blooda.BloodDelta.*;
 
 /** Gameplay flow units. Transfer is server-owned and independent of visibility or particle limits. */
 final class BloodFlow {
     private BloodFlow() {}
+
+    record Contact(Wound wound,boolean detached) {}
+
+    /** A surviving limb always starts at zero. The removed interval tells us its old end,
+     * including when a stump has been shortened a second time. Preserve the world contact. */
+    static Contact partition(Wound w,Segment.Slice removed) {
+        if (removed.start()==0) return new Contact(w,true);
+        var p=w.position();
+        double along=(1-p.y)*.5*removed.end();
+        boolean off=along>=removed.start();
+        int start=off?removed.start():0;
+        int length=off?removed.end()-start:removed.start();
+        var point=new Vec3(p.x,Math.clamp(1-2*(along-start)/length,-1,1),p.z);
+        return new Contact(new Wound(w.bone(),w.part(),point,w.face(),w.kind(),w.size(),
+                w.stream(),w.pressure(),w.dressing(),w.born(),w.rgb()),off);
+    }
 
     static int pressure(BleedProfile channel) {
         if (channel.arterial()>0) return Math.clamp(7+Math.round(channel.arterial()*112),8,32);

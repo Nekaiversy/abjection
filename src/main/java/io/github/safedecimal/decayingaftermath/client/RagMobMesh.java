@@ -12,15 +12,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.Minecraft;
+import java.util.function.Consumer;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -32,8 +32,16 @@ import org.joml.Vector3f;
 /** Bind vanilla cuboids and their original UVs to the server skeleton, once per baked model.
  * Never submit the shared renderer model: another entity can animate it before the deferred draw. */
 public final class RagMobMesh {
-    private static final Map<ModelPart, List<Mesh>> CACHE = new WeakHashMap<>();
-    record Piece(Matrix4f bind, ModelPart part) {}
+    private record Variant(int id,Mesh mesh) {}
+    private static final Map<ModelPart, List<Variant>> CACHE = new WeakHashMap<>();
+    // A deferred Model submit retains the ETF render state. A bare ModelPart
+    // submit has no entity, so random skins and emissive passes can be lost.
+    record Piece(Matrix4f bind, Model<EntityRenderState> model, boolean decoration) {
+        Piece(Matrix4f bind, List<ModelPart.Cube> cubes, boolean decoration) {
+            this(bind,new Model<EntityRenderState>(new ModelPart(List.copyOf(cubes),Map.of()),RenderTypes::entityCutout) {},
+                    decoration);
+        }
+    }
     record Mesh(List<String> names, List<Segment.Slice> slices, List<Group> groups) {
         boolean matches(List<Segment> pose) {
             if (pose.size() != names.size()) return false;
@@ -51,10 +59,10 @@ public final class RagMobMesh {
         Group(int index) { this.index = index; }
 
         void add(Matrix4f bind, List<ModelPart.Cube> cubes) {
-            pieces.add(new Piece(bind, new ModelPart(List.copyOf(cubes), Map.of())));
+            pieces.add(new Piece(bind,cubes,false));
             var lo = new Vector3f();
             for (var cube : cubes) {
-                for (var face : cube.polygons) for (var vertex : face.vertices()) {
+                for (var face : cube.polygons) if (face!=null) for (var vertex : face.vertices()) {
                     bind.transformPosition(vertex.worldX(), vertex.worldY(), vertex.worldZ(), lo);
                     min.min(lo);
                     max.max(lo);
@@ -82,43 +90,30 @@ public final class RagMobMesh {
 
     private RagMobMesh() {}
 
-    private record Layer(Mesh mesh, RenderType material, RenderType translucent, int tint, UvMapping uv, boolean lit) {}
+    private record Layer(Mesh mesh, RenderType material, RenderType translucent, int tint, UvMapping uv, int light) {}
     private record Costume(Object renderer, List<Layer> layers, Group[] fit) {}
     private static final Map<RagBody.Appearance, Costume> COSTUMES = new WeakHashMap<>();
 
     public static boolean submit(EntityRenderState state, List<Segment> pose, PoseStack matrix,
-                                 SubmitNodeCollector out, float fade) {
-        return submit(state, pose, matrix, out, fade, null);
-    }
-
-    public static boolean submit(EntityRenderState state, List<Segment> pose, PoseStack matrix,
-                                 SubmitNodeCollector out, float fade, RagBody.Appearance appearance) {
+                                 SubmitNodeCollector out, float fade, RagBody.Appearance appearance,
+                                 Object renderer, Consumer<SubmitNodeCollector> collect) {
         if (pose.isEmpty() || state.entityType == null) return false;
         if (fade <= 0 || state instanceof LivingEntityRenderState living && living.isInvisibleToPlayer) return true;
-        var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(state);
-        if (renderer == null) return false;
         Costume costume = appearance == null ? null : COSTUMES.get(appearance);
         if (costume == null || costume.renderer != renderer ||
                 !costume.layers.isEmpty() && !costume.layers.getFirst().mesh.matches(pose)) {
             // Ask the original renderer which model, textures and overlays belong to this variant.
             // Keep only model draws: death rays, name tags, shadows and leashes must not be replayed.
             var storage = new SubmitNodeStorage();
-            renderer.submit(state, new PoseStack(), storage, new CameraRenderState());
+            collect.accept(storage);
             var layers = new ArrayList<Layer>();
             storage.drainPhases(phase -> phase.sortInto((node, last) -> {
                 if (!(node instanceof ModelFeatureRenderer.Submit<?> draw) || draw.renderType().isOutline()
                         || !(draw.model() instanceof EntityModel<?> model)) return;
                 var root = model.root();
-                var variants=CACHE.computeIfAbsent(root,ignored -> new ArrayList<>());
-                Mesh mesh = null;
-                for (var candidate:variants) if (candidate.matches(pose)) { mesh=candidate; break; }
-                if (mesh == null) {
-                    mesh = bind(root, pose);
-                    if (variants.size()>=24) variants.removeFirst();
-                    variants.add(mesh);
-                }
+                Mesh mesh = mesh(root,pose);
                 if (!mesh.groups.isEmpty()) layers.add(new Layer(mesh, draw.renderType(),
-                        fadeType(draw.renderType()), draw.tintedColor(), draw.uvMapping(), draw.lightCoords() == 15728880));
+                        fadeType(draw.renderType()), draw.tintedColor(), draw.uvMapping(), draw.lightCoords()));
             }));
             // Fit all layers in a shared bind frame. A smaller inner cube, a saddle or an
             // armor detail must not be stretched independently to fill the entire bone.
@@ -129,7 +124,7 @@ public final class RagMobMesh {
                 fit[group.index].max.max(group.max);
             }
             costume = new Costume(renderer, List.copyOf(layers), fit);
-            if (appearance != null) COSTUMES.put(appearance, costume);
+            if (appearance != null && !layers.isEmpty()) COSTUMES.put(appearance, costume);
         }
         if (costume.layers.isEmpty()) return false;
         for (Layer layer : costume.layers) {
@@ -144,14 +139,27 @@ public final class RagMobMesh {
                 for (Piece piece : group.pieces) {
                     matrix.pushPose();
                     matrix.mulPose(piece.bind);
-                    out.submitModelPart(piece.part, matrix, material, layer.lit ? 15728880 : state.lightCoords,
-                            OverlayTexture.NO_OVERLAY, layer.uv, color, state.outlineColor);
+                    out.submitModel(piece.model,state,matrix,material,layer.light>=15728880?layer.light:state.lightCoords,
+                            OverlayTexture.NO_OVERLAY,color,layer.uv,state.outlineColor);
                     matrix.popPose();
                 }
                 matrix.popPose();
             }
         }
         return true;
+    }
+
+    static Mesh mesh(ModelPart root, List<Segment> pose) {
+        var pack = RagPackMesh.source(root);
+        var variants=CACHE.computeIfAbsent(root,ignored -> new ArrayList<>());
+        for (var candidate:variants) if (candidate.id==pack.variant() && candidate.mesh.matches(pose))
+            return candidate.mesh;
+        Mesh mesh=pack.vanilla()==null ? bind(root,pose) : RagPackMesh.bind(root,pack.vanilla(),pose);
+        if (!mesh.groups.isEmpty()) {
+            if (variants.size()>=24) variants.removeFirst();
+            variants.add(new Variant(pack.variant(),mesh));
+        }
+        return mesh;
     }
 
     private static RenderType fadeType(RenderType material) {
@@ -214,7 +222,7 @@ public final class RagMobMesh {
                         var local = new Matrix4f().translation(p.x()/16, p.y()/16, p.z()/16)
                                 .rotateZYX(p.zRot(), p.yRot(), p.xRot()).scale(p.xScale(), p.yScale(), p.zScale());
                         groups.computeIfAbsent(parent, Group::new).pieces.add(
-                                new Piece(local, new ModelPart(List.of(cube), Map.of())));
+                                new Piece(local, List.of(cube), true));
                     }
                 }
             }

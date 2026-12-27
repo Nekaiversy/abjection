@@ -65,6 +65,23 @@ class BloodFlowTest {
         return new Segment(name,BodyPart.LEFT_ARM,-1,new Vec3(0,y,0),new Vec3(.12,.16,.12),rotation);
     }
 
+    @Test void aSecondCutKeepsEachWoundOnTheSamePatchOfSkin() {
+        var previous=part("upper",1,new Quaternionf().rotateXYZ(.4f,1.3f,-.2f)).crop(0,12);
+        var kept=previous.crop(0,5);
+        var removed=previous.crop(5,12);
+        for (double y:new double[]{1,.73,.31,0,-.2,-.91,-1}) {
+            var w=new Wound("upper",BodyPart.LEFT_ARM,new Vec3(.3,y,1),Direction.SOUTH,
+                    CUT,17,VEIN,6,0,97,0x84080a);
+            var result=BloodFlow.partition(w,removed.slice());
+            assertEquals(y<=1-10./12,result.detached());
+            var found=result.wound();
+            assertEquals(0,w.point(previous).distanceTo(found.point(result.detached()?removed:kept)),1e-6);
+            assertEquals(w.pressure(),found.pressure());
+            assertEquals(w.born(),found.born());
+            assertSame(w,BloodFlow.partition(w,Segment.Slice.FULL).wound());
+        }
+    }
+
     @Test void gravityPassesASeamAndReleasesTheBeadAtTheLastRim() {
         var upper=part("upper",.48,new Quaternionf());
         var lower=part("lower",.16,new Quaternionf());

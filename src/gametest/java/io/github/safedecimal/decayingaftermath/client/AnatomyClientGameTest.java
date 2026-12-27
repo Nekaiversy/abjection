@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,7 +28,7 @@ import static io.github.safedecimal.decayingaftermath.medical.BodyPart.*;
 
 /** Actual entities, damage hooks, synchronized attachments, rig packets and deferred client rendering. */
 public final class AnatomyClientGameTest implements FabricClientGameTest {
-    private record Scene(int crawler,int still,int warden) {}
+    private record Scene(int crawler,int still,int warden,List<Integer> villagers) {}
 
     private static void require(boolean ok,String message) {
         if (!ok) throw new AssertionError(message);
@@ -118,6 +119,12 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
         require(still.getAttributeValue(Attributes.MOVEMENT_SPEED)==0,"No limbs should mean no voluntary movement");
         require(crawler.getAttributeValue(Attributes.MOVEMENT_SPEED)>0,"Mob with arms must be able to crawl");
         require(RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count()==6,"Duplicate or missing pieces");
+        for (var mob:List.of(crawler,still)) {
+            mob.setNoAi(false);
+            // The freshly spawned mob has no ground contact before its first gravity step.
+            mob.move(MoverType.SELF,new Vec3(0,-.04,0));
+            require(mob.onGround(),"No supporting block at "+mob.position());
+        }
 
         var warden=spawn(level,EntityTypes.WARDEN,3.4,5.8);
         var torso=Anatomy.rest(warden).getFirst();
@@ -127,7 +134,17 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
         }
         require(RagWorld.bodies(level).stream().anyMatch(b->b.dead() && b.appearance().entity()==warden.getId()),
                 "Warden corpse missing");
-        return new Scene(crawler.getId(),still.getId(),warden.getId());
+        var adult=spawn(level,EntityTypes.VILLAGER,-6,5);
+        var baby=spawn(level,EntityTypes.VILLAGER,-3,5);
+        baby.setBaby(true);
+        var trader=spawn(level,EntityTypes.WANDERING_TRADER,-6,9);
+        var witch=spawn(level,EntityTypes.WITCH,-3,9);
+        List<Mob> villagers=List.of(adult,baby,trader,witch);
+        for (var mob:villagers) {
+            mob.setDeltaMovement(Vec3.ZERO);
+            require(mob.hurtServer(level,level.damageSources().genericKill(),1000),"Villager death failed");
+        }
+        return new Scene(crawler.getId(),still.getId(),warden.getId(),villagers.stream().map(Mob::getId).toList());
     }
 
     @Override public void runTest(ClientGameTestContext context) {
@@ -137,10 +154,15 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
             server.runCommand("gamemode creative @a");
             server.runCommand("fill -9 179 -5 9 179 12 minecraft:smooth_stone");
             server.runCommand("fill -9 184 -5 9 184 12 minecraft:sea_lantern");
+            server.runCommand("fill 1 185 1 5 188 5 minecraft:glass");
+            server.runCommand("fill 2 186 2 4 187 4 minecraft:water");
             server.runCommand("tp @a 0.5 180 0.5 0 12");
             context.waitFor(c->c.player!=null && c.gui.screen()==null && c.player.isCreative()
                     && Math.abs(c.player.getY()-180)<.1);
+            context.waitFor(c->!c.level.getFluidState(new net.minecraft.core.BlockPos(3,186,3)).isEmpty());
             context.waitTicks(8);
+            context.runOnClient(AquaticRenderCheck::run);
+            VillagerRenderCheck.loadPack(context);
             var scene=server.computeOnServer(s->scene(s.getPlayerList().getPlayers().getFirst()));
             context.waitFor(c->c.level.getEntity(scene.crawler()) instanceof Mob mob && MobInjuries.prone(mob)
                     && c.level.getEntity(scene.still()) instanceof Mob still && MobInjuries.armless(still)
@@ -162,10 +184,9 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
                 var level=s.getPlayerList().getPlayers().getFirst().level();
                 var crawler=(Mob)level.getEntity(scene.crawler());
                 var still=(Mob)level.getEntity(scene.still());
-                crawler.setNoAi(false);
-                still.setNoAi(false);
-                require(crawler.getNavigation().moveTo(-.55,180,.5,1),"Could not plan crawl on a flat floor");
-                still.getNavigation().moveTo(1.15,180,.5,1);
+                require(crawler.getNavigation().moveTo(-.55,180,.5,1),
+                        "Could not plan crawl at "+crawler.position()+" grounded="+crawler.onGround());
+                require(still.getNavigation().moveTo(1.15,180,.5,1),"Control path missing");
             });
             context.waitTicks(23);
             server.runOnServer(s->{
@@ -187,9 +208,20 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
                 require(!pieces.isEmpty() && pieces.stream().anyMatch(b->b.bounds().minY<180.25),
                         "Detached limbs failed to fall");
             });
-            context.waitTicks(65);
+            server.runCommand("tp @a -4.5 180 1.5 0 19");
+            context.waitTicks(50);
+            context.runOnClient(c->VillagerRenderCheck.check(c,scene.villagers()));
+            context.takeScreenshot("anatomy-villager-ragdolls");
+            context.waitTicks(15);
             server.runOnServer(s->{
                 var actor=s.getPlayerList().getPlayers().getFirst();
+                for (int id:scene.villagers()) {
+                    var fallen=RagWorld.bodies(actor.level()).stream().filter(b->b.appearance().entity()==id)
+                            .findFirst().orElseThrow();
+                    var torso=fallen.segments().getFirst();
+                    require(torso.rotate(Vec3.Y_AXIS).y<.65 && torso.center().y<180.85,
+                            "Standing villager after death "+fallen.appearance().type()+" "+torso);
+                }
                 var body=RagWorld.bodies(actor.level()).stream().filter(b->b.appearance().entity()==scene.still()).findFirst();
                 require(body.isPresent(),"Severe blood loss never reached the ordinary death path");
                 require(body.get().segments().stream().filter(seg->seg.part().isLimb()).noneMatch(seg->seg.slice().end()==16),
