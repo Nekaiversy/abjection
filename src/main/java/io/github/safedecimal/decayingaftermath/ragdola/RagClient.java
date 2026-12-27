@@ -25,7 +25,11 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.*;
 
 public final class RagClient {
-    public record Draw(List<Segment> pose, RagBody.Appearance look, float fade, boolean hideHead) {}
+    public record Draw(List<Segment> pose, RagBody.Appearance look, float fade, boolean hideHead, int tint) {
+        public Draw(List<Segment> pose, RagBody.Appearance look, float fade, boolean hideHead) {
+            this(pose,look,fade,hideHead,0xffffff);
+        }
+    }
     public static final RenderStateDataKey<Draw> DRAW = RenderStateDataKey.create();
     public static final RenderStateDataKey<List<Segment>> INJURED = RenderStateDataKey.create();
     public static final RenderStateDataKey<UUID> IDENTITY = RenderStateDataKey.create();

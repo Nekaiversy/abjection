@@ -1,7 +1,5 @@
 package io.github.safedecimal.decayingaftermath.client.mixin;
 
-import io.github.safedecimal.decayingaftermath.client.AftermathClient;
-import io.github.safedecimal.decayingaftermath.client.AftermathCorpse;
 import io.github.safedecimal.decayingaftermath.ragdola.RagClient;
 import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
 import io.github.safedecimal.decayingaftermath.anatomy.MobInjuries;
@@ -9,7 +7,6 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,9 +19,6 @@ public abstract class AftermathRedactionMixin {
         if (entity instanceof LivingEntity living) {
             state.setData(RagClient.IDENTITY, entity.getUUID());
             if (MobInjuries.injured(living)) state.setData(RagClient.INJURED,Anatomy.rest(living,partial));
-        }
-        if (entity instanceof AftermathCorpse || (entity instanceof Player && AftermathClient.depression())) {
-            state.nameTag=null;state.scoreText=null;
         }
     }
 }

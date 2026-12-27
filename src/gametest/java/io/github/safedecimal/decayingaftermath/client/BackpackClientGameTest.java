@@ -393,7 +393,8 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 ServerBackpackSystem.join(p);
-                if(!p.isSpectator())throw new AssertionError("Aftermath did not respawn");
+                if(p.gameMode()!=GameType.ADVENTURE || !io.github.safedecimal.decayingaftermath.afterlife.AshPlain.contains(p.level()))
+                    throw new AssertionError("Player did not enter the afterlife");
                 if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Starter after respawn");
             });
             System.out.println("FIELD_INVENTORY_PASS scale="+actualScale+" recipes storage orbit spray amputation respawn");

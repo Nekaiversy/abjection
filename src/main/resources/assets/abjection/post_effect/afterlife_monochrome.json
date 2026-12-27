@@ -28,7 +28,7 @@
           {
             "name": "Radius",
             "type": "float",
-            "value": 3.0
+            "value": 1.0
           }
         ]
       }
@@ -57,7 +57,7 @@
           {
             "name": "Radius",
             "type": "float",
-            "value": 3.0
+            "value": 1.0
           }
         ]
       }

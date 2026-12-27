@@ -103,14 +103,14 @@ class SuicideCommandTest {
     }
 
     @Test
-    void suicideBlackoutHoldsBlackScreenAndDeathSoundBeforeCameraAndMusic() throws Exception {
+    void detonationCannotLockTheInteractiveAfterlifeBehindAFullTrack() throws Exception {
         String suicideClient = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/SuicideClient.java"));
         assertTrue(suicideClient.contains("AftermathClient.beginDeathBlackout()"));
 
         String aftermathClient = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/AftermathClient.java"));
-        assertTrue(aftermathClient.contains("if (payload.freshDeath()) beginDeathBlackout();"));
-        assertTrue(aftermathClient.contains("MedicalMusicSound.start(\"death_music\""));
+        assertTrue(aftermathClient.contains("650_000_000L"));
+        assertFalse(aftermathClient.contains("MedicalMusicSound.start(\"death_music\""));
         assertTrue(aftermathClient.contains("0xFF000000"));
-        assertTrue(aftermathClient.contains("if (suicideBlackout) return 0;"));
+        assertTrue(aftermathClient.contains("state.phase().cinematic()"));
     }
 }

@@ -46,6 +46,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         LevelExtractionEvents.END_EXTRACTION.register(context -> {
             var client = Minecraft.getInstance();
             var state = context.levelState();
+            AftermathCorpse.extract(client,state.entityRenderStates,context.deltaTracker().getGameTimeDeltaPartialTick(false));
             int skyMood = state.cameraRenderState.fogType == FogType.NONE ? SurvivalPerception.mood(client) : 0;
             SurvivalPerception.brightenSky(state.skyRenderState, skyMood);
             var apparition = MoodApparitions.extract(client, context.deltaTracker().getGameTimeDeltaPartialTick(false));
@@ -55,6 +56,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
                 net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(io.github.safedecimal.decayingaftermath.medical.MedicalItems.CHEMICAL_WORKBENCH_MENU),
                 (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<io.github.safedecimal.decayingaftermath.medical.ChemicalWorkbenchMenu,ChemicalWorkbenchScreen>)ChemicalWorkbenchScreen::new);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            AftermathCorpse.clear();
             ClientMedicalState.reset(); ClientMedicalVisuals.reset(); PulseState.reset();
             New3dSystem.reset();
             SelfHarmScreen.reset();

@@ -26,7 +26,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
  * and the mass calculator therefore always see exactly one copy of each stack.
  */
 public final class ServerBackpackSystem {
-    private static final AttachmentType<ItemStack> WORN = AttachmentRegistry.create(
+    static final AttachmentType<ItemStack> WORN = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("abjection","worn_pack"), b -> b
             .persistent(ItemStack.OPTIONAL_CODEC).copyOnDeath()
             .syncWith(ItemStack.OPTIONAL_STREAM_CODEC, AttachmentSyncPredicate.all()));

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AftermathVisionAssetTest {
-    @Test void severeDepressionUsesBlurThenPixelatedMonochromeWithoutGuiSmearTiles() throws Exception {
+    @Test void severeDepressionPreservesCentralDetailAndSoftensThePeriphery() throws Exception {
         var resource = getClass().getResourceAsStream("/assets/abjection/post_effect/afterlife_monochrome.json");
         assertNotNull(resource);
         PostChainConfig chain;

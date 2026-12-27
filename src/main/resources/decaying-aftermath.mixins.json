@@ -25,6 +25,7 @@
     "SurvivalFoodMixin$ConsumableUse",
     "SurvivalFoodMixin$Cake",
     "AftermathDeathMixin",
+    "AfterlifeAdvancementsMixin",
     "AftermathConnectionAccessor",
     "DamageCommandMixin",
     "KillCommandMixin",

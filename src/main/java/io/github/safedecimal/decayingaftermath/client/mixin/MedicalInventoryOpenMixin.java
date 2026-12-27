@@ -20,7 +20,9 @@ public abstract class MedicalInventoryOpenMixin {
 
     @ModifyVariable(method = "setScreen(Lnet/minecraft/client/gui/screens/Screen;)V", at = @At("HEAD"), argsOnly = true)
     private Screen decayingAftermath$chooseInventory(Screen incoming) {
-        if ((incoming instanceof InventoryScreen || incoming instanceof MedicalInventoryScreen)
+        if ((incoming instanceof InventoryScreen || incoming instanceof MedicalInventoryScreen
+                || incoming instanceof CreativeModeInventoryScreen
+                || incoming instanceof io.github.safedecimal.decayingaftermath.client.FieldInventoryScreen)
                 && MedicalClient.blocksInventory(minecraft)) return null;
         var player = minecraft.player;
         // Sneak + inventory also gives creative players access to the wearable mounts.

@@ -344,7 +344,7 @@ public final class MedicalClient {
         currentPlayer=null;waitingForLiveBody=false;
     }
     public static boolean blocksInventory(Minecraft client) {
-        if (AftermathClient.locked() || SelfHarmScreen.active()) return true;
+        if (AftermathClient.active() || AftermathClient.spirit() || SelfHarmScreen.active()) return true;
         return client.player != null && client.player.isAlive() && !client.player.isCreative()
                 && !client.player.isSpectator() && ClientMedicalState.received()
                 && (ClientMedicalState.snapshot().mode() == BodySnapshot.Mode.UNCONSCIOUS

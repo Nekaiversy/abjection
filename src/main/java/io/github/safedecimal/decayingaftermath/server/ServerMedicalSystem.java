@@ -139,9 +139,10 @@ public final class ServerMedicalSystem {
         syncHandler.accept(player, snapshot);
         io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.sync(player, snapshot);
     }
-    /** A permanent spectator can fly even with zero lives. Only the temporary death camera holds them still. */
+    /** Walking in the plain and flying as a spirit are separate from interacting with items. */
     public static boolean canMove(ServerPlayer player) {
-        return player.isSpectator() ? !ServerAftermathSystem.active(player) : canAct(player);
+        if(ServerAftermathSystem.active(player)) return ServerAftermathSystem.canMove(player);
+        return player.isSpectator() || canAct(player);
     }
 
     public static boolean canGrip(ServerPlayer player, InteractionHand hand) {
@@ -166,6 +167,7 @@ public final class ServerMedicalSystem {
     }
 
     public static boolean hiddenFromHostiles(ServerPlayer player) {
+        if(ServerAftermathSystem.active(player)) return true;
         if (!isReady(player) || !player.isAlive() || player.isSleeping() || player.isCreative() || player.isSpectator())
             return false;
         BodyModel body = owner(player).decayingAftermath$getBody();
@@ -280,6 +282,7 @@ public final class ServerMedicalSystem {
 
     /** Replaces vanilla HP subtraction: resolves hit body part, mitigates via that slot's armor, applies anatomical trauma. */
     public static float applyIncomingHit(ServerPlayer player, ServerLevel level, DamageSource source, float rawAmount) {
+        if(ServerAftermathSystem.active(player)) return 0;
         if (!Float.isFinite(rawAmount) || rawAmount <= 0) return 0f;
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
             applyDamage(player, source, rawAmount);
@@ -319,6 +322,7 @@ public final class ServerMedicalSystem {
 
     /** Direct medical kill for /kill, /suicide, and void without touching vanilla HP. */
     public static void killMedically(ServerPlayer player, DamageSource source) {
+        if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
         ServerAftermathSystem.rememberMood(player, model.snapshot());
         LAST_SOURCE.put(player, source);
@@ -330,6 +334,7 @@ public final class ServerMedicalSystem {
     }
 
     public static void applyDamage(ServerPlayer player, DamageSource source, float amount) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(amount) || amount <= 0) return;
         applyDamageToPart(player, resolveHit(player, source), source, amount);
     }
@@ -435,6 +440,7 @@ public final class ServerMedicalSystem {
 
     /** A mod's direct HP delta has no reliable hit position; route it to the torso once. */
     public static void directHealth(ServerPlayer player, float requested) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(requested)) return;
         ServerAftermathSystem.rememberMood(player, get(player).snapshot());
         float delta = requested - player.getHealth();
@@ -445,6 +451,7 @@ public final class ServerMedicalSystem {
         } else if (delta > 0) adaptHealing(player, delta);
     }
     public static void adaptHealing(ServerPlayer player, float amount) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(amount) || amount <= 0) return;
         get(player).treat(BodyPart.TORSO, TreatmentKind.HEALING_POTION, Math.clamp(amount / 8, 0, 1));
         syncBody(player, get(player).snapshot());
@@ -454,6 +461,7 @@ public final class ServerMedicalSystem {
     }
 
     private static void tick(ServerPlayer player) {
+        if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
         if (player.isCreative() || player.isSpectator()) {
             FALL_TRACKERS.remove(player);
@@ -749,7 +757,7 @@ public final class ServerMedicalSystem {
 
     public static void save(ServerPlayer player, ValueOutput output) {
         ServerAftermathSystem.save(player,output);
-        BodyModel.SavedState saved = get(player).saveState(); BodySnapshot body = saved.snapshot();
+        BodyModel.SavedState saved = ServerAftermathSystem.persistentBody(player).saveState(); BodySnapshot body = saved.snapshot();
         ValueOutput node = output.child(SAVE_KEY);
         node.putInt("version", SurvivalPersistence.SAVE_VERSION); node.putFloat("blood", body.blood()); node.putFloat("oxygen", body.oxygen());
         node.putFloat("energy", body.energy()); node.putFloat("consciousness", body.consciousness());

@@ -24,15 +24,14 @@ class AftermathRagdollCompatibilityTest {
         assertTrue(body.contains("item.copyWithCount(1)"));
         assertTrue(body.contains("Map.copyOf(worn)"));
     }
-    @Test void nativeCorpseReplacesTemporaryFallbackForTheSameDeath() throws Exception {
+    @Test void stagedBodiesNeverJoinTheWorldOrCompeteWithTheOriginalRagdoll() throws Exception {
         var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath");
-        String lookup=Files.readString(root.resolve("compat/ClientMedicalRagdolls.java"));
-        assertTrue(lookup.contains("b.dead()&&b.appearance().entity()==id&&b.owner().equals(uuid)"));
-        String code=Files.readString(root.resolve("client/AftermathClient.java"));
-        int find=code.indexOf("boolean nativeBody=ClientMedicalRagdolls.pinDeath(state.corpseId(),victim)");
-        int nativeBody=code.indexOf("if (nativeBody)",find);
-        int remove=code.indexOf("removeCorpse(client); return;",nativeBody);
-        assertTrue(find>=0 && nativeBody>find && remove>nativeBody && remove<code.indexOf("corpse=new AftermathCorpse("));
+        var staged=Files.readString(root.resolve("client/AftermathCorpse.java"));
+        assertFalse(staged.contains("level.addEntity("));
+        assertTrue(staged.contains("!AshPlain.contains(mc.level)"));
+        assertTrue(staged.contains("avatar.setData(RagClient.DRAW"));
+        String lifecycle=Files.readString(root.resolve("server/ServerAftermathSystem.java"));
+        assertTrue(lifecycle.contains("RagWorld.endDeath(player,session.corpseId)"));
     }
     @Test void internalNullToDeathScreenPathIsGatedNotOnlyExplicitScreenArguments() throws Exception {
         String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/mixin/AftermathGuiMixin.java"));

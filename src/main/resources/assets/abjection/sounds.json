@@ -248,46 +248,6 @@
       }
     ]
   },
-  "afterlife_lobby_time": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/lobby_time",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_airport_lounge": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/airport_lounge",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_bossa_antigua": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/bossa_antigua",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_leopard_print_elevator": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/leopard_print_elevator",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_george_street_shuffle": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/george_street_shuffle",
-        "stream": true
-      }
-    ]
-  },
   "afterlife_depression": {
     "sounds": [
       {

@@ -64,7 +64,8 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest 
                 def data = new groovy.json.JsonSlurper().parse(manifest)
                 data.entrypoints['fabric-client-gametest'] = data.entrypoints['fabric-client-gametest'].findAll {
                     backpackClientTest ? (it.endsWith('.BackpackClientGameTest') || it.endsWith('.BriefcaseClientGameTest')
-                            || it.endsWith('.AnatomyClientGameTest') || it.endsWith('.CoopCareClientGameTest')) :
+                            || it.endsWith('.AnatomyClientGameTest') || it.endsWith('.CoopCareClientGameTest')
+                            || it.endsWith('.AftermathClientGameTest')) :
                             it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
                 }
                 if (!backpackClientTest) {

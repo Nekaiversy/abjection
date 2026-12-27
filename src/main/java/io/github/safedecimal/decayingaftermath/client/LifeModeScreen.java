@@ -32,6 +32,7 @@ public final class LifeModeScreen extends Screen {
         super(Component.translatable(KEY+"warning"));this.dedicated=dedicated;this.revision=revision;
     }
     @Override public boolean isPauseScreen(){return false;}
+    long revision() { return revision; }
     @Override protected void init(){
         pw=Math.min(width-16,430);ph=Math.min(height-16,290);px=(width-pw)/2;py=(height-ph)/2;
         if(choosing)buildChooser();else buildWarning();

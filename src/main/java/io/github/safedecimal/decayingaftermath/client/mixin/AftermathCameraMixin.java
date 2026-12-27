@@ -22,7 +22,7 @@ public abstract class AftermathCameraMixin {
     @Inject(method="update(Lnet/minecraft/client/DeltaTracker;)V",at=@At(value="INVOKE",
             target="Lnet/minecraft/client/Camera;prepareCullFrustum()V"))
     private void decayingAftermath$directCamera(DeltaTracker delta,CallbackInfo ci) {
-        if (AftermathClient.active()) {
+        if (AftermathClient.directing()) {
             var shot=AftermathClient.cameraShot(Minecraft.getInstance());
             setPosition(new Vec3(shot.position().x(),shot.position().y(),shot.position().z()));
             setRotation(shot.yaw(),shot.pitch());
