@@ -53,14 +53,6 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest 
             programArgs '--graphicsBackend', requestedBackend
         }
     }
-    // Keep the GL/2 and Vulkan/3 clients vanilla. Exercise the exact optional
-    // model stack on the GL/4 runner without adding it to a mod configuration.
-    if (backpackClientTest && requestedBackend == 'opengl'
-            && providers.environmentVariable('GUI_SCALE').orNull == '4'
-            && providers.environmentVariable('RUNNER_ENVIRONMENT').orNull == 'github-hosted'
-            && providers.environmentVariable('GITHUB_ACTIONS').orNull == 'true') {
-        apply from: 'ci/fresh-animations.gradle'
-    }
     // Filter the client entry points for focused runs.
     def testManifest = layout.buildDirectory.file('resources/gametest/fabric.mod.json')
     tasks.named('processGametestResources') {

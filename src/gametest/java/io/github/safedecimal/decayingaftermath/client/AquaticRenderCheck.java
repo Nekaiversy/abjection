@@ -28,12 +28,15 @@ final class AquaticRenderCheck {
 
     static void run(Minecraft mc) {
         int count=0;
+        int nextId=-31_000_000;
         for (var type:List.of(EntityTypes.SQUID,EntityTypes.GLOW_SQUID,EntityTypes.COD,
                 EntityTypes.SALMON,EntityTypes.PUFFERFISH,EntityTypes.TROPICAL_FISH,
                 EntityTypes.TADPOLE,EntityTypes.DOLPHIN)) {
             for (boolean wet:new boolean[]{false,true}) {
                 Mob mob=type.create(mc.level,EntitySpawnReason.COMMAND);
                 if (mob==null) throw new AssertionError("No aquatic model for "+type);
+                // Client-only probes never enter the world, so the server doesn't assign their IDs.
+                mob.setId(nextId--);
                 mob.setPos(3.5,wet?186.2:180.2,3.5);
                 mob.setOldPosAndRot();
                 mob.baseTick();

@@ -22,7 +22,7 @@ import org.joml.Vector3f;
  * corpse. Looking only at the physics pose would miss the upright proxy bug. */
 final class VillagerRenderCheck {
     private VillagerRenderCheck() {}
-    private static final boolean FRESH=Boolean.getBoolean("abjection.test.fresh");
+    private static final boolean FRESH="1".equals(System.getenv("ABJECTION_FRESH_ANIMATIONS"));
     private static final String PACK="file/FreshAnimations_v1.11.3_26.1+.zip";
 
     static void loadPack(ClientGameTestContext context) {
