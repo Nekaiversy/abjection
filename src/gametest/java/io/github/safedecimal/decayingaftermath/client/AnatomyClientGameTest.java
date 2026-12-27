@@ -36,6 +36,9 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
         T mob=type.create(level,EntitySpawnReason.COMMAND);
         if (mob==null) throw new AssertionError("Failed to create "+type);
         mob.setPos(x,180,z);
+        mob.setYRot(180);
+        mob.yBodyRot=mob.yBodyRotO=180;
+        mob.yHeadRot=mob.yHeadRotO=180;
         mob.setOldPosAndRot();
         mob.setNoAi(true);
         mob.setPersistenceRequired();
@@ -53,9 +56,11 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
         var segment=limb(mob,part);
         var contact=Anatomy.clip(List.of(segment),actor.getEyePosition(),segment.center());
         require(contact!=null,"Expected a segment contact");
-        mob.setInvulnerableTime(0);
+        // Simulate separate, fully recovered hits while building the scene in one server tick.
+        mob.damageCooldownTime=0;
         try (var scope=Anatomy.contact(actor,new PartHit(mob,contact.point(),contact))) {
-            require(mob.hurtServer(actor.level(),actor.damageSources().playerAttack(actor),30),"Damage not accepted");
+            require(mob.hurtServer(actor.level(),actor.damageSources().playerAttack(actor),30),
+                    "Damage not accepted on "+part+" at "+mob.getHealth()+" HP");
         }
         mob.setDeltaMovement(Vec3.ZERO);
         require(Anatomy.rest(mob).stream().noneMatch(s->s.name().equals(segment.name())
@@ -98,7 +103,7 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
         float reduced=before-dummy.getHealth();
         require(reduced>0 && reduced<8,"One-arm damage "+reduced);
         cut(actor,still,LEFT_ARM);
-        dummy.setInvulnerableTime(0);
+        dummy.damageCooldownTime=0;
         require(!still.doHurtTarget(level,dummy) && !dummy.hurtServer(level,level.damageSources().mobAttack(still),10),
                 "An armless mob still deals melee damage");
         dummy.discard();
@@ -153,7 +158,25 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
                     require(piece.segments().getFirst().slice().start()>0,"Lost cropped UV interval on wire");
                 }
             });
+            server.runOnServer(s->{
+                var level=s.getPlayerList().getPlayers().getFirst().level();
+                var crawler=(Mob)level.getEntity(scene.crawler());
+                var still=(Mob)level.getEntity(scene.still());
+                crawler.setNoAi(false);
+                still.setNoAi(false);
+                require(crawler.getNavigation().moveTo(-.55,180,.5,1),"Could not plan crawl on a flat floor");
+                still.getNavigation().moveTo(1.15,180,.5,1);
+            });
             context.waitTicks(23);
+            server.runOnServer(s->{
+                var level=s.getPlayerList().getPlayers().getFirst().level();
+                var crawler=(Mob)level.getEntity(scene.crawler());
+                var still=(Mob)level.getEntity(scene.still());
+                require(crawler.getZ()<4.65 && crawler.onGround() && MobInjuries.prone(crawler),
+                        "Failed to crawl along the floor: "+crawler.position());
+                require(Math.abs(still.getZ()-5.2)<.04,"Mob moved without support: "+still.position());
+                System.out.println("ABJECTION_CRAWL_DISTANCE "+(4.8-crawler.getZ()));
+            });
             context.takeScreenshot("anatomy-mob-trauma");
             server.runCommand("tp @a 3.4 180 2.2 0 16");
             context.waitTicks(12);
