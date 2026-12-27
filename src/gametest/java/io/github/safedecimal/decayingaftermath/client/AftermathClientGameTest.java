@@ -6,9 +6,11 @@ import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.medical.AftermathPolicy.Phase;
 import io.github.safedecimal.decayingaftermath.server.*;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
@@ -24,7 +26,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 
@@ -67,10 +72,19 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
         return guest;
     }
     private static void awaitPhase(ClientGameTestContext context,Phase phase) {
-        context.waitFor(c->c.player!=null && c.level!=null && c.gui.screen()==null && AftermathClient.phase()==phase
-                && (phase.inAsh()?AshPlain.contains(c.level):Level.OVERWORLD.equals(c.level.dimension()))
-                && c.player.isAlive() && c.player.isSpectator()==phase.finalLife(),1200);
-        System.out.println("ABJECTION_AFTERLIFE_PHASE "+phase);
+        awaitPhase(context,phase,phase.inAsh()?AshPlain.LEVEL:Level.OVERWORLD);
+    }
+    private static void awaitPhase(ClientGameTestContext context,Phase phase,net.minecraft.resources.ResourceKey<Level> level) {
+        try {
+            context.waitFor(c->c.player!=null && c.level!=null && c.gui.screen()==null && AftermathClient.phase()==phase
+                    && level.equals(c.level.dimension()) && c.player.isAlive() && c.player.isSpectator()==phase.finalLife(),1200);
+        } catch(AssertionError error) {
+            throw new AssertionError("Expected "+phase+" in "+level+", got "+context.computeOnClient(c->
+                    AftermathClient.phase()+" in "+(c.level==null?"no level":c.level.dimension())
+                            +" screen="+c.gui.screen()+" player="+(c.player==null?"none":c.player.isSpectator()?"spectator":"living")
+                            +" remaining="+AftermathClient.remainingSeconds()),error);
+        }
+        System.out.println("ABJECTION_AFTERLIFE_PHASE "+phase+" "+level.identifier());
     }
 
     @Override public void runTest(ClientGameTestContext context) {
@@ -227,6 +241,25 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
         dedicatedReconnect(context);
     }
 
+    private static final BlockPos ANCHOR=new BlockPos(8,105,8);
+
+    private static void prepareNether(MinecraftServer server) {
+        var nether=server.getLevel(Level.NETHER);
+        nether.getGameRules().set(GameRules.KEEP_INVENTORY,true,server);
+        for(int x=-3;x<=3;x++) for(int z=-3;z<=3;z++) for(int y=-1;y<=4;y++) {
+            boolean wall=Math.abs(x)==3 || Math.abs(z)==3 || y==-1 || y==4;
+            nether.setBlockAndUpdate(ANCHOR.offset(x,y,z),(wall?Blocks.STONE:Blocks.AIR).defaultBlockState());
+        }
+        nether.setBlockAndUpdate(ANCHOR,Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE,3));
+        var p=player(server);
+        p.setRespawnPosition(new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(Level.NETHER,ANCHOR,0,0),false),false);
+        check(p.teleportTo(nether,9.5,105,8.5,Set.of(),0,0,false),"Could not enter the Nether");
+    }
+    private static void checkAnchor(MinecraftServer server,int expected) {
+        int actual=server.getLevel(Level.NETHER).getBlockState(ANCHOR).getValue(RespawnAnchorBlock.CHARGE);
+        check(actual==expected,"Unexpected anchor charge "+actual+" instead of "+expected);
+    }
+
     private static void dedicatedReconnect(ClientGameTestContext context) {
         int original=SurvivalConfig.get().deathAftermathSeconds;
         var properties=new java.util.Properties();
@@ -277,14 +310,22 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 context.waitFor(c->c.gui.screen()==null);
                 server.runCommand("modelifes berserk activate @a");
                 server.runCommand("deop @a");
+                server.runOnServer(AftermathClientGameTest::prepareNether);
+                awaitPhase(context,Phase.INACTIVE,Level.NETHER);
+                server.waitFor(s->player(s).connection.hasClientLoaded());
                 server.runOnServer(s->{
                     var p=player(s);
                     check(ServerLifeSystem.berserkActive(p),"Dedicated setup failed");
+                    checkAnchor(s,3);
                     ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
                 });
                 awaitPhase(context,Phase.DEPARTURE);
                 context.waitTicks(37);
+                context.runOnClient(c->check(MedicalClient.blocksPause(c),"Departure unlocked early"));
+                server.runOnServer(s->checkAnchor(s,3));
             }
+            context.runOnClient(c->check(c.level==null && c.gui.screen()!=null && !MedicalClient.blocksPause(c),
+                    "Disconnect exposed in-game controls during a cutscene"));
             server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
             try(var connection=server.connect()) {
                 awaitPhase(context,Phase.DEPARTURE);
@@ -300,15 +341,23 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             server.waitFor(s->s.getPlayerList().getPlayers().isEmpty());
             try(var connection=server.connect()) {
                 awaitPhase(context,Phase.SPIRIT);
+                server.runOnServer(s->checkAnchor(s,3));
                 server.runCommand("modelifes add @a 1");
-                awaitPhase(context,Phase.INACTIVE);
+                awaitPhase(context,Phase.INACTIVE,Level.NETHER);
                 server.runOnServer(s->{
                     var p=player(s);
+                    checkAnchor(s,2);
+                    check(ANCHOR.closerToCenterThan(p.position(),3),"Missed respawn anchor");
                     check(p.totalExperience==91 && p.getInventory().getItem(0).getCount()==19
                             && !ServerLifeSystem.exhausted(p),"Spirit lost items or failed to revive");
                 });
+                server.runCommand("modelifes set @a 0");
+                awaitPhase(context,Phase.SPIRIT);
+                server.runCommand("modelifes off");
+                awaitPhase(context,Phase.INACTIVE,Level.NETHER);
+                server.runOnServer(s->checkAnchor(s,2));
             }
-            System.out.println("ABJECTION_AFTERLIFE_REJOIN_PASS dedicated walk, departure, spirit, non-op rejoin, one restored reserve");
+            System.out.println("ABJECTION_AFTERLIFE_REJOIN_PASS dedicated walk, departure, spirit, non-op rejoin, one restored reserve, Nether anchor charged once");
         } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
     }
 }

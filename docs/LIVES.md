@@ -1,6 +1,27 @@
-# Life mode
+# The afterlife and life mode
 
-Minecraft 26.4 · Abjection 0.4.89. [Русский](LIVES_RU.md)
+Minecraft 26.4.1 · Abjection 0.4.89. [Русский](LIVES_RU.md)
+
+## After death
+
+Even with life mode disabled, death takes you to a shared ash plain.
+Meet other players at the stone arch with the blue lantern near the clearing.
+You can run and jump among the bodies and bare trees. There are no ores.
+You cannot die, pick up items, open storage or change the terrain here.
+
+The clock in the upper right counts down to your return at your respawn
+point. The default is six minutes of online game time. Disconnecting pauses
+the clock. The server setting `deathAftermathSeconds` in
+`config/decaying-aftermath-survival.json` accepts 1 to 3600 seconds.
+At −100 mood on death, the plain loses its color, music plays and memories
+surface one at a time. Ordinary visits have no lobby music.
+
+Your inventory and XP are empty on the plain. Your living character's progress
+is stored separately. You return with only what survived the death site's
+rules, including `keepInventory`. A worn backpack drops with its contents
+where you died under the usual Abjection backpack rules.
+
+## Enabling a life limit
 
 `/modelifes` opens setup for an operator with command permission level 2+.
 After the escalating warnings, choose 1–100 lives (default: 3). Hover to preview
@@ -12,8 +33,8 @@ The world is changed only after the final confirmation is accepted by the server
 
 Losing the last life has a 50% chance to refuse death, once per player per life-mode
 session. The heart splits without falling, rejoins in yellow, and displays
-"But it refused." Death, item drops, spectator mode and the life-mode ban are
-prevented on success; the last life remains. Activation performs the same full
+"But it refused." You keep your last life and your items and stay in the living
+world. Activation performs the same full
 medical reset as `/heal`, removing injuries, bleeding and status effects.
 
 BERSERK MAXIMUM lasts 15 minutes of online game time, with night vision, +8 attack
@@ -43,19 +64,23 @@ player entity, healing and restarting the server do not replenish lives.
 Only an actual death costs one life. Fainting, Last Stand, cardiac arrest and
 medical treatment do not. At 3/2/1 lives, acute stress stays at least 20/40/60%.
 
-At zero lives:
+## The last life
 
-- In singleplayer and LAN worlds, eliminated players remain spectators and can fly freely.
-- Dedicated servers: non-operators are permanently banned after the animation;
-  operators remain spectators. Disconnecting during the animation also applies
-  the ban and preserves elimination.
-- `/heal`, `/revivenow` and `/gamemode` do not restore lives. Operators can
-  explicitly revive players with the life commands or disable this mode.
+When the last life is spent, a cutscene shows your spirit leaving your body
+on the plain. You return to the Overworld and see the thought “I should have
+treasured life. Now I’m just a spirit.” Then you can fly freely. This works for
+non-operators on dedicated servers too. Rejoining resumes an interrupted scene.
+
+Spirits remain spectators until an operator grants at least one life or disables
+life mode. For example, `/modelifes add PlayerName 1` returns a spirit to their
+respawn point. The commands `/heal`, `/revivenow` and `/gamemode` cannot restore
+lives. Setting a living player's life count to zero turns them into a spirit
+immediately without causing another death or dropping items.
 
 The HUD shows hearts for starting amounts up to and including 10. Larger
 amounts show a heart and `+N`, where N is the remaining count. With an active
-Xaero minimap, placement follows its actual position and size. Death animations
-expand large counts into a scaled heart grid.
+Xaero minimap, placement follows its actual position and size. The life counter
+is hidden on the plain.
 
 ## Operator commands
 
@@ -63,20 +88,21 @@ expand large counts into a scaled heart grid.
 | --- | --- |
 | `/modelifes` | Open warnings and life selection |
 | `/modelifes status` | Show global settings |
-| `/modelifes off` | Disable, release eliminated players and remove this mode’s bans |
+| `/modelifes off` | Disable life mode and return all spirits to life |
 | `/modelifes set <players> <0–100>` | Set remaining lives |
 | `/modelifes add <players> <0–100>` | Add lives, capped at 100 |
 | `/modelifes remove <players> <0–100>` | Remove lives |
-| `/modelifes revive <players> <1–100>` | Restore lives, remove a life-mode ban and revive |
+| `/modelifes revive <players> <1–100>` | Set the life count and revive the player |
 
 Targets accept selectors such as `@a` or a known offline player’s name.
-Omit the target to affect yourself: `/modelifes add 2`, `/modelifes revive 3`.
-Server console commands must specify a target. To restore a banned player, use
+To change your own lives, use `/modelifes add 2` or `/modelifes revive 3`.
+Server console commands must specify a target, for example
 `/modelifes revive PlayerName 3`.
 
-Vanilla `/pardon PlayerName` permits rejoining and restores the starting life
-count on the next join. Life-mode commands only remove bans issued by this mode;
-unrelated administrator bans are preserved.
+Zero lives no longer triggers a ban. When an older world loads, the server
+removes only bans recorded by the life ledger that match the old Abjection
+source and reason. Administrator bans remain in effect. Vanilla `/pardon`
+does not grant lives.
 
 ## Last Stand
 
@@ -145,9 +171,7 @@ the server and the clients to sync the new examination data.
 
 ## In-game verification
 
-The user requested to perform gameplay testing themselves. Check the screens at
-your GUI scale, counts 1/3/10/11/100, removing extra hearts, the five-second
-confirmation timeout, the evasive final Yes, cancellation, concurrent operators,
-reconnecting/restarting, death animations and administrative recovery. Check
-dedicated and LAN separately, including offline recovery. Repeat a lethal injury
-after Last Stand adrenaline expires and after prolonged stable recovery.
+`AftermathClientGameTest` covers walking on the plain, both `keepInventory`
+settings, death at −100 mood, the cutscene and free flight. On a dedicated server
+the client disconnects and rejoins while walking, during the cutscene and after
+becoming a spirit.

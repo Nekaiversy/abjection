@@ -293,7 +293,9 @@ public final class ServerAftermathSystem {
         player.setLastClientInput(Input.EMPTY);
         var level=player.level().getServer().getLevel(session.dimension);
         if(atSpawn || level==null || AshPlain.contains(level)) {
-            var spawn=player.findRespawnPositionAndUseSpawnBlock(!session.hardcore,TeleportTransition.DO_NOTHING);
+            // An operator setting the life count to zero does not cause a death.
+            boolean consumeAnchor=!session.hardcore && session.corpseId!=-1;
+            var spawn=player.findRespawnPositionAndUseSpawnBlock(consumeAnchor,TeleportTransition.DO_NOTHING);
             move(player,spawn.newLevel(),spawn.position(),spawn.yRot(),spawn.xRot());
         } else move(player,level,session.anchor,session.yaw,0);
         SESSIONS.remove(player);

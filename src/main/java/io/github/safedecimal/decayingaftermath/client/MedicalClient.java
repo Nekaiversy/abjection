@@ -351,10 +351,12 @@ public final class MedicalClient {
                         || ClientMedicalState.snapshot().voluntarySleeping());
     }
     public static boolean blocksPause(Minecraft client) {
+        // During disconnect Minecraft clears the level *before* opening its
+        // saving screen. That screen must stay up while it removes the player.
+        if (client.level==null || client.player==null || client.gameMode==null) return false;
         if (AftermathClient.locked() || SelfHarmScreen.active() || SuicideClient.active()) return true;
-        return client.level!=null&&client.player!=null&&client.player.isAlive()
-                &&ClientMedicalState.received()
-                &&MedicalPausePolicy.blocked(ClientMedicalState.snapshot());
+        return client.player.isAlive() && ClientMedicalState.received()
+                && MedicalPausePolicy.blocked(ClientMedicalState.snapshot());
     }
     public static void pauseDenied() {pauseHintTicks=80;}
     public static void adminHealConfirmed() {clearPresentation();}
