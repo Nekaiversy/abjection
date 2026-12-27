@@ -9,6 +9,9 @@ import org.joml.Vector3d;
 /** Mutable solver state. No mutable object from a published pose is retained as working storage. */
 final class RagBone {
     final Segment source;
+    RagBone parent;
+    private record Attachment(RagBone owner, Vector3d offset, Quaterniond rotation) {}
+    private Attachment attachment;
     private Vec3 contactHalf;
     final Vector3d p, velocity, previous = new Vector3d(), spin = new Vector3d();
     final Quaterniond q, previousQ = new Quaterniond();
@@ -34,6 +37,22 @@ final class RagBone {
         extents();
     }
 
+    void attachTo(RagBone owner) {
+        Quaterniond inverse = owner.q.conjugate(new Quaterniond());
+        Vector3d offset = inverse.transform(p.sub(owner.p, new Vector3d()));
+        attachment = new Attachment(owner, offset, inverse.mul(q).normalize());
+    }
+
+    RagBone owner() { return attachment == null ? this : attachment.owner; }
+
+    void followOwner() {
+        if (attachment == null) return;
+        var owner = attachment.owner;
+        owner.q.transform(attachment.offset, p).add(owner.p);
+        q.set(owner.q).mul(attachment.rotation).normalize();
+        extents();
+    }
+
     static Vector3d vector(Vec3 v) { return new Vector3d(v.x, v.y, v.z); }
 
     static void cap(Vector3d value, double limit) {
@@ -49,10 +68,14 @@ final class RagBone {
                 source.half(), new Quaternionf(q));
     }
 
-    void begin(double dt) {
+    void savePose() {
         previous.set(p);
         previousQ.set(q);
         previousExtent.set(extent);
+    }
+
+    void begin(double dt) {
+        savePose();
         grounded = false;
         // Damping and gravity are expressed in Minecraft ticks, independently of the substep count.
         velocity.y += (-.08 + .105 * submerged) * dt;
@@ -111,11 +134,15 @@ final class RagBone {
     }
 
     /** Resolve the contact torque about the centre; flat contacts use the middle of the resting face. */
-    void tilt(double nx, double ny, double nz, double amount) {
-        Vec3 h = contactHalf;
-        lever.zero().fma(-Math.clamp(ax.dot(nx, ny, nz) / (.15 * h.x), -1, 1), ax)
-                .fma(-Math.clamp(ay.dot(nx, ny, nz) / (.15 * h.y), -1, 1), ay)
-                .fma(-Math.clamp(az.dot(nx, ny, nz) / (.15 * h.z), -1, 1), az);
+    void tilt(RagBone collider, double nx, double ny, double nz, double amount) {
+        Vec3 h = collider.contactHalf;
+        var x = collider.ax;
+        var y = collider.ay;
+        var z = collider.az;
+        lever.set(collider.p).sub(p)
+                .fma(-Math.clamp(x.dot(nx, ny, nz) / (.15 * h.x), -1, 1), x)
+                .fma(-Math.clamp(y.dot(nx, ny, nz) / (.15 * h.y), -1, 1), y)
+                .fma(-Math.clamp(z.dot(nx, ny, nz) / (.15 * h.z), -1, 1), z);
         lever.cross(nx, ny, nz, torque);
         double strength = Math.min(amount, .06) * invInertia / (invMass + invInertia * torque.lengthSquared());
         rotate(torque, strength);

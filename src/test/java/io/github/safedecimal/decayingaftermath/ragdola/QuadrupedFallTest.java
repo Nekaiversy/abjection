@@ -68,6 +68,26 @@ class QuadrupedFallTest {
         }
     }
 
+    @Test void rollStartsEvenWhenTheNativeTorsoCubeIsBakedSideways() {
+        var rig = pig(false, .6f);
+        var torso = rig.getFirst();
+        var h = torso.half();
+        rig.set(0, new Segment("/body", TORSO, -1, torso.center(), new Vec3(h.x, h.z, h.y),
+                new Quaternionf(torso.rotation()).rotateX((float)Math.PI / 2)));
+        var body = new RagPhysics(rig, Vec3.ZERO);
+        body.collapseQuadruped(null, 0);
+        var terrain = floor();
+        var start = body.segments().getFirst();
+        var left = start.rotate(Vec3.X_AXIS);
+        var up = start.unrotate(Vec3.Y_AXIS);
+        double roll = 0;
+        for (int tick = 0; tick < 30; tick++) {
+            body.solve(terrain, null, List.of(), false);
+            roll = Math.max(roll, body.segments().getFirst().rotate(up).dot(left));
+        }
+        assertTrue(roll > .65, "Expected a sideways fall, roll=" + roll);
+    }
+
     private static void checkFall(RagPhysics body, boolean reduced, int side) {
         var terrain = floor();
         var initial = body.segments().getFirst();

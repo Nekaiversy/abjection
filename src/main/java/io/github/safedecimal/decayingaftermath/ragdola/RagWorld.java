@@ -480,7 +480,11 @@ public final class RagWorld {
         if(!full&&frame.changes().isEmpty())return;
         var parts=full?new ArrayList<Segment>():new ArrayList<>(b.segments());
         for(var c:frame.changes()) {
-            if(full){if(c.index()!=parts.size())return;parts.add(c.value());}
+            if(full){
+                int index=parts.size(), parent=c.value().parent();
+                if(c.index()!=index || (index==0 ? parent!=-1 : parent<0 || parent>=index))return;
+                parts.add(c.value());
+            }
             else {
                 if(c.index()>=parts.size())return;
                 Segment old=parts.get(c.index());

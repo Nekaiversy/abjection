@@ -54,12 +54,16 @@ final class RagTerrain {
     // A crouched foot can start below the floor, even entirely inside a single layer of snow.
     // Seat it from above before the first sweep, without adding velocity or climbing a wall.
     void seat(RagBone b, double feetY) {
+        var owner = b.owner();
+        b.followOwner();
         var p = b.p;
         var r = b.extent;
         for (var box : boxes) {
             if (box.maxY > feetY + .125 + SKIN || box.maxY <= p.y - r.y || box.minY >= p.y + r.y) continue;
-            if (p.x + r.x > box.minX && p.x - r.x < box.maxX && p.z + r.z > box.minZ && p.z - r.z < box.maxZ)
-                p.y = box.maxY + r.y + SKIN;
+            if (p.x + r.x > box.minX && p.x - r.x < box.maxX && p.z + r.z > box.minZ && p.z - r.z < box.maxZ) {
+                owner.p.y += box.maxY + r.y + SKIN - p.y;
+                b.followOwner();
+            }
         }
     }
 
@@ -102,6 +106,8 @@ final class RagTerrain {
     }
 
     void project(RagBone b, boolean torque) {
+        var owner = b.owner();
+        b.followOwner();
         Vector3d p = b.p, r = b.extent, start = b.previous, h = b.previousExtent;
         for (int i = 0; i < boxes.size(); i++) {
             AABB v = boxes.get(i);
@@ -131,20 +137,24 @@ final class RagTerrain {
                 case 3 -> v.maxZ - p.z + r.z;
                 default -> p.z + r.z - v.minZ;
             };
-            if (torque && penetration > SKIN)
-                b.tilt(face == 1 ? 1 : face == -1 ? -1 : 0, face == 2 ? 1 : face == -2 ? -1 : 0,
+            if (torque && penetration > SKIN) {
+                owner.tilt(b, face == 1 ? 1 : face == -1 ? -1 : 0, face == 2 ? 1 : face == -2 ? -1 : 0,
                         face == 3 ? 1 : face == -3 ? -1 : 0, penetration);
-            switch (face) {
-                case 1 -> p.x = v.maxX + r.x + SKIN;
-                case -1 -> p.x = v.minX - r.x - SKIN;
-                case 2 -> {
-                    p.y = v.maxY + r.y + SKIN;
-                    b.grounded = true;
-                }
-                case -2 -> p.y = v.minY - r.y - SKIN;
-                case 3 -> p.z = v.maxZ + r.z + SKIN;
-                case -3 -> p.z = v.minZ - r.z - SKIN;
+                b.followOwner();
             }
+            // A collider can be offset from the bone. Move their shared physical body.
+            switch (face) {
+                case 1 -> owner.p.x += v.maxX + r.x + SKIN - p.x;
+                case -1 -> owner.p.x += v.minX - r.x - SKIN - p.x;
+                case 2 -> {
+                    owner.p.y += v.maxY + r.y + SKIN - p.y;
+                    owner.grounded = true;
+                }
+                case -2 -> owner.p.y += v.minY - r.y - SKIN - p.y;
+                case 3 -> owner.p.z += v.maxZ + r.z + SKIN - p.z;
+                case -3 -> owner.p.z += v.minZ - r.z - SKIN - p.z;
+            }
+            b.followOwner();
         }
     }
 }
