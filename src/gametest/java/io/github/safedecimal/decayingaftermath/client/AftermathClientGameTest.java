@@ -367,9 +367,11 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
         try(var server=context.worldBuilder().createServer(properties)) {
             int remaining;
             UUID id;
+            String name;
             try(var connection=server.connect()) {
                 context.waitFor(c->c.player!=null && c.gui.screen()==null && ClientMedicalState.received());
                 id=server.computeOnServer(s->player(s).getUUID());
+                name=server.computeOnServer(s->player(s).getPlainTextName());
                 server.runOnServer(s->{
                     var p=player(s);
                     p.setGameMode(GameType.SURVIVAL);
@@ -450,11 +452,31 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 });
                 server.runCommand("modelifes set @a 0");
                 awaitPhase(context,Phase.SPIRIT);
+                server.runOnServer(s->{
+                    checkAnchor(s,2);
+                    check(player(s).getInventory().isEmpty() && player(s).totalExperience==0,"Spirit reserve exposed");
+                });
+            }
+            betweenConnections(server);
+            server.runCommand("modelifes add "+name+" 1");
+            try(var connection=server.connect()) {
+                awaitPhase(context,Phase.INACTIVE,Level.NETHER);
+                context.waitFor(c->c.player.totalExperience==91 && c.player.getInventory().getItem(0).getCount()==19,160);
+                server.runOnServer(s->{
+                    var p=player(s);
+                    checkAnchor(s,2);
+                    check(p.getUUID().equals(id) && !ServerLifeSystem.exhausted(p) && p.gameMode()==GameType.SURVIVAL
+                            && ANCHOR.closerToCenterThan(p.position(),3) && p.totalExperience==91
+                            && p.getInventory().getItem(0).is(Items.GOLD_INGOT) && p.getInventory().getItem(0).getCount()==19,
+                            "Offline life grant did not restore the original player, game mode and reserve");
+                });
+                server.runCommand("modelifes set @a 0");
+                awaitPhase(context,Phase.SPIRIT);
                 server.runCommand("modelifes off");
                 awaitPhase(context,Phase.INACTIVE,Level.NETHER);
                 server.runOnServer(s->checkAnchor(s,2));
             }
-            System.out.println("ABJECTION_AFTERLIFE_REJOIN_PASS dedicated walk, departure, spirit, non-op rejoin, one restored reserve, Nether anchor charged once");
+            System.out.println("ABJECTION_AFTERLIFE_REJOIN_PASS dedicated walk, departure, spirit, non-op rejoin, online and offline grants, Nether anchor charged once");
         } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
     }
 }

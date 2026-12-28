@@ -179,7 +179,10 @@ public final class ServerAftermathSystem {
             ServerPlayer player=respawn(old,session);
             boolean exhausted=ServerLifeSystem.exhausted(player);
             if(session.phase.finalLife() && !exhausted) {
-                finish(player,session,true);
+                // The life ledger processes offline grants and mode shutdowns on
+                // the first tick back. Let it restore the saved game mode and
+                // reserve together, without running a second medical reset.
+                if(!ServerLifeSystem.hasPendingRelease(player)) finish(player,session,true);
                 continue;
             }
             if(session.phase==Phase.WALK && exhausted) {

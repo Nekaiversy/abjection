@@ -77,7 +77,8 @@ non-operators on dedicated servers too. Rejoining resumes an interrupted scene.
 
 Spirits remain spectators until an operator grants at least one life or disables
 life mode. For example, `/modelifes add PlayerName 1` returns a spirit to their
-respawn point. The commands `/heal`, `/revivenow` and `/gamemode` cannot restore
+respawn point. If the player is offline, the grant takes effect when they
+next join. The commands `/heal`, `/revivenow` and `/gamemode` cannot restore
 lives. Setting a living player's life count to zero turns them into a spirit
 immediately without causing another death or dropping items.
 

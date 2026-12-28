@@ -62,6 +62,9 @@ public final class ServerLifeSystem {
         var d = world(server(p)).data; return d.enabled && d.player(p.getUUID()).remaining == 0;
     }
     public static boolean enabled(MinecraftServer server) { return world(server).data.enabled; }
+    static boolean hasPendingRelease(ServerPlayer player) {
+        return world(server(player)).data.released.containsKey(player.getUUID());
+    }
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(LifeStatePayload.TYPE,LifeStatePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(LifeChoicePayload.TYPE,LifeChoicePayload.CODEC);
