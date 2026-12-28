@@ -11,6 +11,12 @@ public final class MedicalCompatMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (targetClassName.equals("com.tacz.guns.entity.EntityKineticBullet")
+                || targetClassName.equals("com.tacz.guns.util.EntityUtil")
+                || targetClassName.equals("com.tacz.guns.resource.pojo.data.gun.GunData"))
+            return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("tacz");
+        if (targetClassName.equals("snownee.jade.addon.vanilla.EntityHealthAndArmorProvider$Client"))
+            return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("jade");
         return (targetClassName.equals("com.raiiiden.cruor.network.CruorNetwork")
                 || targetClassName.equals("com.raiiiden.cruor.client.body.BodyBlood"))
                 && OptionalMedicalCompatibility.cruorSupported();

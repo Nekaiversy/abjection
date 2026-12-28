@@ -64,8 +64,7 @@ final class RagBone {
     }
 
     Segment snapshot() {
-        return new Segment(source.name(), source.part(), source.parent(), new Vec3(p.x, p.y, p.z),
-                source.half(), new Quaternionf(q));
+        return source.moved(new Vec3(p.x, p.y, p.z),new Quaternionf(q));
     }
 
     void savePose() {

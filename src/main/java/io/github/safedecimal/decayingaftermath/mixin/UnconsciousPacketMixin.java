@@ -17,6 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class UnconsciousPacketMixin {
     @Shadow public ServerPlayer player;
 
+    @Inject(method={"handleContainerClick","handlePlaceRecipe","handleSetCreativeModeSlot"},
+            at=@At(value="INVOKE",target="Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+                    shift=At.Shift.AFTER),cancellable=true)
+    private void abjection$afterlifeHasNoStorage(CallbackInfo ci) {
+        if(ServerAftermathSystem.active(player)) ci.cancel();
+    }
+
     @Inject(method="handleTeleportToEntityPacket",at=@At(value="INVOKE",
             target="Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
             shift=At.Shift.AFTER),cancellable=true)

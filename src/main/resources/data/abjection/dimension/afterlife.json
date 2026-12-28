@@ -1,0 +1,7 @@
+{
+  "type": "abjection:afterlife",
+  "generator": {
+    "type": "abjection:ash_plain",
+    "biome": "abjection:ash_plain"
+  }
+}

@@ -5,10 +5,14 @@
   "plugin": "io.github.safedecimal.decayingaftermath.compat.MedicalCompatMixinPlugin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "CruorNetworkCompatMixin"
+    "CruorNetworkCompatMixin",
+    "TaczHandlingMixin",
+    "TaczRayMixin",
+    "TaczBulletMixin"
   ],
   "client": [
-    "CruorBodyBloodCompatMixin"
+    "CruorBodyBloodCompatMixin",
+    "JadeHealthMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -102,8 +102,8 @@ public final class RagPlayerMesh {
             matrix.rotate(s.rotation());
             float scale=(float)(32*s.half().y/piece.height);
             matrix.scale(scale,-scale,-scale);
-            pass.part(piece.skin,texture,-1);
-            if(piece.layers.visible(draw.look().mounts()))pass.part(piece.overlay,texture,-1);
+            pass.part(piece.skin,texture,draw.tint());
+            if(piece.layers.visible(draw.look().mounts()))pass.part(piece.overlay,texture,draw.tint());
             pass.care(piece,part,slim);
             if(piece.layers.leggings())pass.armor(piece.leggings,EquipmentSlot.LEGS);
             if(piece.layers.armor()!=null)pass.armor(piece.armor,piece.layers.armor());

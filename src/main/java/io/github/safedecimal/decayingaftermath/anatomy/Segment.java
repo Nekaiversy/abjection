@@ -6,7 +6,30 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /** An oriented box. Distances in blocks, local axes left, up and forward. Treat rotations as read-only. */
-public record Segment(String name, BodyPart part, int parent, Vec3 center, Vec3 half, Quaternionf rotation) {
+public record Segment(String name, BodyPart part, int parent, Vec3 center, Vec3 half, Quaternionf rotation, Slice slice) {
+    /** Interval on the original cube from its top (0) to bottom (16), including repeat cuts. */
+    public record Slice(int start,int end) {
+        public static final Slice FULL=new Slice(0,16);
+        public Slice {
+            if (start<0 || start>=end || end>16) throw new IllegalArgumentException("Invalid limb interval");
+        }
+    }
+    public Segment(String name,BodyPart part,int parent,Vec3 center,Vec3 half,Quaternionf rotation) {
+        this(name,part,parent,center,half,rotation,Slice.FULL);
+    }
+    public Segment moved(Vec3 point, Quaternionf orientation) {
+        return new Segment(name,part,parent,point,half,orientation,slice);
+    }
+    public Segment reparent(int index) {
+        return new Segment(name,part,index,center,half,rotation,slice);
+    }
+    public Segment crop(int start,int end) {
+        if (start<slice.start || end>slice.end) throw new IllegalArgumentException("Cut outside limb");
+        if (slice.start==start && slice.end==end) return this;
+        double unit=half.y/(slice.end-slice.start);
+        Vec3 point=toWorld(new Vec3(0,(slice.start+slice.end-start-end)*unit,0));
+        return new Segment(name,part,parent,point,new Vec3(half.x,(end-start)*unit,half.z),rotation,new Slice(start,end));
+    }
     public Vec3 toWorld(Vec3 local) { return center.add(rotate(local)); }
     public Vec3 toLocal(Vec3 world) { return unrotate(world.subtract(center)); }
     public Vec3 rotate(Vec3 dir) { return transform(rotation, dir, 1); }

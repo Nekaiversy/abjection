@@ -67,7 +67,7 @@ public final class BodyModel {
     private boolean lastStandingSpent, faintRecovered, lastStandingRecovery;
     private boolean voluntarySleeping;
     private int voluntarySleepTicks;
-    private boolean headBlownOff;
+    private int hiddenPoseParts;
     private CharacterProfile profile = CharacterProfile.DEFAULT;
     private int discoveredChemRecipes = ChemicalRecipeBook.STARTER_MASK;
     private boolean inLavaNow;
@@ -98,7 +98,7 @@ public final class BodyModel {
         brainHealth=1;
         lastStandingTicks = wakeTicks = stableTicks = cardiacTicks = 0; lastStandingSpent = lastStandingRecovery = false;
         lastStandingBoostTicks = 0; dyingTicks = -1; faintRecovered = false;
-        voluntarySleeping = false; voluntarySleepTicks = 0; headBlownOff = false;
+        voluntarySleeping = false; voluntarySleepTicks = 0; hiddenPoseParts = 0;
         inLavaNow = false; lastEnvironment = BodyEnvironment.temperate(false, false);
         pendingThoughts.clear();
         heatThoughtCooldown = 0;
@@ -187,15 +187,13 @@ public final class BodyModel {
             evaluateAndAlign(false);
             return;
         }
-        integrity[i] = unit(integrity[i] - amount * kind.tissue);
+        damageSurface(i, amount, kind);
         survival.organs().trauma(part,amount,kind,region);
         survival.organs().constrainMuscle(part,integrity[i]);
         // Scalp cuts are not brain injury; catastrophic/Last Standing entry keeps its mechanism.
         if(part==BodyPart.HEAD&&integrity[i]>.22f
                 &&(kind==DamageKind.BLUNT||kind==DamageKind.FALL_IMPACT||kind==DamageKind.EXPLOSION||kind==DamageKind.PUNCTURE))
             brainHealth=unit(brainHealth-amount*.006f);
-        localPain[i] = unit(localPain[i] + amount * kind.pain);
-        if (kind.opensSkin) { openWounds[i]=true; infectionAgeTicks[i]=0; }
         if (kind==DamageKind.BURN || kind==DamageKind.CHEMICAL) {
             burns[i]=unit(burns[i]+amount*.025f);
             if (burns[i]>.3f) openWounds[i]=true;
@@ -206,13 +204,6 @@ public final class BodyModel {
         if (kind==DamageKind.PUNCTURE && amount>=4) {
             foreignBodies[i]=true;
             if (part==BodyPart.TORSO) internalBleeding[i]=unit(internalBleeding[i]+amount*.004f);
-        }
-        // A new hit can disturb a dressing but does not silently remove an applied tourniquet.
-        BleedProfile wound = BleedProfile.fromImpact(kind, amount);
-        if (tourniquet[i]) suppressedBleeding[i] = suppressedBleeding[i].add(wound);
-        else {
-            bleeding[i] = bleeding[i].add(wound);
-            if (bandaged[i]) bleeding[i] = bleeding[i].scale(.7f);
         }
         boolean breaksBone=kind.fractures&&part.isLimb()&&(amount>=8||amount>=4&&integrity[i]<=.45f);
         if (breaksBone) {
@@ -226,8 +217,6 @@ public final class BodyModel {
             dislocated[i]=true;dislocationHealing[i]=0;
             localPain[i]=unit(localPain[i]+.35f);
         }
-        faintRecovered = false; // A new injury may cause a new faint, unlike an unchanged wound.
-        voluntarySleeping = false; voluntarySleepTicks = 0;
         survival.mental().onTrauma(amount);
         if (amount >= 7f) {
             recordComplication(survival.mental().evaluateTraumaComplication(
@@ -238,26 +227,29 @@ public final class BodyModel {
         evaluateAndAlign(false);
     }
 
-    /** Self-harm inflicts real cut damage/pain/bleeding while numbing emotional distress. */
-    public void applySelfHarm(BodyPart part, float physicalDamage, float mentalRelief) {
+    /** Apply a surface injury without modelling a deep impact, fracture or organ trauma. */
+    public boolean surfaceInjury(BodyPart part, float amount, DamageKind kind) {
         Objects.requireNonNull(part, "part");
-        if (mode == Mode.DEAD || !Float.isFinite(physicalDamage) || physicalDamage <= 0) return;
-        float amount = Math.min(physicalDamage, 100);
-        int i = part.ordinal();
-        integrity[i] = unit(integrity[i] - amount * DamageKind.CUT.tissue);
-        localPain[i] = unit(localPain[i] + amount * DamageKind.CUT.pain);
-        openWounds[i] = true;
-        infectionAgeTicks[i] = 0;
-        BleedProfile wound = BleedProfile.fromImpact(DamageKind.CUT, amount);
+        Objects.requireNonNull(kind, "kind");
+        if (mode == Mode.DEAD || !Float.isFinite(amount) || amount <= 0 || amputated[part.ordinal()]) return false;
+        damageSurface(part.ordinal(), Math.min(amount, 100), kind);
+        evaluateAndAlign(false);
+        return true;
+    }
+
+    private void damageSurface(int i, float amount, DamageKind kind) {
+        integrity[i] = unit(integrity[i] - amount * kind.tissue);
+        localPain[i] = unit(localPain[i] + amount * kind.pain);
+        if (kind.opensSkin) { openWounds[i]=true; infectionAgeTicks[i]=0; }
+        // A new hit can disturb a dressing but does not silently remove an applied tourniquet.
+        BleedProfile wound = BleedProfile.fromImpact(kind, amount);
         if (tourniquet[i]) suppressedBleeding[i] = suppressedBleeding[i].add(wound);
         else {
             bleeding[i] = bleeding[i].add(wound);
             if (bandaged[i]) bleeding[i] = bleeding[i].scale(.7f);
         }
-        faintRecovered = false;
+        faintRecovered = false; // A new injury may cause a new faint, unlike an unchanged wound.
         voluntarySleeping = false; voluntarySleepTicks = 0;
-        survival.mental().onSelfHarm(mentalRelief);
-        evaluateAndAlign(false);
     }
 
     /** Undead/spider bites contaminate unprotected open wounds. */
@@ -917,11 +909,28 @@ public final class BodyModel {
         return true;
     }
 
+    /** Only a newly detached length takes a share of the current circulating reserve. */
+    public float transferLimbBlood(BodyPart part,int before,int keep) {
+        if (!part.isLimb() || keep<0 || before>3 || before<=keep || limbs[part.ordinal()].retained()!=keep) return 0;
+        float length=(LimbState.length(before)-LimbState.length(keep))/12f;
+        float moved=survival.loseBlood(blood*length*(part.isLeg()?.065f:.035f));
+        blood=survival.bloodVolume();
+        evaluateAndAlign(false);
+        return moved;
+    }
+
     /** Explicit lethal sources such as void/kill; ordinary attacks use damage(). */
     public void kill() { mode = Mode.DEAD; bpm = 0; wakeTicks = lastStandingTicks = cardiacTicks = cprSupportTicks = 0; dyingTicks = 0; lastStandingRecovery = false; }
 
-    public boolean headBlownOff() { return headBlownOff; }
-    public void setHeadBlownOff(boolean value) { this.headBlownOff = value; }
+    /** Temporary pose changes do not alter saved wounds, movement or the medical snapshot. */
+    public void hideInPose(BodyPart part) {
+        hiddenPoseParts |= 1 << part.ordinal();
+    }
+
+    public LimbState posePart(BodyPart part) {
+        int i = part.ordinal();
+        return (hiddenPoseParts & (1 << i)) == 0 ? limbs[i] : LimbState.ABSENT;
+    }
 
     public Mode mode() { return mode; }
     public SurvivalModel survival() { return survival; }

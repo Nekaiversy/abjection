@@ -15,7 +15,7 @@ import org.joml.Quaternionf;
 
 /** Geometry and appearance travel once. Further packets contain only changed segment transforms. */
 record RagFrame(Identifier dimension,int id,int ttl,long tick,RagBody.Appearance look,List<Change> changes) implements CustomPacketPayload {
-    static final Type<RagFrame> TYPE=new Type<>(Identifier.fromNamespaceAndPath("abjection","ragdola_v2"));
+    static final Type<RagFrame> TYPE=new Type<>(Identifier.fromNamespaceAndPath("abjection","ragdola_v3"));
     static final StreamCodec<RegistryFriendlyByteBuf,RagFrame> CODEC=CustomPacketPayload.codec(RagFrame::write,RagFrame::read);
     @Override public Type<RagFrame> type(){return TYPE;}
     record Change(int index, Segment value) {}
@@ -53,6 +53,7 @@ record RagFrame(Identifier dimension,int id,int ttl,long tick,RagBody.Appearance
             b.writeVarInt(c.index);
             if(look!=null) {
                 b.writeUtf(s.name(),96);b.writeEnum(s.part());b.writeVarInt(s.parent()+1);
+                b.writeByte(s.slice().start());b.writeByte(s.slice().end());
                 b.writeFloat((float)s.half().x);b.writeFloat((float)s.half().y);b.writeFloat((float)s.half().z);
             }
             Vec3 d=s.center().subtract(origin);
@@ -90,13 +91,15 @@ record RagFrame(Identifier dimension,int id,int ttl,long tick,RagBody.Appearance
             for(int i=0;i<n;i++) {
                 int index=count(b,255);
                 String name="";BodyPart part=BodyPart.TORSO;int parent=-1;Vec3 half=Vec3.ZERO;
+                Segment.Slice slice=Segment.Slice.FULL;
                 if(look!=null) {
                     name=b.readUtf(96);part=b.readEnum(BodyPart.class);parent=b.readVarInt()-1;
+                    slice=new Segment.Slice(b.readUnsignedByte(),b.readUnsignedByte());
                     half=new Vec3(b.readFloat(),b.readFloat(),b.readFloat());
                 }
                 Vec3 center=origin.add(unzig(b.readVarInt()),unzig(b.readVarInt()),unzig(b.readVarInt()));
                 var q=new Quaternionf(b.readShort(),b.readShort(),b.readShort(),b.readShort()).normalize();
-                edits.add(new Change(index,new Segment(name,part,parent,center,half,q)));
+                edits.add(new Change(index,new Segment(name,part,parent,center,half,q,slice)));
             }
         }
         return new RagFrame(dimension,id,ttl,tick,look,edits);

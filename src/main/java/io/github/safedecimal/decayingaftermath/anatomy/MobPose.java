@@ -29,7 +29,11 @@ final class MobPose {
     static List<Segment> build(LivingEntity entity,float partial) {
         var pose = new MobPose(entity,partial);
         pose.build();
-        return List.copyOf(pose.bones);
+        var parts=List.copyOf(pose.bones);
+        if (!MobInjuries.injured(entity)) return parts;
+        return MobPosture.apply(parts,MobInjuries.state(entity),pose.origin,pose.frame,
+                entity.level().getGameTime(),entity.tickCount+partial,pose.step,
+                entity.getDeltaMovement().horizontalDistanceSqr()>.00001 || entity.walkAnimation.speed(partial)>.005);
     }
 
     private MobPose(LivingEntity entity,float partial) {
@@ -57,6 +61,7 @@ final class MobPose {
         if (!nativeModel.isEmpty()) {
             var gait = switch (id) {
                 case "cow", "mooshroom", "pig", "sheep" -> ModelRig.Gait.QUADRUPED;
+                case "villager", "wandering_trader", "witch" -> ModelRig.Gait.VILLAGER;
                 case "warden" -> ModelRig.Gait.WARDEN;
                 default -> ModelRig.Gait.GENERIC;
             };
@@ -65,7 +70,8 @@ final class MobPose {
             float walkSpeed = entity.isPassenger() ? 0 : entity.walkAnimation.speed(partial);
             var motion = new ModelRig.Motion(headYawOffset, headPitch, headDrop,
                     entity.walkAnimation.position(partial), walkSpeed, entity.tickCount + partial);
-            bones.addAll(ModelRig.segments(origin, nativeModel, frame, entity.getScale(), gait, motion));
+            bones.addAll(ModelRig.segments(origin, nativeModel, frame, entity.getScale(), gait, motion,
+                    AquaticPose.sample(entity, id, partial)));
             if (!bones.isEmpty()) return;
         }
         var profile = Profiles.of(entity);

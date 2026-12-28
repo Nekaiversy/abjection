@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import static io.github.safedecimal.decayingaftermath.client.MinecraftBodyLayout.Box;
 import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.BACK;
 import static io.github.safedecimal.decayingaftermath.server.ServerBriefcases.LEFT;
@@ -63,6 +64,21 @@ record FieldLayout(float scale, int left, int top) {
             case RIGHT_LEG -> new Box(CENTER-24,135,24,72);
             case LEFT_LEG -> new Box(CENTER,135,24,72);
         };
+    }
+    static Box visibleBox(BodyPart part, boolean slim, BodySnapshot body) {
+        var full = box(part,slim);
+        if (!part.isLimb()) return full;
+        var limb = body.part(part).limb();
+        // Six GUI units per skin pixel. A fully removed limb still has a
+        // shoulder/hip target for treating the stump.
+        int height = limb.retained()==0 ? 18 : full.height()*limb.length()/12;
+        return new Box(full.x(),full.y(),full.width(),height);
+    }
+    static BodyPart inspectAt(double x,double y,boolean slim,BodySnapshot body) {
+        var label = labelAt(x,y);
+        if (label!=null) return label;
+        var part = part(x,y,slim);
+        return part!=null && visibleBox(part,slim,body).contains(x,y) ? part : null;
     }
     static Box callout(BodyPart part) {
         return switch(part) {

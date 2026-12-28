@@ -22,6 +22,7 @@ public final class CoopPatientScreen extends Screen {
     private static CoopCareNetwork.State state;
     private static int staleTicks;
     private final ProcedureCursor cursor=new ProcedureCursor();
+    private PatientField field;
     private float scale;
     private int ox,oy,sourceSlot=-1;
     private boolean carrying,draggedSupply;
@@ -69,13 +70,18 @@ public final class CoopPatientScreen extends Screen {
         if(state!=null&&ClientPlayNetworking.canSend(CoopCareNetwork.Control.TYPE))
             ClientPlayNetworking.send(new CoopCareNetwork.Control(state.session(),control));
     }
-    private static AbstractClientPlayer patient() {
+    static AbstractClientPlayer patient() {
         var client=Minecraft.getInstance();
         return state!=null&&client.level!=null&&client.level.getEntity(state.entityId()) instanceof AbstractClientPlayer p?p:null;
     }
     public static PlayerSkin patientSkin(){var patient=patient();return patient==null?null:patient.getSkin();}
     public static String patientName(){return state==null?"":state.name();}
     @Override protected void init() {
+        field=BackpackClient.oldInventory()?null:new PatientField(width,height);
+        if(field!=null) {
+            scale=field.view.scale();ox=field.view.left();oy=field.view.top();
+            return;
+        }
         var view=CoopPatientLayout.forScreen(width,height);
         scale=view.scale();ox=view.x();oy=view.y();
     }
@@ -90,11 +96,47 @@ public final class CoopPatientScreen extends Screen {
     private double localX(double x){return (x-ox)/scale;}
     private double localY(double y){return (y-oy)/scale;}
     @Override public void extractBackground(GuiGraphicsExtractor g) {
-        int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();extractTransparentBackground(g);}
+        if(field!=null)FieldArt.backdrop(g,width,height);
+        else extractTransparentBackground(g);
+    }
+    private void extractField(GuiGraphicsExtractor g,double x,double y,BodySnapshot body) {
+        var menu=minecraft.player.inventoryMenu;
+        int hover=supplyAt(x,y);
+        field.begin(g,x,y,selected,!carrying,false);
+        PatientField.button(g,PatientField.INVENTORY,"abjection.coop.inventory",allowed(CoopPermission.INVENTORY_VIEW),x,y);
+        PatientField.button(g,PatientField.CPR,"abjection.coop.cpr",allowed(CoopPermission.CPR)&&body.cardiacArrest(),x,y);
+        PatientField.button(g,PatientField.TOURNIQUET,"abjection.coop.remove_tourniquet",
+                allowed(CoopPermission.REMOVE_TOURNIQUET)&&body.part(selected).tourniquet(),x,y);
+        PatientField.button(g,PatientField.SPLINT,"abjection.coop.remove_splint",
+                allowed(CoopPermission.REMOVE_SPLINT)&&body.part(selected).splinted(),x,y);
+        PatientField.button(g,PatientField.APPLY,"abjection.coop.apply",canUseSelected(),x,y);
+        if(sourceSlot>=0) FieldAnatomy.fit(g,font,menu.getSlot(sourceSlot).getItem().getHoverName().getString(),
+                420,129,165,FieldArt.TEXT);
+        for(int id=9;id<36;id++) {
+            if(!menu.getSlot(id).isActive())continue;
+            var slot=PatientField.supply(id);
+            FieldArt.tile(g,slot.x()-1,slot.y()-1,18,id==hover||id==sourceSlot?1:0);
+            if(carrying&&sourceSlot==id)continue;
+            var item=menu.getSlot(id).getItem();
+            g.item(item,slot.x(),slot.y());g.itemDecorations(font,item,slot.x(),slot.y());
+            MedicalSupplyOverlay.extract(g,item,slot.x(),slot.y());
+        }
+        Hotbar3dRenderer.draw(g,FieldLayout.CENTER,FieldLayout.HOTBAR,FieldLayout.STEP,hover,carrying?sourceSlot:-1);
+        g.pose().popMatrix();
+        int mx=g.mouseX(),my=g.mouseY();
+        if(carrying&&sourceSlot>=0)g.item(menu.getSlot(sourceSlot).getItem(),mx-8,my-8);
+        else if(hover>=0&&menu.getSlot(hover).hasItem())g.setTooltipForNextFrame(font,menu.getSlot(hover).getItem(),mx,my);
+        MedicalPanelRenderer.extractTooltip(g,field.view.monitor(),mx,my);
+    }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         int mx=g.mouseX(), my=g.mouseY(); float partial=g.partialTicks();
         if(state==null||minecraft.player==null)return;
         double x=localX(mx),y=localY(my);BodySnapshot body=state.body();
+        if(field!=null) {
+            if(sourceSlot>=0&&(!minecraft.player.inventoryMenu.getSlot(sourceSlot).isActive()
+                    ||!minecraft.player.inventoryMenu.getSlot(sourceSlot).hasItem())){sourceSlot=-1;carrying=false;}
+            extractField(g,x,y,body);return;
+        }
         extractPatientMonitor(g,CoopPatientLayout.forScreen(width,height));
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
         MedicalInventoryAppearance.body(g,font,body,patientSkin(),selected,x,y);
@@ -168,7 +210,8 @@ public final class CoopPatientScreen extends Screen {
         g.centeredText(font,text,x+w/2,y+7,enabled?0xFFE7E7E7:0xFF646464);
     }
     private static boolean inside(double x,double y,int bx,int by,int w,int h){return x>=bx&&x<bx+w&&y>=by&&y<by+h;}
-    private static int supplyAt(double x,double y) {
+    private int supplyAt(double x,double y) {
+        if(field!=null)return PatientField.supplyAt(x,y);
         for(int slot=9;slot<45;slot++) {
             var pos=MedicalInventoryLayout.slot(slot);
             if(inside(x,y,pos.x()-1,pos.y()-1,18,18))return slot;
@@ -176,7 +219,7 @@ public final class CoopPatientScreen extends Screen {
         return -1;
     }
     private boolean canUseSelected() {
-        if(minecraft.player==null||sourceSlot<0)return false;
+        if(minecraft.player==null||sourceSlot<0||!minecraft.player.inventoryMenu.getSlot(sourceSlot).isActive())return false;
         ItemStack item=minecraft.player.inventoryMenu.getSlot(sourceSlot).getItem();
         if(item.getItem() instanceof DefibrillatorItem d)return selected==BodyPart.TORSO&&allowed(d.automatic()?CoopPermission.AED:CoopPermission.MANUAL_DEFIB);
         TreatmentKind kind=MedicalItems.isAmputationTool(item)?TreatmentKind.AMPUTATION:MedicalItems.treatment(item);
@@ -195,12 +238,19 @@ public final class CoopPatientScreen extends Screen {
         TreatmentKind kind=MedicalItems.isAmputationTool(item)?TreatmentKind.AMPUTATION:MedicalItems.treatment(item);
         minecraft.gui.setScreen(new MedicalProcedureScreen(this,sourceSlot,selected,kind));
     }
+    private BodyPart patientPart(double x,double y) {
+        return field!=null?field.pointed(x,y):MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->snapshot().part(p).amputated());
+    }
+    private boolean clickedControl(double x,double y,int legacyY,MinecraftBodyLayout.Box button) {
+        return field!=null?button.contains(x,y):inside(x,y,CoopPatientLayout.SIDE_X,legacyY,CoopPatientLayout.SIDE_WIDTH,22);
+    }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
         if(event.button()!=SDLMouse.SDL_BUTTON_LEFT||state==null)return super.mouseClicked(event,doubleClick);
         double x=localX(event.x()),y=localY(event.y());
         int supply=supplyAt(x,y);
         if(supply>=0){sourceSlot=supply;carrying=!minecraft.player.inventoryMenu.getSlot(supply).getItem().isEmpty();draggedSupply=false;pressX=x;pressY=y;return true;}
-        BodyPart part=MinecraftBodyLayout.partAt(x,y,MedicalInventoryAppearance.slim(patientSkin()),p->snapshot().part(p).amputated());
+        if(field!=null&&FieldLayout.TURN.contains(x,y)){field.rotate();return true;}
+        BodyPart part=patientPart(x,y);
         if(part!=null){
             selected=part;
             if(carrying)applySelected();
@@ -208,13 +258,12 @@ public final class CoopPatientScreen extends Screen {
                 minecraft.gui.setScreen(new DislocationProcedureScreen(this,part));
             return true;
         }
-        int bx=CoopPatientLayout.SIDE_X,bw=CoopPatientLayout.SIDE_WIDTH;
-        if(inside(x,y,bx,40,bw,22)){carrying=false;control(CoopCareNetwork.INVENTORY);return true;}
-        if(inside(x,y,bx,68,bw,22)&&allowed(CoopPermission.CPR)){control(CoopCareNetwork.CPR);return true;}
-        if(inside(x,y,bx,96,bw,22)&&allowed(CoopPermission.REMOVE_TOURNIQUET)) {action(MedicalActionPayload.REMOVE_TOURNIQUET,0,selected,TreatmentKind.TOURNIQUET,0);return true;}
-        if(inside(x,y,bx,124,bw,22)&&allowed(CoopPermission.REMOVE_SPLINT)) {action(MedicalActionPayload.REMOVE_SPLINT,0,selected,TreatmentKind.SPLINT,0);return true;}
-        if(inside(x,y,bx,164,bw,22)){applySelected();return true;}
-        if(inside(x,y,bx,223,bw,22)){onClose();return true;}
+        if(clickedControl(x,y,40,PatientField.INVENTORY)&&allowed(CoopPermission.INVENTORY_VIEW)){carrying=false;control(CoopCareNetwork.INVENTORY);return true;}
+        if(clickedControl(x,y,68,PatientField.CPR)&&allowed(CoopPermission.CPR)&&snapshot().cardiacArrest()){control(CoopCareNetwork.CPR);return true;}
+        if(clickedControl(x,y,96,PatientField.TOURNIQUET)&&allowed(CoopPermission.REMOVE_TOURNIQUET)&&snapshot().part(selected).tourniquet()) {action(MedicalActionPayload.REMOVE_TOURNIQUET,0,selected,TreatmentKind.TOURNIQUET,0);return true;}
+        if(clickedControl(x,y,124,PatientField.SPLINT)&&allowed(CoopPermission.REMOVE_SPLINT)&&snapshot().part(selected).splinted()) {action(MedicalActionPayload.REMOVE_SPLINT,0,selected,TreatmentKind.SPLINT,0);return true;}
+        if(clickedControl(x,y,164,PatientField.APPLY)){applySelected();return true;}
+        if(clickedControl(x,y,223,PatientField.CLOSE)){onClose();return true;}
         carrying=false;return super.mouseClicked(event,doubleClick);
     }
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
@@ -224,7 +273,7 @@ public final class CoopPatientScreen extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if(carrying&&draggedSupply&&event.button()==SDLMouse.SDL_BUTTON_LEFT) {
             draggedSupply=false;
-            var part=MinecraftBodyLayout.partAt(localX(event.x()),localY(event.y()),MedicalInventoryAppearance.slim(patientSkin()),p->snapshot().part(p).amputated());
+            var part=patientPart(localX(event.x()),localY(event.y()));
             if(part!=null){selected=part;applySelected();}return true;
         }
         return super.mouseReleased(event);

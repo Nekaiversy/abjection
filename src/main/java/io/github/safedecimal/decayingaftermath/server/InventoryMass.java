@@ -23,8 +23,12 @@ public final class InventoryMass {
     public static float mass(ItemStack stack,int depth) {
         if(stack.isEmpty()||stack.getItem() instanceof BriefcaseItem)return 0;
         SurvivalConfig c=SurvivalConfig.get();
-        float total=stack.getCount()*ItemMassPolicy.unitMass(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+        String id=BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        float unit=ItemMassPolicy.unitMass(id,
                 stack.getItem() instanceof BlockItem,c.blockMass,c.ordinaryItemMass,c.itemMass);
+        if (!c.itemMass.containsKey(id))
+            unit=io.github.safedecimal.decayingaftermath.compat.TaczMass.unit(stack,c.itemMass,unit);
+        float total=stack.getCount()*unit;
         var container=stack.get(DataComponents.CONTAINER);
         var bundle=stack.get(DataComponents.BUNDLE_CONTENTS);
         var projectiles=stack.get(DataComponents.CHARGED_PROJECTILES);

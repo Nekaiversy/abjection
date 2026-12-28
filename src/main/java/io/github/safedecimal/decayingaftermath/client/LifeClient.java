@@ -44,20 +44,19 @@ public final class LifeClient {
         int hudWidth=state==null?110:state.capacity()>10?55:state.capacity()*11;
         return XaeroLifeHud.corner(width,height,hudWidth);
     }
-    static boolean finishedSpectatorNotice(boolean banOnZero, int animation, double seconds) {
-        return !banOnZero && (animation != 3 || seconds >= 7.5);
+    static boolean showHearts(int remaining,boolean afterlife) {
+        return remaining>0 && !afterlife;
     }
     public static void extract(GuiGraphicsExtractor g) {
         if(state==null||!state.enabled()||Minecraft.getInstance().player==null)return;
         double t=(System.nanoTime()-animationStart)/1e9;
         if(animation==3&&state.remaining()>0&&t>4.2)animation=0;
         if(animation==2&&t>1.3)animation=0;
-        boolean zero=state.remaining()==0;
-        if (zero && finishedSpectatorNotice(state.banOnZero(),animation,t)) {
-            animation=0;
+        if (!showHearts(state.remaining(),AftermathClient.active())) {
+            if (state.remaining()==0 || t>4.2) animation=0;
             return;
         }
-        if(Minecraft.getInstance().gui.hud.isHidden()&&animation==0&&!zero)return;
+        if(Minecraft.getInstance().gui.hud.isHidden()&&animation==0)return;
         int[] corner=corner(g.guiWidth(),g.guiHeight());
         if(animation==5){
             double outward=LifeHearts.ease((t-3.4)/.9);
@@ -70,7 +69,7 @@ public final class LifeClient {
             if(t>4.3)animation=0;
             return;
         }
-        if(animation==0&&!zero){hud(g,corner[0],corner[1],state.remaining(),state.capacity());return;}
+        if(animation==0){hud(g,corner[0],corner[1],state.remaining(),state.capacity());return;}
         if(animation==2) {
             double mix=LifeHearts.ease((t-.25)/.95);
             int count=state.capacity();
@@ -93,9 +92,8 @@ public final class LifeClient {
             }
             return;
         }
-        if(zero&&animation!=3) {terminal(g);return;}
         int capacity=Math.max(previousCapacity,state.capacity());
-        double inward=LifeHearts.ease(t/.75),outward=zero?0:LifeHearts.ease((t-3.3)/.9);
+        double inward=LifeHearts.ease(t/.75),outward=LifeHearts.ease((t-3.3)/.9);
         double centered=inward*(1-outward);
         if(capacity>10 && centered<.01){hud(g,corner[0],corner[1],t<1?previous:state.remaining(),state.capacity());return;}
         int cols=Math.min(capacity,10),rows=(capacity+cols-1)/cols;
@@ -111,11 +109,10 @@ public final class LifeClient {
             for(int i=0;i<capacity;i++) {
                 float x=g.guiWidth()/2f-cols*cell/2+(i%cols)*cell;
                 float y=g.guiHeight()/2f-rows*cell/2+(i/cols)*cell;
-                boolean breaking=zero||i>=state.remaining()&&i<previous;
-                if(breaking&&t>=1)LifeHearts.broken(g,x,y,cell-4,!zero,t-1);
-                else LifeHearts.heart(g,x,y,cell-4,!zero&&i<state.remaining(),(float)gridAlpha,false);
+                boolean breaking=i>=state.remaining()&&i<previous;
+                if(breaking&&t>=1)LifeHearts.broken(g,x,y,cell-4,true,t-1);
+                else LifeHearts.heart(g,x,y,cell-4,i<state.remaining(),(float)gridAlpha,false);
             }
-            if(zero&&t>=3.3)terminal(g);
             return;
         }
         for(int i=0;i<capacity;i++) {
@@ -123,12 +120,11 @@ public final class LifeClient {
             double cy=g.guiHeight()/2d-rows*cell/2+(i/cols)*cell;
             float x=(float)((corner[0]+i*11)*(1-centered)+cx*centered);
             float y=(float)(corner[1]*(1-centered)+cy*centered);
-            boolean breaking=zero||i>=state.remaining()&&i<previous;
-            boolean full=!zero&&(i<(t<1?previous:state.remaining())||breaking);
+            boolean breaking=i>=state.remaining()&&i<previous;
+            boolean full=(i<(t<1?previous:state.remaining())||breaking);
             if(breaking&&t>=1)LifeHearts.broken(g,x,y,size,full,t-1);
             else LifeHearts.heart(g,x,y,size,full,1,false);
         }
-        if(zero&&t>=3.3)terminal(g);
     }
     private static void hud(GuiGraphicsExtractor g,int x,int y,int remaining,int capacity) {
         if(capacity>10){
@@ -140,11 +136,5 @@ public final class LifeClient {
             if(i==0&&remaining>0&&BerserkClient.active())LifeHearts.golden(g,x,y,10);
             else LifeHearts.heart(g,x+i*11,y,10,i<remaining,1,false);
         }
-    }
-    private static void terminal(GuiGraphicsExtractor g) {
-        var client=Minecraft.getInstance();String text=Component.translatable(state.banOnZero()?"abjection.lives.banned":"abjection.lives.spectator").getString();
-        float scale=Math.min(2.2f,(g.guiWidth()-20f)/Math.max(1,client.font.width(text)));
-        g.pose().pushMatrix();g.pose().translate(g.guiWidth()/2f,g.guiHeight()/2f);g.pose().scale(scale,scale);
-        g.centeredText(client.font,text,0,-4,0xFFAA0000);g.pose().popMatrix();
     }
 }

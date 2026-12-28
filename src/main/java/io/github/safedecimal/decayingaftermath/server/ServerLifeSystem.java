@@ -21,7 +21,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
-import net.minecraft.server.players.UserBanListEntry;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.LevelResource;
@@ -29,7 +28,7 @@ import io.github.safedecimal.decayingaftermath.medical.BerserkEffects;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 
-/** Global, persistent, server-authoritative life mode; integrated/LAN worlds never ban. */
+/** Persistent life ledger. Zero lives means a flying spirit on every server. */
 public final class ServerLifeSystem {
     private static final String BAN_REASON = "Abjection: all lives lost. /pardon to restore access.";
     private static final Map<MinecraftServer, World> WORLDS = new WeakHashMap<>();
@@ -37,7 +36,7 @@ public final class ServerLifeSystem {
         LifeLedger data = new LifeLedger();
         final Path path;
         final Set<UUID> deaths = new HashSet<>();
-        final Map<UUID, Long> pending = new HashMap<>(), setups = new HashMap<>();
+        final Map<UUID, Long> setups = new HashMap<>();
         World(MinecraftServer server) {
             path = server.getWorldPath(LevelResource.DATA).resolve("abjection-lives.json");
             try { if (Files.exists(path)) data = LifeLedger.read(JsonParser.parseString(Files.readString(path)).getAsJsonObject()); }
@@ -56,7 +55,6 @@ public final class ServerLifeSystem {
     private static World world(MinecraftServer server) { return WORLDS.computeIfAbsent(server,World::new); }
     private static MinecraftServer server(ServerPlayer player) { return player.level().getServer(); }
     private static NameAndId identity(ServerPlayer p) { return new NameAndId(p.getUUID(),p.getPlainTextName()); }
-    private static boolean operator(ServerPlayer p) { return server(p).getPlayerList().isOp(identity(p)); }
     private static boolean mayConfigure(ServerPlayer p) {
         return Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).test(p.createCommandSourceStack());
     }
@@ -64,6 +62,9 @@ public final class ServerLifeSystem {
         var d = world(server(p)).data; return d.enabled && d.player(p.getUUID()).remaining == 0;
     }
     public static boolean enabled(MinecraftServer server) { return world(server).data.enabled; }
+    static boolean hasPendingRelease(ServerPlayer player) {
+        return world(server(player)).data.released.containsKey(player.getUUID());
+    }
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(LifeStatePayload.TYPE,LifeStatePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(LifeChoicePayload.TYPE,LifeChoicePayload.CODEC);
@@ -76,17 +77,20 @@ public final class ServerLifeSystem {
             for (ServerPlayer online:ctx.server().getPlayerList().getPlayers()) remember(w,online);
             w.save(); broadcast(ctx.server(),2);
         }));
-        ServerLifecycleEvents.SERVER_STARTED.register(ServerLifeSystem::world);
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> {
+            World w=world(s);
+            // Only lift bans issued by older Abjection versions. Identity, reason,
+            // issuing source and saved ownership must all match before removal.
+            if(s.isDedicatedServer() && w.data.players.values().stream().anyMatch(e->e.ownedBan)) {
+                w.data.players.forEach((id,e)->removeOwnedBan(s,id,e));
+                w.save();
+            }
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(s->{World w=WORLDS.remove(s);if(w!=null)w.save();});
         ServerPlayerEvents.JOIN.register(p -> {
             World w=world(server(p)); boolean changed=false;
             if(w.data.enabled) {
-                var e=remember(w,p);
-                // Vanilla /pardon is the explicit dedicated-server escape hatch requested by the operator.
-                if(e.remaining==0 && e.ownedBan && !server(p).getPlayerList().getBans().isBanned(identity(p))) {
-                    e.remaining=e.capacity=w.data.initial; e.ownedBan=false;
-                    w.data.released.put(p.getUUID(),e.returnMode);
-                }
+                remember(w,p);
                 changed=true;
             }
             if(w.data.player(p.getUUID()).berserkTicks==0&&p.hasEffect(BerserkEffects.MAXIMUM)){
@@ -98,8 +102,6 @@ public final class ServerLifeSystem {
         ServerPlayerEvents.LEAVE.register(p -> {
             World w=world(server(p));w.setups.remove(p.getUUID());w.deaths.remove(p.getUUID());
             w.save();
-            if(w.data.enabled && exhausted(p) && server(p).isDedicatedServer() && !operator(p)) ban(p,w);
-            w.pending.remove(p.getUUID());
         });
         ServerTickEvents.END_SERVER_TICK.register(ServerLifeSystem::tick);
         CommandRegistrationCallback.EVENT.register((dispatcher,registry,environment) -> dispatcher.register(buildCommand()));
@@ -146,8 +148,8 @@ public final class ServerLifeSystem {
     }
     private static void activateBerserk(ServerPlayer p,World w,LifeLedger.Entry e){
         e.refusalUsed=true;e.berserkTicks=BerserkEffects.DURATION;e.adrenalineCrashTicks=0;
-        w.pending.remove(p.getUUID());w.deaths.remove(p.getUUID());
-        ServerSuicideSystem.cancel(p);p.closeContainer();p.stopUsingItem();
+        w.deaths.remove(p.getUUID());
+        p.closeContainer();p.stopUsingItem();
         ServerMedicalSystem.healFully(p);
         p.addEffect(new MobEffectInstance(BerserkEffects.MAXIMUM,e.berserkTicks,0,false,false,true));
         p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,e.berserkTicks,0,false,false,true));
@@ -217,7 +219,6 @@ public final class ServerLifeSystem {
             e.returnMode=p.gameMode()==GameType.SPECTATOR?0:p.gameMode().getId();
             w.data.lose(p.getUUID());w.data.revision++;w.save();sync(p,3,w.data.revision);
         }
-        if(e.remaining==0)w.pending.put(p.getUUID(),server(p).overworld().getGameTime()+150);
         return e.remaining==0;
     }
     private static void tick(MinecraftServer server) {
@@ -231,31 +232,21 @@ public final class ServerLifeSystem {
             }
             if(!w.data.enabled)continue;
             var e=w.data.player(p.getUUID());
+            if(ServerAftermathSystem.active(p)) continue;
             tickBerserk(p,w,e);
             if(e.remaining==0) {
                 if(!p.isAlive()) {p=server.getPlayerList().respawn(p,false,Entity.RemovalReason.KILLED);ServerAftermathSystem.rebindConnection(p);}
-                if(ServerAftermathSystem.active(p))ServerAftermathSystem.reviveNow(p);
-                if(p.gameMode()!=GameType.SPECTATOR)p.setGameMode(GameType.SPECTATOR);
-                // Every tick enforces elimination even after /heal, /revivenow or /gamemode.
-                if(server.isDedicatedServer()&&!operator(p)&&server.overworld().getGameTime()>=w.pending.getOrDefault(p.getUUID(),0L)) {
-                    ban(p,w);p.connection.disconnect(Component.translatable("abjection.lives.banned"));
-                }
+                ServerAftermathSystem.spirit(p,e.returnMode);
             } else if(e.berserkTicks==0&&e.remaining<=3 && server.overworld().getGameTime()%20==0 && p.isAlive() && !p.isSpectator()) {
                 ServerMedicalSystem.get(p).survival().mental().applyLifePressure(e.remaining);
             }
         }
     }
-    private static void ban(ServerPlayer p,World w) {
-        var e=remember(w,p);var bans=server(p).getPlayerList().getBans();
-        if(!bans.isBanned(identity(p))) {
-            // Persist ownership first so a crash cannot turn this into an unmanageable ban.
-            e.ownedBan=true;w.save();bans.add(new UserBanListEntry(identity(p),null,"Abjection",null,BAN_REASON));
-        }
-    }
     private static void removeOwnedBan(MinecraftServer server,UUID id,LifeLedger.Entry e) {
         if(!e.ownedBan)return;var who=new NameAndId(id,e.name);var bans=server.getPlayerList().getBans();
         var existing=bans.get(who);
-        if(existing!=null && BAN_REASON.equals(existing.getReason()))bans.remove(who);
+        if(existing!=null && "Abjection".equals(existing.getSource()) && BAN_REASON.equals(existing.getReason()))
+            bans.remove(who);
         e.ownedBan=false;
     }
     private static int disable(CommandSourceStack source) {
@@ -264,7 +255,7 @@ public final class ServerLifeSystem {
             clearBerserk(server.getPlayerList().getPlayer(id),e);e.refusalUsed=false;
             removeOwnedBan(server,id,e);if(e.remaining==0)w.data.released.put(id,e.returnMode);
         });
-        w.data.enabled=false;w.data.revision++;w.pending.clear();w.setups.clear();w.save();
+        w.data.enabled=false;w.data.revision++;w.setups.clear();w.save();
         for(ServerPlayer p:new ArrayList<>(server.getPlayerList().getPlayers())) {
             Integer mode=w.data.released.remove(p.getUUID());
             if(mode!=null) {p=ServerMedicalSystem.reviveNow(p);p.setGameMode(GameType.byId(mode));}
@@ -280,14 +271,15 @@ public final class ServerLifeSystem {
             e.remaining=Math.clamp(switch(action){case "add"->before+count;case "remove"->before-count;default->count;},0,100);
             e.capacity=action.equals("set")||action.equals("revive")?Math.max(1,e.remaining):Math.max(e.capacity,e.remaining);
             if(e.remaining>0) {
-                removeOwnedBan(source.getServer(),target.id(),e);w.pending.remove(target.id());
+                removeOwnedBan(source.getServer(),target.id(),e);
                 if(before==0||action.equals("revive")) {
                     if(p!=null){p=ServerMedicalSystem.reviveNow(p);p.setGameMode(GameType.byId(e.returnMode));}
                     else w.data.released.put(target.id(),e.returnMode);
                 }
             } else if(before>0) {
-                if(p!=null)e.returnMode=p.gameMode()==GameType.SPECTATOR?0:p.gameMode().getId();
-                w.pending.put(target.id(),source.getServer().overworld().getGameTime()+150);
+                w.data.released.remove(target.id());
+                if(p!=null && !ServerAftermathSystem.active(p))
+                    e.returnMode=p.gameMode()==GameType.SPECTATOR?0:p.gameMode().getId();
             }
             w.data.revision++;w.save();if(p!=null)sync(p,e.remaining<before?3:4,w.data.revision);
             int amount=e.remaining;
@@ -298,6 +290,6 @@ public final class ServerLifeSystem {
     private static void broadcast(MinecraftServer server,int event) {for(ServerPlayer p:server.getPlayerList().getPlayers())sync(p,event,world(server).data.revision);}
     private static void sync(ServerPlayer p,int event,long revision) {
         if(!ServerPlayNetworking.canSend(p,LifeStatePayload.TYPE))return;var d=world(server(p)).data;var e=d.player(p.getUUID());
-        ServerPlayNetworking.send(p,new LifeStatePayload(d.enabled,server(p).isDedicatedServer(),server(p).isDedicatedServer()&&!operator(p),e.remaining,e.capacity,event,revision));
+        ServerPlayNetworking.send(p,new LifeStatePayload(d.enabled,server(p).isDedicatedServer(),false,e.remaining,e.capacity,event,revision));
     }
 }

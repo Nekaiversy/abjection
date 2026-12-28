@@ -38,6 +38,14 @@ final class PartCallouts {
         }
     }
 
+    static String missingSegment(BodyPart part,BodySnapshot.PartSnapshot wound) {
+        return switch (wound.limb().retained()) {
+            case 1 -> part.isArm() ? "missing_forearm" : "missing_lower_leg";
+            case 2 -> part.isArm() ? "missing_hand" : "missing_foot";
+            default -> throw new IllegalArgumentException("Expected a partial limb");
+        };
+    }
+
     static List<Issue> issues(BodySnapshot body, BodyPart part) {
         var p = body.part(part);
         var organs = body.survival().organs();
@@ -56,6 +64,7 @@ final class PartCallouts {
             if (clearance <= .70f) list.add(new Issue("blood_clearance",Math.round(100*clearance),
                     clearance <= CriticalInjury.CRITICAL, clearance <= CriticalInjury.EXTREME));
         }
+        if (p.limb().partial()) list.add(new Issue(missingSegment(part,p), -1, false));
         if (p.fractured()) list.add(new Issue("fracture", -1, false));
         if (p.dislocated()) list.add(new Issue("dislocation", -1, false));
         if (p.foreignBody()) list.add(new Issue("foreign", -1, false));

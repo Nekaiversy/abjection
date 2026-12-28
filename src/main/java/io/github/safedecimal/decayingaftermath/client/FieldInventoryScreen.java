@@ -15,13 +15,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import static io.github.safedecimal.decayingaftermath.client.FieldLayout.*;
 
@@ -154,11 +151,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     }
     private BodyPart pointed(double x,double y) {
         if(!front()||rotating)return null;
-        var p=labelAt(x,y);
-        if(p!=null)return p;
-        p=part(x,y,slim());
-        if(p!=null&&ClientMedicalState.snapshot().part(p).amputated()&&y>box(p,slim()).y()+18)return null;
-        return p;
+        return inspectAt(x,y,slim(),ClientMedicalState.snapshot());
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
@@ -179,7 +172,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             var part=pointed(x,y);
             if(part!=null&&part!=focus){focus=part;glow=0;}
             glow+=((part==null?0:1)-glow)*ease;
-            drawAvatar(g,x,y);
+            FieldAvatar.draw(g,view,minecraft.player,x,y,turn,onPack(x,y),onCase(x,y));
             MedicalOrgan organ=null;
             if(front()) {
                 organ=FieldAnatomy.draw(g,font,body,part,focus,slim(),x,y,glow,source<0&&menu.getCarried().isEmpty(),now);
@@ -221,24 +214,6 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         g.pose().popMatrix();
         if(procedure!=null)procedure.extractRenderState(g);
         else MedicalPanelRenderer.extractTooltip(g,view.monitor(),g.mouseX(),g.mouseY());
-    }
-
-    private void drawAvatar(GuiGraphicsExtractor g,double x,double y) {
-        FieldArt.shadow(g,CENTER,205);
-        var avatar=(AvatarRenderState)minecraft.getEntityRenderDispatcher().getRenderer(minecraft.player)
-                .createRenderState(minecraft.player,1);
-        avatar.shadowPieces.clear();avatar.nameTag=null;avatar.scoreText=null;avatar.outlineColor=0;
-        avatar.bodyRot=180-turn;
-        avatar.yRot=(float)Math.clamp((CENTER-x)*.048,-7,7);
-        avatar.xRot=(float)Math.clamp((y-39)*.043,-5,7);
-        avatar.walkAnimationSpeed=0;avatar.scale=1;avatar.isCrouching=false;
-        avatar.rightHandItemState.clear();avatar.leftHandItemState.clear();
-        avatar.setData(Backpack3dRenderer.HIGHLIGHT,onPack(x,y));
-        avatar.setData(BriefcaseRenderer.HIGHLIGHT,onCase(x,y));
-        g.entity(avatar,view.scale()*96/.9375f,new Vector3f(0,.9375f,0),
-                new Quaternionf().rotateZ((float)Math.PI),new Quaternionf(),view.sx(CENTER-78),view.sy(4),
-                view.sx(CENTER+78),view.sy(218));
-        g.nextStratum();
     }
 
     private String tr(String key){return Component.translatable(key).getString();}

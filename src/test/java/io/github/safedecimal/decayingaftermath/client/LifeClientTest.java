@@ -4,11 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class LifeClientTest {
-    @Test void lastLifeNoticeLeavesSpectatorViewClearAfterAnimationAndOnReconnect() {
-        assertFalse(LifeClient.finishedSpectatorNotice(false,3,3.4));
-        assertFalse(LifeClient.finishedSpectatorNotice(false,3,7.49));
-        assertTrue(LifeClient.finishedSpectatorNotice(false,3,7.5));
-        assertTrue(LifeClient.finishedSpectatorNotice(false,0,0));
-        assertFalse(LifeClient.finishedSpectatorNotice(true,3,8));
+    @Test void theLastHeartLeavesRoomForTheSceneAndTheSpirit() {
+        assertFalse(LifeClient.showHearts(0,true));
+        assertFalse(LifeClient.showHearts(0,false));
+        assertFalse(LifeClient.showHearts(3,true));
+        assertTrue(LifeClient.showHearts(1,false));
     }
 }

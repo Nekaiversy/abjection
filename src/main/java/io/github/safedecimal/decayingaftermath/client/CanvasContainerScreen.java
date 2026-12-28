@@ -42,7 +42,7 @@ abstract class CanvasContainerScreen<T extends AbstractContainerMenu> extends Ab
         double x = slotEvent == null ? virtualX(minecraft.mouseHandler.getScaledXPos(window)) : slotEvent.x();
         double y = slotEvent == null ? virtualY(minecraft.mouseHandler.getScaledYPos(window)) : slotEvent.y();
         for (var widget : canvasSlots) {
-            if (widget.isMouseOver(x, y)) return widget;
+            if (widget.slot().isActive() && !hideSlot(widget.slot()) && widget.isMouseOver(x, y)) return widget;
         }
         return null;
     }

@@ -59,7 +59,7 @@ public final class CoopInteractionClient {
     private static boolean canInteract(Minecraft client) {
         return client.player != null && client.level != null && client.player.isAlive()
                 && !client.player.isSpectator() && !MedicalClient.blocksInventory(client)
-                && !AftermathClient.active() && !SuicideClient.active();
+                && !AftermathClient.active() && !MedicalClient.hasForegroundMessage();
     }
 
     /** Query fresh hit-test state, so an old gaze target can never retain its highlight. */

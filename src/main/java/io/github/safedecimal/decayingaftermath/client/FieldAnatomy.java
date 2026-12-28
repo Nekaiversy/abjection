@@ -20,7 +20,7 @@ final class FieldAnatomy {
         if(focus!=null && glow>.03f)
             organ=inspect(g,body,focus,slim,mx,my,glow,cutaway,flash);
         for (var part:BodyPart.values()) {
-            var b=box(part,slim);
+            var b=visibleBox(part,slim,body);
             var p=callout(part);
             int x=p.x(), y=p.y(), w=p.width();
             var condition=body.part(part);
@@ -74,8 +74,7 @@ final class FieldAnatomy {
     static boolean warning(GuiGraphicsExtractor g,BodySnapshot body,BodyPart part,boolean slim,boolean inspected,
                            CriticalInjury.Flash flash) {
         if(!CriticalInjury.part(body,part))return false;
-        var b=box(part,slim);
-        if(body.part(part).amputated())b=new MinecraftBodyLayout.Box(b.x(),b.y(),b.width(),18);
+        var b=visibleBox(part,slim,body);
         CriticalInjury.outline(g,b,flash,inspected);
         // Leave the centre of a hovered organ open for inspection.
         if(inspected)b=new MinecraftBodyLayout.Box(b.x(),b.y()+b.height()-12,b.width(),12);
@@ -99,7 +98,7 @@ final class FieldAnatomy {
     private static MedicalOrgan inspect(GuiGraphicsExtractor g, BodySnapshot body, BodyPart part,
                                 boolean slim, double x, double y, float glow, boolean cutaway,CriticalInjury.Flash flash) {
         var b=box(part,slim);
-        int h=body.part(part).amputated()?18:b.height();
+        int h=visibleBox(part,slim,body).height();
         int tint=(Math.round(glow*180)<<24)|0x9DEAB4;
         g.fill(b.x(),b.y(),b.x()+b.width(),b.y()+h,(Math.round(glow*42)<<24)|0x75E59A);
         for(int i:new int[]{-1,1})for(int j:new int[]{-1,1}){
@@ -107,8 +106,12 @@ final class FieldAnatomy {
             g.fill(Math.min(u,u-i*5),v,Math.max(u,u-i*5)+1,v+1,tint);
             g.fill(u,Math.min(v,v-j*5),u+1,Math.max(v,v-j*5)+1,tint);
         }
-        if(glow<.25f||!cutaway)return null;
+        if(glow<.25f||!cutaway||body.part(part).amputated())return null;
         double vx=(x-CENTER)/1.5+110,vy=(y-15)/1.5+20;
+        // Clip before rotating the horizontal muscle drawing into the field
+        // pose so both arms keep the shoulder end and lose the hand end.
+        boolean clip=h<b.height();
+        if(clip)g.enableScissor(b.x(),b.y(),b.x()+b.width(),b.y()+h);
         g.pose().pushMatrix();
         if(part.isArm()) {
             var original=MinecraftBodyLayout.box(part,slim);
@@ -122,6 +125,7 @@ final class FieldAnatomy {
         }
         MedicalOrganOverlay.extract(g,body,vx,vy,part,slim,flash.color());
         g.pose().popMatrix();
+        if(clip)g.disableScissor();
         return MedicalOrganOverlay.hover(body,vx,vy,part);
     }
 

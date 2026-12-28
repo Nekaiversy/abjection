@@ -1,10 +1,14 @@
 package io.github.safedecimal.decayingaftermath.server;
 
+import io.github.safedecimal.decayingaftermath.compat.TaczImpact;
+
 import static io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy.limbPenalty;
 
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalDamageContext;
 import io.github.safedecimal.decayingaftermath.medical.BodyModel;
@@ -70,6 +74,8 @@ public final class ServerMedicalSystem {
     private static final ThreadLocal<Integer> BRIDGE = ThreadLocal.withInitial(() -> 0);
     private static final Map<ServerPlayer, DamageSource> LAST_SOURCE = new WeakHashMap<>();
     private static BiConsumer<ServerPlayer, BodySnapshot> syncHandler = (player, snapshot) -> {};
+    private static Predicate<ServerPlayer> sleepBlocked = player -> false;
+    private static Consumer<ServerPlayer> cancelActivities = player -> {};
     private static boolean registered;
     private static final Identifier LEG_SPEED = Identifier.fromNamespaceAndPath("abjection", "injured_leg_speed");
     private static final Identifier LEG_JUMP = Identifier.fromNamespaceAndPath("abjection", "injured_leg_jump");
@@ -144,9 +150,10 @@ public final class ServerMedicalSystem {
         syncHandler.accept(player, snapshot);
         io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.sync(player, snapshot);
     }
-    /** A permanent spectator can fly even with zero lives. Only the temporary death camera holds them still. */
+    /** Walking in the plain and flying as a spirit are separate from interacting with items. */
     public static boolean canMove(ServerPlayer player) {
-        return player.isSpectator() ? !ServerAftermathSystem.active(player) : canAct(player);
+        if(ServerAftermathSystem.active(player)) return ServerAftermathSystem.canMove(player);
+        return player.isSpectator() || canAct(player);
     }
 
     public static boolean canGrip(ServerPlayer player, InteractionHand hand) {
@@ -172,7 +179,9 @@ public final class ServerMedicalSystem {
 
     /** Targeting hook: collapse/intro and the two-second window after physically standing up. */
     public static boolean hiddenFromHostiles(ServerPlayer player) {
-        if (player == null || !isReady(player)) return false;
+        if (player == null) return false;
+        if (ServerAftermathSystem.active(player)) return true;
+        if (!isReady(player)) return false;
         BodyModel model = get(player);
         BodySnapshot snapshot = model.snapshot();
         var grace = mobRecovery(player, snapshot);
@@ -198,11 +207,21 @@ public final class ServerMedicalSystem {
                 player.isAlive(), player.isCreative() || player.isSpectator());
     }
 
+    /** Register a server-side medical activity during mod initialization. */
+    public static void registerActivity(Predicate<ServerPlayer> blocksSleep, Consumer<ServerPlayer> onReset) {
+        sleepBlocked = sleepBlocked.or(blocksSleep);
+        cancelActivities = cancelActivities.andThen(onReset);
+    }
+
+    static boolean activityBlocksSleep(ServerPlayer player) {
+        return sleepBlocked.test(player);
+    }
+
     public static boolean startSleep(ServerPlayer player) {
         if(ServerLifeSystem.berserkActive(player))return false;
         if (!player.isAlive() || player.isCreative() || player.isSpectator()
                 || ServerAftermathSystem.active(player)
-                || io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.isActive(player)) {
+                || activityBlocksSleep(player)) {
             return false;
         }
         BodyModel body = get(player);
@@ -237,7 +256,6 @@ public final class ServerMedicalSystem {
 
     /** Explicit admin revive: immediately revives from afterlife, death, dying, arrest, or blackout on the spot. */
     public static ServerPlayer reviveNow(ServerPlayer player) {
-        ServerSuicideSystem.cancel(player);
         if (ServerAftermathSystem.active(player)) {
             ServerPlayer revived = ServerAftermathSystem.reviveNow(player);
             return revived != null ? revived : player;
@@ -254,7 +272,7 @@ public final class ServerMedicalSystem {
         BodyModel prior=get(player);
         io.github.safedecimal.decayingaftermath.network.MedicalNetwork.cancelProcedures(player);
         io.github.safedecimal.decayingaftermath.network.DefibNetwork.cancelFor(player);
-        io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
+        cancelActivities.accept(player);
         io.github.safedecimal.decayingaftermath.ragdola.RagWorld.release(player);
         player.removeAllEffects();player.clearFire();player.setTicksFrozen(0);
         player.deathTime = 0; player.hurtTime = 0;
@@ -308,6 +326,7 @@ public final class ServerMedicalSystem {
 
     /** Replaces vanilla HP subtraction: resolves hit body part, mitigates via that slot's armor, applies anatomical trauma. */
     public static float applyIncomingHit(ServerPlayer player, ServerLevel level, DamageSource source, float rawAmount) {
+        if(ServerAftermathSystem.active(player)) return 0;
         if (!Float.isFinite(rawAmount) || rawAmount <= 0) return 0f;
         if (protectedFromMobHit(player, source)) return 0f;
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
@@ -338,13 +357,15 @@ public final class ServerMedicalSystem {
             player.awardStat(Stats.DAMAGE_TAKEN, Math.round(mitigated * 10.0f));
         }
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
+        if (TaczImpact.capture(player,source,mitigated)) return mitigated;
         applyDamageToPart(player, hit, source, mitigated);
         io.github.safedecimal.decayingaftermath.ragdola.RagWorld.hurt(player,source,mitigated);
         return mitigated;
     }
 
-    /** Direct medical kill for /kill, /suicide, and void without touching vanilla HP. */
+    /** Direct medical kill for /kill and the void without touching vanilla HP. */
     public static void killMedically(ServerPlayer player, DamageSource source) {
+        if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
         ServerAftermathSystem.rememberMood(player, model.snapshot());
         LAST_SOURCE.put(player, source);
@@ -356,6 +377,7 @@ public final class ServerMedicalSystem {
     }
 
     public static void applyDamage(ServerPlayer player, DamageSource source, float amount) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(amount) || amount <= 0) return;
         applyDamageToPart(player, resolveHit(player, source), source, amount);
     }
@@ -395,7 +417,7 @@ public final class ServerMedicalSystem {
                 for (BodyPart part : BodyPart.values()) {
                     model.damage(part, amount / BodyPart.values().length, DamageKind.BURN);
                 }
-            } else if (source.is(DamageTypeTags.IS_PROJECTILE)) {
+            } else if (source.is(DamageTypeTags.IS_PROJECTILE) || TaczImpact.current(player, source) != null) {
                 boolean embedded = source.getDirectEntity() instanceof AbstractArrow
                         && !(source.getDirectEntity() instanceof ThrownTrident);
                 model.projectile(hitPart, amount, embedded, hit.region(), hit.site());
@@ -468,6 +490,7 @@ public final class ServerMedicalSystem {
 
     /** A mod's direct HP delta has no reliable hit position; route it to the torso once. */
     public static void directHealth(ServerPlayer player, float requested) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(requested)) return;
         ServerAftermathSystem.rememberMood(player, get(player).snapshot());
         float delta = requested - player.getHealth();
@@ -478,6 +501,7 @@ public final class ServerMedicalSystem {
         } else if (delta > 0) adaptHealing(player, delta);
     }
     public static void adaptHealing(ServerPlayer player, float amount) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(amount) || amount <= 0) return;
         get(player).treat(BodyPart.TORSO, TreatmentKind.HEALING_POTION, Math.clamp(amount / 8, 0, 1));
         syncBody(player, get(player).snapshot());
@@ -487,6 +511,7 @@ public final class ServerMedicalSystem {
     }
 
     private static void tick(ServerPlayer player) {
+        if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
         BodySnapshot beforeTick = model.snapshot();
         ServerPlayerVoice.tick(player, beforeTick);
@@ -552,9 +577,6 @@ public final class ServerMedicalSystem {
         if ((player.tickCount % 5 == 0 || previousMode != snapshot.mode())
                 && hiddenFromHostiles(player)) {
             disengageMobs(player);
-        }
-        if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.mode() == Mode.DEAD) {
-            io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
         }
         if (snapshot.mode() == Mode.DEAD) {
             DamageSource source = LAST_SOURCE.getOrDefault(player, player.damageSources().generic());
@@ -774,7 +796,8 @@ public final class ServerMedicalSystem {
 
     private static BodyHit resolveHit(ServerPlayer player, DamageSource source) {
         if (source.is(DamageTypeTags.DAMAGES_HELMET)) return new BodyHit(BodyPart.HEAD);
-        if (source.getEntity()==null && !source.is(DamageTypeTags.IS_PROJECTILE)) return new BodyHit(BodyPart.TORSO);
+        if (source.getEntity()==null && !source.is(DamageTypeTags.IS_PROJECTILE) && TaczImpact.current(player,source)==null)
+            return new BodyHit(BodyPart.TORSO);
         var hit = io.github.safedecimal.decayingaftermath.anatomy.Anatomy.impact(player,source);
         var bone = hit.segment();
         Vec3 local = bone.toLocal(hit.point());
@@ -798,7 +821,7 @@ public final class ServerMedicalSystem {
 
     public static void save(ServerPlayer player, ValueOutput output) {
         ServerAftermathSystem.save(player,output);
-        BodyModel.SavedState saved = get(player).saveState(); BodySnapshot body = saved.snapshot();
+        BodyModel.SavedState saved = ServerAftermathSystem.persistentBody(player).saveState(); BodySnapshot body = saved.snapshot();
         ValueOutput node = output.child(SAVE_KEY);
         node.putInt("version", SurvivalPersistence.SAVE_VERSION); node.putFloat("blood", body.blood()); node.putFloat("oxygen", body.oxygen());
         node.putFloat("energy", body.energy()); node.putFloat("consciousness", body.consciousness());

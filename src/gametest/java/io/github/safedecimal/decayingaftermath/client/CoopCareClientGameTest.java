@@ -69,6 +69,8 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 target.setPos(actor.getX() + 2, actor.getY(), actor.getZ()); target.setNoGravity(true);
                 actor.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(target)));
                 actor.level().addNewPlayer(target);
+                io.github.safedecimal.decayingaftermath.server.ServerBackpackSystem.join(target);
+                ServerMedicalSystem.healFully(target);
                 var data = data(server);
                 data.joined(target.getUUID(), "CoopPatient");
                 if (data.request(target.getUUID(), actor.getPlainTextName()) != CoopSocialData.Result.REQUEST_SENT
@@ -101,11 +103,24 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                     ServerMedicalSystem.syncNow(patient);
                 });
                 context.waitFor(c -> CoopPatientScreen.snapshot().oxygen()<.5f);
+                if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("jade")) {
+                    context.waitFor(c -> JadeGameCheck.condition(c,patient.getId())<10);
+                    context.runOnClient(c->JadeGameCheck.check(c,patient.getId(),true));
+                }
                 context.waitFor(c -> soundActive(c,"heartbeat_monitor"));
                 patientReadoutTooltip(context);
                 world.getServer().runOnServer(server -> ServerMedicalSystem.healFully(patient));
                 context.waitFor(c -> CoopPatientScreen.snapshot().oxygen()>.9f);
+                if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("jade")) {
+                    context.waitFor(c -> JadeGameCheck.condition(c,patient.getId())>18);
+                    context.runOnClient(c->JadeGameCheck.check(c,patient.getId(),false));
+                }
                 careLayoutAtScales(context);
+                if ("1".equals(System.getenv("ABJECTION_PLAYER_PACK"))) context.runOnClient(c->{
+                    if(!c.getResourcePackRepository().getSelectedIds().contains("file/FA+Player-v1.1.zip"))
+                        throw new AssertionError("Patient test lost the player add-on");
+                    System.out.println("ABJECTION_PLAYER_PACK_PASS field inspection under FA+Player");
+                });
                 context.takeScreenshot("coop-care-view-only");
                 action(context, MedicalActionPayload.BEGIN, 0);
                 context.waitTicks(10);
@@ -143,7 +158,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                     patient.getInventory().setItem(9, new ItemStack(Items.DIRT, 8));
                     actor.inventoryMenu.broadcastChanges(); patient.inventoryMenu.broadcastChanges();
                 });
-                context.runOnClient(c -> CoopPatientScreen.control(CoopCareNetwork.INVENTORY));
+                context.runOnClient(c -> clickCare((CoopPatientScreen)c.gui.screen(),495,63));
                 context.waitForScreen(CoopPatientInventoryScreen.class);
                 context.waitFor(c -> c.player.containerMenu instanceof CoopInventoryMenu menu && menu.getSlot(0).getItem().getCount() == 8);
                 inventoryAtScales(context);
@@ -220,21 +235,23 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
                 var screen = (CoopPatientScreen)c.gui.screen();
                 boolean slim = CoopPatientScreen.patientSkin() != null
                         && CoopPatientScreen.patientSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
-                var torso = MinecraftBodyLayout.box(BodyPart.TORSO, slim);
+                if(field(screen,"field")==null||CoopPatientScreen.patient()==null||CoopPatientScreen.patient()==c.player)
+                    throw new AssertionError("Expected remote patient in field view");
+                var torso = FieldLayout.box(BodyPart.TORSO, slim);
                 clickCare(screen, torso.x() + torso.width() / 2.0, torso.y() + torso.height() / 2.0);
                 if (field(screen, "selected") != BodyPart.TORSO)
                     throw new AssertionError("Scaled patient torso target differs from self inventory anatomy");
-                var supply = MedicalInventoryLayout.slot(SUPPLY_SLOT);
+                var supply = PatientField.supply(SUPPLY_SLOT);
                 clickCare(screen, supply.x() + 8, supply.y() + 8);
                 if ((int)field(screen, "sourceSlot") != SUPPLY_SLOT)
                     throw new AssertionError("Scaled helper supply target differs from self inventory grid");
-                clickCare(screen, 240, 140);
+                clickCare(screen, 410, 145);
             });
             context.getInput().setCursorPos(3, 3);
             context.waitTicks(2);
             context.takeScreenshot("coop-care-native-style-ru-scale-" + guiScale);
             System.out.println("REAL_COOP_CARE_LAYOUT_PASS: language=ru_ru;requested_gui_scale=" + guiScale
-                    + ";self_inventory_anatomy_and_hotbar_mouse_targets;patient_torso_selected;black_native_chrome");
+                    + ";self_inventory_anatomy_and_hotbar_mouse_targets;patient_torso_selected;field_inventory");
         }
     }
 
@@ -244,6 +261,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
             context.waitTicks(3);
             context.runOnClient(c -> {
                 var screen = (CoopPatientInventoryScreen)c.gui.screen();
+                if(field(screen,"field")==null)throw new AssertionError("Legacy transfer screen opened by default");
                 double scale = ((Number)field(screen, "scale")).doubleValue();
                 int x = (int)field(screen, "originX"), y = (int)field(screen, "originY");
                 for (var slot : c.player.containerMenu.slots) {
@@ -277,10 +295,10 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
     private static void openTreatmentWithMouse(ClientGameTestContext context, boolean drag) {
         context.runOnClient(c -> {
             var screen = (CoopPatientScreen)c.gui.screen();
-            var supply = MedicalInventoryLayout.slot(SUPPLY_SLOT);
+            var supply = PatientField.supply(SUPPLY_SLOT);
             boolean slim = CoopPatientScreen.patientSkin() != null
                     && CoopPatientScreen.patientSkin().model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
-            var limb = MinecraftBodyLayout.box(PART, slim);
+            var limb = FieldLayout.box(PART, slim);
             if (!drag) {
                 clickCare(screen, supply.x() + 8, supply.y() + 8);
                 clickCare(screen, limb.x() + limb.width() / 2.0, limb.y() + limb.height() / 2.0);
@@ -325,7 +343,7 @@ public final class CoopCareClientGameTest implements FabricClientGameTest {
     private static void patientReadoutTooltip(ClientGameTestContext context) {
         double[] pointer=context.computeOnClient(c->{
             var screen=(CoopPatientScreen)c.gui.screen();
-            var panel=CoopPatientLayout.forScreen(screen.width,screen.height).panel();
+            var panel=FieldLayout.fit(screen.width,screen.height).monitor();
             var readout=CuMedicalGeometry.READOUTS.stream().filter(r->r.field().equals("OxyText")).findFirst().orElseThrow();
             double x=readout.box().x()+readout.box().width()/2.0;
             double y=readout.box().y()+readout.box().height()/2.0;

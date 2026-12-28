@@ -6,6 +6,13 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 class MedicalVisualPayloadTest {
+ @Test void jadeGaugeUsesConditionAtTheTargetsScaleAndHasANativeFallback(){
+     assertEquals(20,MedicalVisualNetwork.displayHealth(100,20,1));
+     assertEquals(12,MedicalVisualNetwork.displayHealth(40,30,1));
+     assertEquals(1,MedicalVisualNetwork.displayHealth(0,20,10));
+     assertEquals(8,MedicalVisualNetwork.displayHealth(-1,20,8));
+     assertEquals(8,MedicalVisualNetwork.displayHealth(150,20,8));
+ }
  @Test void woundedArmAndExactNativeBodySerialSurviveCodec(){var expected=new MedicalVisualPayload(17,new UUID(4,8),.8f,false,java.util.List.of(0f,0f,.8f,0f,0f,0f),234);var b=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);try{MedicalVisualPayload.CODEC.encode(b,expected);var actual=MedicalVisualPayload.CODEC.decode(b);assertEquals(expected,actual);assertEquals(234,actual.ragdollSerial());assertTrue(actual.collapsed());assertEquals(.8f,actual.partBleeding().get(2));assertEquals(0f,actual.partBleeding().get(3));}finally{b.release();}}
  @Test void impossibleDeadCollapseAndInconsistentAnatomyAreRejected(){assertThrows(IllegalArgumentException.class,()->new MedicalVisualPayload(1,new UUID(1,2),0,true,java.util.Collections.nCopies(6,0f),1));assertThrows(IllegalArgumentException.class,()->new MedicalVisualPayload(1,new UUID(1,2),.5f,false,java.util.Collections.nCopies(6,0f),0));}
  @Test void nativeCodecRoundTripsOnlyBoundedCosmeticSummary(){var expected=new MedicalVisualPayload(17,new UUID(4,8),1.75f,false);var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);try{MedicalVisualPayload.CODEC.encode(buffer,expected);assertEquals(expected,MedicalVisualPayload.CODEC.decode(buffer));assertEquals(buffer.writerIndex(),buffer.readerIndex());}finally{buffer.release();}}

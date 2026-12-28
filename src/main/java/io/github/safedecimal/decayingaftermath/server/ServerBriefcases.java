@@ -23,6 +23,7 @@ public final class ServerBriefcases {
     private static final AttachmentType<ItemStack> BACK_SLOT = wearable("case_back");
     private static final AttachmentType<ItemStack> LEFT_SLOT = wearable("case_left");
     private static final AttachmentType<ItemStack> RIGHT_SLOT = wearable("case_right");
+    static final List<AttachmentType<ItemStack>> MOUNTS=List.of(BACK_SLOT,LEFT_SLOT,RIGHT_SLOT);
     private static final AttachmentType<Map<String, BriefcaseCargo>> VAULTS = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("abjection","briefcase_storage"),
             b -> b.persistent(Codec.unboundedMap(Codec.STRING, BriefcaseCargo.CODEC)));

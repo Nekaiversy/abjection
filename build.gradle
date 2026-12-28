@@ -81,6 +81,9 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest 
                 if (backpackClientTest) {
                     selectedTests.add('io.github.safedecimal.decayingaftermath.client.BackpackClientGameTest')
                     selectedTests.add('io.github.safedecimal.decayingaftermath.client.BriefcaseClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.AnatomyClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.CoopCareClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.AftermathClientGameTest')
                 }
                 if (coopClientTest) {
                     selectedTests.addAll(metadata.entrypoints['fabric-client-gametest'].findAll {

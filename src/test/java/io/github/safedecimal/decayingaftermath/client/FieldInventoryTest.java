@@ -1,10 +1,35 @@
 package io.github.safedecimal.decayingaftermath.client;
 
+import io.github.safedecimal.decayingaftermath.medical.BodyModel;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static io.github.safedecimal.decayingaftermath.client.FieldLayout.*;
 
 class FieldInventoryTest {
+    @Test void inspectionStopsAtTheRemainingLimbWhileLabelsAndStumpsStayReachable() {
+        for (var part:BodyPart.values()) if (part.isLimb()) {
+            for (int kept=0;kept<=3;kept++) {
+                var model = new BodyModel();
+                if (kept<3) assertTrue(model.amputate(part,kept));
+                var body = model.snapshot();
+                if (kept==1 || kept==2) {
+                    String reason=kept==2 ? (part.isArm()?"missing_hand":"missing_foot")
+                            : (part.isArm()?"missing_forearm":"missing_lower_leg");
+                    assertTrue(PartCallouts.issues(body,part).stream().anyMatch(i->i.reason().equals(reason)));
+                }
+                for (boolean slim:new boolean[]{true,false}) {
+                    var b=visibleBox(part,slim,body);
+                    assertEquals(new int[]{18,36,60,72}[kept],b.height());
+                    assertEquals(part,inspectAt(b.x()+2,b.y()+b.height()-.1,slim,body));
+                    if (kept<3) assertNull(inspectAt(b.x()+2,b.y()+b.height(),slim,body));
+                    var label=callout(part);
+                    assertEquals(part,inspectAt(label.x()+1,label.y()+1,slim,body));
+                }
+            }
+        }
+    }
+
     @Test void caseTargetsMirrorWithTheCharacterAndLeaveTreatmentAccessible() {
         for(boolean rear:new boolean[]{true,false}) {
             assertEquals(1,caseAt(275,100,rear,true));

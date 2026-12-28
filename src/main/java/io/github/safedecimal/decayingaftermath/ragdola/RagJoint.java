@@ -33,11 +33,11 @@ final class RagJoint {
         a = parent;
         b = child;
         String name = RagAttachments.partName(b.source);
+        String id = b.source.name();
         limit = Limit.forBone(name);
         Vec3 h = b.source.half();
         // Limb anchors are calculated from the actual posed chain, preserving slim, baby and partial rigs.
         Vec3 joint;
-        String id = b.source.name();
         if (r15 || id.endsWith("_leg") || id.endsWith("_arm") || id.startsWith("tentacle")) {
             double y = name.equals("upper_torso") || name.equals("head") ? -h.y : h.y;
             joint = b.source.toWorld(new Vec3(0, y, 0));

@@ -30,6 +30,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Removes vanilla player HP & HP-death; routes all hits directly to anatomical medical body parts. */
 @Mixin(Player.class)
 public abstract class PlayerBodyMixin {
+    @Inject(method="touch",at=@At("HEAD"),cancellable=true)
+    private void abjection$noPickupsInAsh(Entity entity, CallbackInfo ci) {
+        if ((Object)this instanceof ServerPlayer player
+                && io.github.safedecimal.decayingaftermath.server.ServerAftermathSystem.active(player)) ci.cancel();
+    }
+
     @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
     private void decayingAftermath$noUnconsciousAttack(Entity target, CallbackInfo ci) {
         if ((Object) this instanceof ServerPlayer player && (!ServerMedicalSystem.canAct(player)
