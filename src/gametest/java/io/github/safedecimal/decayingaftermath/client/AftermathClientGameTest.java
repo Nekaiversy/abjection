@@ -11,6 +11,7 @@ import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -106,6 +107,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
 
     @Override public void runTest(ClientGameTestContext context) {
         int original=SurvivalConfig.get().deathAftermathSeconds;
+        TestWorldSave saved;
         // Both /modelifes and the server-side choice packet require a game master.
         // The dedicated test below drops operator rights before the last death.
         try(var world=context.worldBuilder().adjustSettings(settings->settings.setAllowCommands(true)).create()) {
@@ -162,6 +164,12 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 check(c.player.getInventory().isEmpty() && c.player.totalExperience==0,"Client inventory was not isolated");
             });
             context.takeScreenshot("afterlife-walk");
+            context.getInput().holdKey(o->o.keyShift);
+            context.waitFor(AftermathClient::guiding,40);
+            context.waitTicks(14);
+            context.takeScreenshot("afterlife-beacon");
+            context.getInput().releaseKey(o->o.keyShift);
+            context.waitFor(c->!AftermathClient.guiding(c),40);
             context.getInput().pressKey(o->o.keyInventory);
             context.waitTicks(3);
             context.runOnClient(c->check(c.gui.screen()==null,"Afterlife exposed living inventory"));
@@ -263,16 +271,41 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             });
             awaitPhase(context,Phase.INACTIVE);
             server.runOnServer(s->{
-                check(!ServerLifeSystem.exhausted(player(s)),"Life grant ignored");
+                var p=player(s);
+                check(!ServerLifeSystem.exhausted(p),"Life grant ignored");
+                p.getInventory().clearContent();
+                check(ServerBackpackSystem.equip(p,new ItemStack(SurvivalItems.BACKPACK)),"Cannot fit a new pack");
+                p.getInventory().setItem(28,new ItemStack(Items.QUARTZ,27));
+                p.getInventory().setItem(2,new ItemStack(Items.REDSTONE,17));
+                p.getInventory().setSelectedSlot(2);
+                p.giveExperiencePoints(67);
                 command(s,"modelifes set 0");
             });
             awaitPhase(context,Phase.SPIRIT);
+            server.runOnServer(s->check(player(s).getInventory().isEmpty() && player(s).totalExperience==0
+                    && !ServerBackpackSystem.hasBackpack(player(s)),"Spirit kept a living pack"));
+            saved=world.getWorldSave();
+        } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
+        // A real integrated server stop clears the in-memory session and ledger.
+        try(var reopened=saved.open()) {
+            var server=reopened.getServer();
+            awaitPhase(context,Phase.SPIRIT);
+            server.runOnServer(s->check(ServerLifeSystem.exhausted(player(s)) && player(s).getInventory().isEmpty()
+                    && !ServerBackpackSystem.hasBackpack(player(s)),"World reload exposed a spirit's reserve"));
             server.runOnServer(s->command(s,"modelifes off"));
             awaitPhase(context,Phase.INACTIVE);
-            server.runOnServer(s->check(!ServerLifeSystem.enabled(s) && player(s).gameMode()==GameType.SURVIVAL,
-                    "Disabling life mode left a spirit behind"));
-            System.out.println("ABJECTION_AFTERLIFE_PASS shared ServerPlayer, walk, no damage, save/load, XP, equipment, both keep rules, -100, departure, flight, grant, off");
-        } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
+            context.waitFor(c->BackpackClient.equipped() && c.player.getInventory().getItem(28).getCount()==27);
+            server.runOnServer(s->{
+                var p=player(s);
+                check(!ServerLifeSystem.enabled(s) && p.gameMode()==GameType.SURVIVAL,
+                        "Disabling life mode left a spirit behind");
+                var inv=p.getInventory();
+                check(ServerBackpackSystem.hasBackpack(p) && inv.getItem(28).is(Items.QUARTZ)
+                        && inv.getItem(28).getCount()==27 && inv.getSelectedSlot()==2 && inv.getItem(2).is(Items.REDSTONE)
+                        && inv.getItem(2).getCount()==17 && p.totalExperience==67,"Reserve changed across a full world restart");
+            });
+            System.out.println("ABJECTION_AFTERLIFE_PASS two reserves, walk, beacon, no damage, world restart, XP, equipment, both keep rules, -100, departure, flight, grant, off");
+        }
         dedicatedReconnect(context);
     }
 

@@ -9,6 +9,10 @@ Meet other players at the stone arch with the blue lantern near the clearing.
 You can run and jump among the bodies and bare trees. There are no ores.
 You cannot die, pick up items, open storage or change the terrain here.
 
+**Crouch to find the arch.** Blue flames lead toward the lantern. The arrow
+beside the clock shows which way to turn even with particles turned off.
+It turns into a diamond when you reach the arch.
+
 The clock in the upper right counts down to your return at your respawn
 point. The default is six minutes of online game time. Disconnecting pauses
 the clock. The server setting `deathAftermathSeconds` in

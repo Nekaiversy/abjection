@@ -121,7 +121,16 @@ public final class AshGenerator extends ChunkGenerator {
             set(chunk,x+dx,y,z+dz,bark);
             if(arm==0 || (bits&0x80000)!=0) {
                 set(chunk,x+dx,y+1,z+dz,bark);
-                set(chunk,x+2*dx,y+1,z+2*dz,twig);
+                // Chunk generation skips neighbour updates. Join the fence
+                // to the branch explicitly so its tip is not suspended.
+                var joint=switch(d) {
+                    case EAST -> BlockStateProperties.WEST;
+                    case WEST -> BlockStateProperties.EAST;
+                    case SOUTH -> BlockStateProperties.NORTH;
+                    case NORTH -> BlockStateProperties.SOUTH;
+                    default -> throw new IllegalArgumentException("Vertical branch");
+                };
+                chunk.setBlockState(new BlockPos(x+2*dx,y+1,z+2*dz),twig.defaultBlockState().setValue(joint,true));
                 set(chunk,x+2*dx,y+2,z+2*dz,twig);
             } else set(chunk,x+dx,y+1,z+dz,twig);
         }

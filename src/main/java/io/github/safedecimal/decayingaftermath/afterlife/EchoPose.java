@@ -35,7 +35,10 @@ public final class EchoPose {
             var leg=new Quaternionf(frame).rotateZ((float)(side*(.04+flat*bend*.27)));
             var shin=new Quaternionf(leg).rotateZ(-side*bend*.2f*flat);
             String prefix=left?"left_":"right_";
-            limb(prefix,left?BodyPart.LEFT_ARM:BodyPart.RIGHT_ARM,1,point(side*6,12,0),arm,forearm);
+            // Keep the inner corner of each upper arm against the chest as it
+            // swings out. Rotating around a fixed cap centre opens a gap.
+            Vec3 shoulder=point(side*(4+2*Math.cos(armAngle)),12,0);
+            limb(prefix,left?BodyPart.LEFT_ARM:BodyPart.RIGHT_ARM,1,shoulder,arm,forearm);
             limb(prefix,left?BodyPart.LEFT_LEG:BodyPart.RIGHT_LEG,0,point(side*2,0,0),leg,shin);
         }
     }

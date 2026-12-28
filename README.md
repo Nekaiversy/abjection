@@ -7,7 +7,7 @@ Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.4.1 / F
 **Downloads:** [All releases](https://github.com/Nekaiversy/abjection/releases) · [raiver builds](https://github.com/Nekaiversy/abjection/releases?q=raiver) · [neku builds](https://github.com/Nekaiversy/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/Nekaiversy/abjection/releases/latest).
 
 
-Global life mode, `/modelifes` and operator commands: [rules and controls](docs/LIVES.md).
+After death, players meet on a shared ash plain. Crouch to find the arch with the blue lantern. The clock in the upper right shows when you return. With `/modelifes` enabled, losing the last life triggers a cutscene and lets you fly through the Overworld as a spirit. [Configuring life mode and bringing players back](docs/LIVES.md)
 
 ## RAgDOLA and BLooDA
 
@@ -47,7 +47,7 @@ GitHub Actions exercises the inventory in a generated world at GUI scales 2, 3 a
 - **Vitals & physiology**: blood volume, oxygenation, red cells/plasma, pain, consciousness, energy, cardiac rhythm/arrest, hydration, nutrition, body temperature, encumbrance, and infection progression.
 - **Functional anatomy**: inspect or select a body part to reveal its organs and muscles. Heart and lung damage affects circulation and oxygenation; the liver and kidneys affect clearance. Food passes through the stomach and intestines, with pancreatic function affecting digestion and fuel availability. Muscles tire under load and recover at rest.
 - **Inventory mass**: items, equipment, cursor stacks and container contents have weight. A healthy strong character has a normal carrying capacity of 120 kg and can slowly carry 150–200 kg; twice the current capacity prevents movement. Injuries and muscle fatigue reduce capacity. A stack of cobblestone weighs 48 kg. These are portable game material units, with compressed physiological time, rather than literal cubic metres of stone or clinical measurements.
-- **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
+- **Mental health and the afterlife.** The mod tracks mood and supports several types of depression and treatment. Dying at −100 mood drains the color from the plain and brings back memories.
 - **Survival feedback**: every vanilla food has a palatability rating, including golden apples, honey, chorus fruit and suspicious stew. Food from other mods is estimated from its item ID words, then from nutrition and saturation when its type is unknown. Repetition counts matching items among the last 12 meals within 15 minutes; nutrition at 30% or lower overrides refusal. See the [complete food table and rules](docs/FOOD_PALATABILITY.md) (Russian). Characters sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
 - **Dark nights.** Overworld skylight gradually fades after sunset. Torches and night vision still work.
 - **Critical injuries.** A body part flashes red and white with a centered `!!!` when its tissue, muscle or an organ reaches 30% condition or less. Hover over it in your inventory or a patient's view to identify the injury. The alert also covers severe bleeding, burns, infection and critical heart or lung problems.

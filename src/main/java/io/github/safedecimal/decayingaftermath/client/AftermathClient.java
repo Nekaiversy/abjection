@@ -96,6 +96,18 @@ public final class AftermathClient {
             music.fadeTo(.62f,.05);
             if(music.finished(.05)) stopMusic();
         }
+        if(guiding(client) && localTicks%3==0) {
+            Vec3 from=client.player.position();
+            var path=AshPlain.toArch(from);
+            if(!path.arrived()) {
+                // A short travelling line, local to the player asking for directions.
+                for(double step=1.25+(localTicks%18)/9.;step<Math.min(13,path.distance());step+=2) {
+                    var light=path.spark(from,step);
+                    client.level.addParticle(ParticleTypes.SOUL_FIRE_FLAME,light.x,light.y,light.z,
+                            path.dx()*.055,.012,path.dz()*.055);
+                }
+            }
+        }
         if(directing()) {
             double t=sceneSeconds(0), lift=AftermathPolicy.rise(t);
             if(t>1.2 && t<7.6) {
@@ -112,6 +124,11 @@ public final class AftermathClient {
     private static boolean inScene(Minecraft client) {
         return client.level!=null && (state.phase().inAsh()?AshPlain.contains(client.level):
                 Level.OVERWORLD.equals(client.level.dimension()));
+    }
+
+    static boolean guiding(Minecraft client) {
+        return state.phase()==Phase.WALK && AshPlain.contains(client.level)
+                && client.player!=null && client.player.isShiftKeyDown() && client.gui.screen()==null;
     }
 
     public static AftermathPolicy.Shot cameraShot(Minecraft client) {
@@ -169,12 +186,32 @@ public final class AftermathClient {
         int color=remainingSeconds()<=10?0xFFFFCD99:0xFFEFE5D7;
         g.fill(x-17,y-5,g.guiWidth()-6,y+13,0xA01B1818);
         g.fill(x-17,y+12,g.guiWidth()-6,y+13,0x887A6E64);
-        // A five-pixel hourglass keeps the clock legible against a bright horizon.
-        for (int i=0;i<7;i++) {
-            int r=i==0 || i==6?3:Math.abs(3-i);
-            g.fill(x-9-r,y+i,x-8+r,y+i+1,color);
+        var client=Minecraft.getInstance();
+        if(guiding(client)) {
+            // Also works with particles disabled and when facing away from the arch.
+            var path=AshPlain.toArch(client.player.position());
+            int blue=0xFF98F5FD;
+            g.pose().pushMatrix();
+            g.pose().translate(x-8.5f,y+3.5f);
+            if(path.arrived()) {
+                g.pose().rotate((float)Math.PI/4);
+                g.fill(-3,-3,3,3,blue);
+                g.fill(-1,-1,1,1,0xFF295563);
+            } else {
+                g.pose().rotate(path.relativeAngle(client.player.getYRot()));
+                g.fill(-1,-4,1,4,blue);
+                g.fill(-2,-3,2,-1,blue);
+                g.fill(-3,-2,3,0,blue);
+                g.fill(-4,-1,4,1,blue);
+            }
+            g.pose().popMatrix();
+        } else {
+            for (int i=0;i<7;i++) {
+                int r=Math.abs(3-i);
+                g.fill(x-9-r,y+i,x-8+r,y+i+1,color);
+            }
+            g.fill(x-10,y+1,x-7,y+2,0xff57473c);
         }
-        g.fill(x-10,y+1,x-7,y+2,0xff57473c);
         g.text(font,text,x,y,color,false);
     }
     private static void line(GuiGraphicsExtractor g,String key,int y,double amount,int color) {

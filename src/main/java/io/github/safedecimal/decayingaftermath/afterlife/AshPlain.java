@@ -21,6 +21,24 @@ public final class AshPlain {
         return new Vec3(.5+Math.sin(a)*2.75, FLOOR, .5+Math.cos(a)*2.75);
     }
 
+    /** Horizontal bearing to the shared lantern. Independent of the player's
+     * height, so a hill or a jump cannot flip the direction on the clock. */
+    public record Bearing(double dx,double dz,double distance) {
+        public boolean arrived() { return distance<=2; }
+        public float relativeAngle(float yaw) {
+            return arrived()?0:(float)(Math.atan2(-dx,dz)-Math.toRadians(yaw));
+        }
+        public Vec3 spark(Vec3 from,double step) {
+            double travel=Math.clamp(step,0,distance);
+            double x=from.x+travel*dx, z=from.z+travel*dz;
+            return new Vec3(x,height((int)Math.floor(x),(int)Math.floor(z))+.28,z);
+        }
+    }
+    public static Bearing toArch(Vec3 from) {
+        double x=.5-from.x, z=ARCH+.5-from.z, length=Math.hypot(x,z);
+        return length<1e-6?new Bearing(0,0,0):new Bearing(x/length,z/length,length);
+    }
+
     public static int hash(int x,int z) {
         int n=x*0x1f1f1f1f ^ Integer.rotateLeft(z*0x74b0dc51,13) ^ 0x624b57ed;
         n=(n^(n>>>16))*0x7feb352d;
@@ -38,7 +56,13 @@ public final class AshPlain {
     public static Site site(int cx,int cz) {
         int seed=hash(cx,cz);
         int x=cx*CELL+2+((seed>>>4)&3), z=cz*CELL+2+((seed>>>7)&3);
-        if (Math.abs(x)<=6 && Math.abs(z)<=6 || Math.abs(x)<=6 && Math.abs(z-ARCH)<=4) return null;
+        // Keep the arrival ring and the arch open, with fallen travellers
+        // on both sides of the paths rather than a bare plaza at the spawn.
+        if ((cx==-1 || cx==0) && cz>=-1 && cz<=1) {
+            x=cx==-1?(cz==0?-3:-5):(cz==0?4:5);
+            z=cz<0?-5:cz==0?5:10;
+            seed&=~7;
+        }
         return new Site(x,z,seed);
     }
 
