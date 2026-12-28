@@ -1,6 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import io.github.safedecimal.decayingaftermath.medical.DefibGame;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -58,7 +58,7 @@ public final class DefibScreenClickProbe {
         @Override public void fill(int x0,int y0,int x1,int y1,int color) {
             if(color==CuMedicalHand.HAND_FACE)faces++;else edges++;
         }
-        @Override public void blit(RenderPipeline p,Identifier id,int x,int y,float u,float v,int w,int h,int sw,int sh,int tw,int th,int color){blits++;}
+        @Override public void blit(GuiPipeline p,Identifier id,int x,int y,float u,float v,int w,int h,int sw,int sh,int tw,int th,int color){blits++;}
     }
     public static String exercise()throws Exception {
         var out=new StringBuilder("SDL_LMB="+SDLMouse.SDL_BUTTON_LEFT+";SDL_RMB="+SDLMouse.SDL_BUTTON_RIGHT+"\n");

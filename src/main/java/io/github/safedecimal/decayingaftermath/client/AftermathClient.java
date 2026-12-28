@@ -1,238 +1,250 @@
 package io.github.safedecimal.decayingaftermath.client;
 
-import com.mojang.authlib.GameProfile;
-import io.github.safedecimal.decayingaftermath.compat.ClientMedicalRagdolls;
+import io.github.safedecimal.decayingaftermath.afterlife.AshPlain;
 import io.github.safedecimal.decayingaftermath.medical.AftermathPolicy;
-import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.AftermathPolicy.Phase;
 import io.github.safedecimal.decayingaftermath.network.AftermathPayload;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-/** Death presentation survives the temporary server respawn and never consumes user camera input. */
 public final class AftermathClient {
-    private static final List<String> TITLES=List.of("Lobby Time", "Airport Lounge", "Bossa Antigua",
-            "Leopard Print Elevator", "George Street Shuffle");
     private static final Style TIMER_FONT=Style.EMPTY.withFont(new FontDescription.Resource(MedicalClient.id("aftermath_thin")));
-    private static AftermathPayload state;
+    private static AftermathPayload state=AftermathPayload.NONE;
     private static boolean supported;
-    private static long beganNanos, syncedNanos, musicNanos;
-    private static UUID victim;
+    private static int localTicks, sinceSync;
     private static CameraType previousCamera;
-    private static AftermathCorpse corpse;
-    private static Object corpseLevel;
     private static MedicalMusicSound music;
-    private static int track;
-    private static int recoveryTicks;
-    private static MedicalMusicSound suicideDeathMusic;
-    private static boolean suicideBlackout;
-    private static long suicideBlackoutStartNanos, suicideBlackoutLastNanos;
-    private AftermathClient() { }
+
+    private AftermathClient() {}
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(AftermathPayload.TYPE,
-                (payload,context)->context.client().execute(()->receive(payload)));
+                (payload,ctx)->ctx.client().execute(()->receive(payload)));
         ClientTickEvents.END_CLIENT_TICK.register(AftermathClient::tick);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{clearSuicideBlackout();reset(client);supported=false;});
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
+            reset(client);
+            supported=false;
+        });
     }
-    public static void beginDeathBlackout() {
-        if (suicideBlackout) return;
-        suicideDeathMusic = MedicalMusicSound.start("death_music", false, .9f);
-        suicideBlackout = true;
-        suicideBlackoutStartNanos = System.nanoTime();
-        suicideBlackoutLastNanos = suicideBlackoutStartNanos;
-    }
-    public static boolean isDeathBlackoutPending() { return suicideBlackout; }
-    private static void clearSuicideBlackout() {
-        suicideBlackout = false;
-        if (suicideDeathMusic != null) {
-            suicideDeathMusic.close();
-            suicideDeathMusic = null;
-        }
-        suicideBlackoutStartNanos = 0L;
-        suicideBlackoutLastNanos = 0L;
-    }
-    private static void receive(AftermathPayload payload) {
+
+    private static void receive(AftermathPayload next) {
+        if(next.remainingTicks()<0 || next.remainingTicks()>72000) return;
         Minecraft client=Minecraft.getInstance();
         supported=true;
-        if (!payload.active()) {boolean completed=state!=null;clearSuicideBlackout();reset(client);if(completed)recoveryTicks=40;return;}
-        if (!Double.isFinite(payload.x()) || !Double.isFinite(payload.y()) || !Double.isFinite(payload.z())
-                || !Float.isFinite(payload.yaw()) || payload.remainingTicks()<0 || payload.remainingTicks()>72000) return;
-        if (state==null || state.token()!=payload.token()) {
-            reset(client); beganNanos=System.nanoTime(); track=0;
-            if (client.player!=null) victim=client.player.getUUID();
-            previousCamera=client.options.getCameraType(); client.options.setCameraType(CameraType.FIRST_PERSON);
-            client.getMusicManager().stopPlaying();
-            if (payload.freshDeath()) beginDeathBlackout();
+        if(next.phase()==Phase.INACTIVE) { reset(client); return; }
+        boolean changed=state.token()!=next.token() || state.phase()!=next.phase();
+        if(changed) {
+            localTicks=0;
+            if(next.phase().cinematic()) {
+                if(previousCamera==null) previousCamera=client.options.getCameraType();
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+            } else restoreCamera(client);
+            if(next.phase().inAsh()) client.getMusicManager().stopPlaying();
+            if(client.gui.screen() instanceof DeathScreen) client.gui.setScreen(null);
         }
-        state=payload; syncedNanos=System.nanoTime();
-        if (payload.freshDeath() || client.gui.screen() instanceof DeathScreen) client.gui.setScreen(null);
+        state=next;
+        sinceSync=0;
+        if(!depression()) stopMusic();
     }
-    public static boolean active() {
-        var client=Minecraft.getInstance(); return state!=null && client.player!=null && client.level!=null;
-    }
-    public static boolean depression() { return active() && state.depression(); }
-    public static boolean locked() {
-        var client=Minecraft.getInstance();
-        return active();
+    public static Phase phase() { return state.phase(); }
+    public static boolean active() { return state.phase().inAsh() || state.phase()==Phase.THOUGHT; }
+    public static boolean spirit() { return state.phase()==Phase.SPIRIT; }
+    public static boolean depression() { return state.phase().inAsh() && state.depression(); }
+    public static boolean locked() { return state.phase().cinematic(); }
+    public static boolean directing() {
+        return state.phase()==Phase.DEPARTURE && AshPlain.contains(Minecraft.getInstance().level);
     }
     public static boolean suppressDeathScreen() { return supported || active(); }
-    public static double elapsedSeconds() {
-        if (suicideBlackout) return 0;
-        return Math.max(0,(System.nanoTime()-beganNanos)/1_000_000_000.0);
-    }
     public static double remainingSeconds() {
-        return state==null ? 0 : Math.max(0,state.remainingTicks()/20d-(System.nanoTime()-syncedNanos)/1_000_000_000.0);
+        return Math.max(0,(state.remainingTicks()-Math.min(sinceSync,state.phase().cinematic()?5:19))/20d);
     }
-    public static String currentMusic() {
-        return music==null ? "none" : music.getIdentifier().getPath();
+    public static double sceneSeconds(float partial) {
+        int total=state.phase()==Phase.DEPARTURE?AftermathPolicy.DEPARTURE_TICKS:AftermathPolicy.THOUGHT_TICKS;
+        return Math.max(0,total/20d-remainingSeconds()+partial/20d);
     }
-    public static int corpseCount() { return corpse==null ? 0 : 1; }
-    public static int nativeCorpseCount() {
-        return active() && victim!=null && ClientMedicalRagdolls.pinDeath(state.corpseId(),victim) ? 1 : 0;
-    }
-    public static long redactedPlayerCount() {
-        if (!depression()) return 0;
-        var client=Minecraft.getInstance();
-        return client.level.players().stream().filter(player->player!=client.player && !(player instanceof AftermathCorpse)).count();
-    }
-    private static Vec3 anchor() {
-        Vec3 nativeBody=victim==null ? null : ClientMedicalRagdolls.deathOrigin(state.corpseId(),victim,BodyPart.TORSO);
-        return nativeBody!=null ? nativeBody : new Vec3(state.x(),state.y(),state.z());
-    }
+    public static String currentMusic() { return music==null?"none":music.getIdentifier().getPath(); }
+    public static Vec3 bodyPosition() { return AshPlain.arrival(state.token()); }
+
     private static void tick(Minecraft client) {
-        if (client.player==null || client.level==null) { if (state!=null) reset(client); return; }
-        if(recoveryTicks>0) {
-            recoveryTicks--;
-            if(!active()&&ClientMedicalState.received()&&!client.player.isAlive()
-                    &&ClientMedicalState.snapshot().mode()!=io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode.DEAD)
-                client.player.setHealth(Math.max(1,client.player.getMaxHealth()*ClientMedicalState.snapshot().condition()));
+        if(client.player==null || client.level==null || !active()) return;
+        if(client.gui.screen() instanceof DeathScreen) client.gui.setScreen(null);
+        if(client.isPaused()) return;
+        if(locked()) {
+            if (client.getCameraEntity()!=client.player) client.setCameraEntity(client.player);
+            client.player.setDeltaMovement(Vec3.ZERO);
+            if(client.player.input!=null) client.player.input.keyPresses=Input.EMPTY;
         }
-        if (!active()) {
-            if (suicideBlackout && (System.nanoTime() - suicideBlackoutStartNanos) > 36_000_000_000L) clearSuicideBlackout();
-            return;
+        if(!inScene(client)) return;
+        localTicks++;
+        sinceSync++;
+        if(depression()) {
+            if(music==null) music=MedicalMusicSound.start("afterlife_depression",true,0);
+            music.fadeTo(.62f,.05);
+            if(music.finished(.05)) stopMusic();
         }
-        if (victim==null) victim=client.player.getUUID();
-        // Camera ownership is distinct from its cinematic position. Respawn replaces LocalPlayer.
-        client.setCameraEntity(client.player);
-        client.player.setDeltaMovement(Vec3.ZERO); client.player.setSprinting(false);
-        if (client.player.input!=null) client.player.input.keyPresses=Input.EMPTY;
-        if (client.gui.screen()!=null && (client.gui.screen() instanceof DeathScreen || client.gui.screen().isPauseScreen()))
-            client.gui.setScreen(null);
-        maintainCorpse(client);
-        if (suicideBlackout) {
-            long now = System.nanoTime();
-            double dt = suicideBlackoutLastNanos == 0 ? 0.05 : Math.clamp((now - suicideBlackoutLastNanos) / 1_000_000_000.0, 0, 0.25);
-            suicideBlackoutLastNanos = now;
-            double blackoutSec = Math.max(0, (now - suicideBlackoutStartNanos) / 1_000_000_000.0);
-            boolean done = suicideDeathMusic == null ? blackoutSec >= 1.0 : suicideDeathMusic.finished(dt) || blackoutSec >= 36.0;
-            if (done) {
-                clearSuicideBlackout();
-                beganNanos = System.nanoTime();
-                musicNanos = System.nanoTime();
+        if(guiding(client) && localTicks%3==0) {
+            Vec3 from=client.player.position();
+            var path=AshPlain.toArch(from);
+            if(!path.arrived()) {
+                // A short travelling line, local to the player asking for directions.
+                for(double step=1.25+(localTicks%18)/9.;step<Math.min(13,path.distance());step+=2) {
+                    var light=path.spark(from,step);
+                    client.level.addParticle(ParticleTypes.SOUL_FIRE_FLAME,light.x,light.y,light.z,
+                            path.dx()*.055,.012,path.dz()*.055);
+                }
             }
-            return;
         }
-        long now=System.nanoTime(); double seconds=musicNanos==0 ? .05 : Math.clamp((now-musicNanos)/1_000_000_000.0,0,.25);
-        musicNanos=now;
-        if (music==null) music=MedicalMusicSound.start(state.depression() ? "afterlife_depression" : AftermathPolicy.PLAYLIST.get(track),
-                state.depression(),.64f);
-        if (music.finished(seconds)) {
-            music.close(); music=null;
-            if (!state.depression()) track=AftermathPolicy.nextTrack(track);
+        if(directing()) {
+            double t=sceneSeconds(0), lift=AftermathPolicy.rise(t);
+            if(t>1.2 && t<7.6) {
+                var at=bodyPosition();
+                for(int i=0;i<2;i++) {
+                    double angle=localTicks*.14+i*Math.PI, radius=.22+lift*.42;
+                    client.level.addParticle(ParticleTypes.SOUL_FIRE_FLAME,
+                            at.x+Math.cos(angle)*radius,at.y+.25+lift*2.1,at.z+Math.sin(angle)*radius,0,.032,0);
+                }
+            }
         }
     }
-    private static void maintainCorpse(Minecraft client) {
-        boolean nativeBody=ClientMedicalRagdolls.pinDeath(state.corpseId(),victim);
-        if (corpseLevel!=client.level) { corpse=null; corpseLevel=client.level; }
-        // A streamed native body may still be queued on the physics thread. Never show
-        // a duplicate flat player while Ragdollified is present.
-        if (nativeBody || io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility.ragdollifiedSupported()) {
-            removeCorpse(client); return;
-        }
-        if (corpse!=null && !corpse.isRemoved()) return;
-        UUID profile=UUID.nameUUIDFromBytes((victim+"/afterlife/"+state.token()).getBytes(StandardCharsets.UTF_8));
-        corpse=new AftermathCorpse(client.level,new GameProfile(profile,"Aftermath"),client.player.getSkin(),
-                new Vec3(state.x(),state.y(),state.z()),state.yaw());
-        int id=-20_000_000-(int)(state.token()&0xffff);
-        while (client.level.getEntity(id)!=null) id--;
-        corpse.setId(id); client.level.addEntity(corpse);
+
+    private static boolean inScene(Minecraft client) {
+        return client.level!=null && (state.phase().inAsh()?AshPlain.contains(client.level):
+                Level.OVERWORLD.equals(client.level.dimension()));
     }
-    private static void removeCorpse(Minecraft client) {
-        if (corpse!=null && corpseLevel==client.level && client.level!=null)
-            client.level.removeEntity(corpse.getId(),Entity.RemovalReason.DISCARDED);
-        corpse=null;
+
+    static boolean guiding(Minecraft client) {
+        return state.phase()==Phase.WALK && AshPlain.contains(client.level)
+                && client.player!=null && client.player.isShiftKeyDown() && client.gui.screen()==null;
     }
+
     public static AftermathPolicy.Shot cameraShot(Minecraft client) {
-        Vec3 anchor=anchor();
-        var raw=AftermathPolicy.camera(new AftermathPolicy.Point(anchor.x,anchor.y,anchor.z),state.yaw(),elapsedSeconds());
-        Vec3 desired=new Vec3(raw.position().x(),raw.position().y(),raw.position().z());
-        Vec3 target=new Vec3(raw.target().x(),raw.target().y(),raw.target().z());
-        // Keep the orbit in the world, not inside the nearest wall or ceiling.
-        var hit=client.level.clip(new ClipContext(target,desired,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,client.player));
-        if (hit.getType()!=HitResult.Type.MISS) desired=hit.getLocation().add(target.subtract(desired).normalize().scale(.18));
-        Vec3 look=target.subtract(desired);
-        return new AftermathPolicy.Shot(new AftermathPolicy.Point(desired.x,desired.y,desired.z),raw.target(),
-                (float)Math.toDegrees(Math.atan2(-look.x,look.z)),
-                (float)-Math.toDegrees(Math.atan2(look.y,Math.hypot(look.x,look.z))));
+        Vec3 at=bodyPosition();
+        float partial=client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        return AftermathPolicy.camera(new AftermathPolicy.Point(at.x,at.y,at.z),sceneSeconds(partial));
     }
-    public static void extractOverlay(GuiGraphicsExtractor graphics) {
-        if (!active()) return;
-        int width=graphics.guiWidth(),height=graphics.guiHeight();
-        if (suicideBlackout) {
-            graphics.fill(0,0,width,height,0xFF000000);
-            return;
-        }
-        var client=Minecraft.getInstance(); double seconds=elapsedSeconds();
-        if (state.depression()) {
-            graphics.fill(0,0,width,height,0x200A0A0A);
-            for (int lane=0;lane<5;lane++) {
-                var thought=AftermathPolicy.thought(lane,seconds);
-                graphics.pose().pushMatrix(); graphics.pose().translate((float)(thought.x()*width),(float)(thought.y()*height));
-                graphics.pose().scale((float)thought.scale(),(float)thought.scale());
-                graphics.text(client.font,Component.translatable("abjection.afterlife.thought."+thought.index())
-                        .withStyle(Style.EMPTY.withItalic(true)),0,0,alpha(thought.opacity(),0xC4C4C4),false);
-                graphics.pose().popMatrix();
+    public static void extractOverlay(GuiGraphicsExtractor g) {
+        if(!active()) return;
+        var client=Minecraft.getInstance();
+        if(client.level==null || client.gui.screen()!=null && client.gui.screen().isPauseScreen()) return;
+        int w=g.guiWidth(),h=g.guiHeight();
+        g.nextStratum();
+        g.pose().pushMatrix(); g.pose().identity();
+        try {
+            if(!inScene(client)) {
+                g.fill(0,0,w,h,0xFF000000);
+                return;
             }
-        } else {
-            double opacity=AftermathPolicy.timerOpacity(seconds);
-            Component clock=Component.literal(AftermathPolicy.timerText(remainingSeconds())).withStyle(TIMER_FONT);
-            float xScale=Math.min(9f,width*.58f/Math.max(1,client.font.width(clock)));
-            float yScale=Math.min(xScale*.70f,height*.22f/9f);
-            graphics.pose().pushMatrix(); graphics.pose().translate(width/2f,height/2f);
-            graphics.pose().scale(xScale,yScale);
-            graphics.text(client.font,clock,-client.font.width(clock)/2,-4,alpha(opacity,0xFFFFFF),false);
-            graphics.pose().popMatrix();
-            graphics.text(client.font,TITLES.get(track)+" · Kevin MacLeod",12,height-18,alpha(opacity*.48,0xFFFFFF),false);
-        }
-        // The world gently appears while the camera leaves the body; HUD is independent of F1/chat.
-        double fade=Math.clamp(1-seconds/2.4,0,1);
-        if (fade>0) graphics.fill(0,0,width,height,alpha(fade,0));
+            float partial=client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+            if(state.phase()==Phase.WALK) {
+                double t=(localTicks+partial)/20.;
+                if(depression()) {
+                    var memory=AftermathPolicy.memory(state.token(),t);
+                    line(g,"abjection.afterlife.thought."+memory.index(),h-h/6,memory.opacity(),0xD7DBE1);
+                }
+                timer(g);
+                veil(g,1-AftermathPolicy.smooth(t/.95),0x100e0e);
+                return;
+            }
+            double t=sceneSeconds(partial);
+            int bar=Math.max(7,h/12);
+            if(state.phase()==Phase.DEPARTURE) {
+                g.fill(0,0,w,bar,0xff0c0b0c);
+                g.fill(0,h-bar,w,h,0xff0c0b0c);
+                if(t<.8) LifeHearts.heart(g,w*.5f-6,h-bar/2f-6,12,true,1,false);
+                else if(t<3.1) LifeHearts.broken(g,w*.5f-6,h-bar/2f-6,12,true,t-.8);
+                veil(g,1-AftermathPolicy.smooth(t/1.1),0);
+                veil(g,AftermathPolicy.smooth((t-7.15)/1.25),0xdde9e8);
+            } else {
+                double end=AftermathPolicy.smooth((5.6-t)/1.1);
+                int edge=(int)Math.round(bar*end);
+                g.fill(0,0,w,edge,0xff0c0b0c);
+                g.fill(0,h-edge,w,h,0xff0c0b0c);
+                veil(g,1-AftermathPolicy.smooth(t/1.35),0xdde9e8);
+                line(g,"abjection.afterlife.final",h*3/4,AftermathPolicy.smooth((t-.55)/.9)*end,0xF2F4EF);
+            }
+        } finally { g.pose().popMatrix(); }
     }
-    private static int alpha(double opacity,int rgb) {
-        return ((int)Math.round(Math.clamp(opacity,0,1)*255)<<24)|rgb;
+
+    private static void timer(GuiGraphicsExtractor g) {
+        var font=Minecraft.getInstance().font;
+        Component text=Component.literal(AftermathPolicy.timerText(remainingSeconds())).withStyle(TIMER_FONT);
+        int x=g.guiWidth()-12-font.width(text),y=12;
+        int color=remainingSeconds()<=10?0xFFFFCD99:0xFFEFE5D7;
+        g.fill(x-17,y-5,g.guiWidth()-6,y+13,0xA01B1818);
+        g.fill(x-17,y+12,g.guiWidth()-6,y+13,0x887A6E64);
+        var client=Minecraft.getInstance();
+        if(guiding(client)) {
+            // Also works with particles disabled and when facing away from the arch.
+            var path=AshPlain.toArch(client.player.position());
+            int blue=0xFF98F5FD;
+            g.pose().pushMatrix();
+            g.pose().translate(x-8.5f,y+3.5f);
+            if(path.arrived()) {
+                g.pose().rotate((float)Math.PI/4);
+                g.fill(-3,-3,3,3,blue);
+                g.fill(-1,-1,1,1,0xFF295563);
+            } else {
+                g.pose().rotate(path.relativeAngle(client.player.getYRot()));
+                g.fill(-1,-4,1,4,blue);
+                g.fill(-2,-3,2,-1,blue);
+                g.fill(-3,-2,3,0,blue);
+                g.fill(-4,-1,4,1,blue);
+            }
+            g.pose().popMatrix();
+        } else {
+            for (int i=0;i<7;i++) {
+                int r=Math.abs(3-i);
+                g.fill(x-9-r,y+i,x-8+r,y+i+1,color);
+            }
+            g.fill(x-10,y+1,x-7,y+2,0xff57473c);
+        }
+        g.text(font,text,x,y,color,false);
+    }
+    private static void line(GuiGraphicsExtractor g,String key,int y,double amount,int color) {
+        if(amount<.025) return;
+        var font=Minecraft.getInstance().font;
+        var lines=font.split(Component.translatable(key).withStyle(Style.EMPTY.withItalic(true)),
+                Math.max(80,Math.min(340,g.guiWidth()-40)));
+        int top=y-lines.size()*6;
+        for(int i=0;i<lines.size();i++) {
+            var text=lines.get(i);
+            int x=(g.guiWidth()-font.width(text))/2;
+            g.fill(x-5,top+i*12-2,g.guiWidth()-x+5,top+i*12+10,alpha(amount*.54,0x0b1012));
+            g.text(font,text,x,top+i*12,alpha(amount,color),true);
+        }
+    }
+    private static void veil(GuiGraphicsExtractor g,double strength,int tint) {
+        if(strength>.004) g.fill(0,0,g.guiWidth(),g.guiHeight(),alpha(strength,tint));
+    }
+    private static int alpha(double amount,int rgb) {
+        return ((int)Math.round(Math.clamp(amount,0,1)*255)<<24)|rgb;
+    }
+    private static void restoreCamera(Minecraft client) {
+        if(previousCamera!=null) {
+            client.options.setCameraType(previousCamera);
+            if(client.player!=null) client.setCameraEntity(client.player);
+            previousCamera=null;
+        }
+    }
+    private static void stopMusic() {
+        if(music!=null) music.close();
+        music=null;
     }
     private static void reset(Minecraft client) {
-        if (music!=null) music.close(); music=null;
-        if (state!=null && victim!=null) {ClientMedicalRagdolls.unpinDeath(state.corpseId(),victim);ClientMedicalRagdolls.detachDeathCamera();}
-        removeCorpse(client); corpseLevel=null;
-        if (previousCamera!=null) client.options.setCameraType(previousCamera);
-        if(client.player!=null) client.setCameraEntity(client.player);
-        previousCamera=null;state=null;victim=null;beganNanos=syncedNanos=musicNanos=0;track=0;recoveryTicks=0;
+        stopMusic();
+        restoreCamera(client);
+        state=AftermathPayload.NONE;
+        localTicks=sinceSync=0;
     }
 }

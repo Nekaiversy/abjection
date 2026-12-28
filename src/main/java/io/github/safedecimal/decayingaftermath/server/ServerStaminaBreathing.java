@@ -38,7 +38,7 @@ public final class ServerStaminaBreathing {
         boolean allowed = player.isAlive() && !player.isRemoved() && !player.isCreative() && !player.isSpectator()
                 && !player.isSleeping() && !player.isUnderWater() && !player.isPassenger()
                 && !ServerAftermathSystem.active(player)
-                && !io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.isActive(player);
+                && !ServerMedicalSystem.activityBlocksSleep(player);
         boolean moving = player.getDeltaMovement().horizontalDistance() > .01
                 || player.position().subtract(player.oldPosition()).horizontalDistance() > .01;
         // Keep exertion evolving during injury speech, while preserving the next actual breath phase.

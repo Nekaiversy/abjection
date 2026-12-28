@@ -1,6 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import io.github.safedecimal.decayingaftermath.medical.BleedProfile;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
@@ -67,7 +67,7 @@ class MedicalUiRenderingTest {
                     x0, y0, x1, y1, color, color, scissorStack.peek()));
         }
 
-        @Override public void blit(RenderPipeline pipeline, Identifier id, int x, int y, float u, float v,
+        @Override public void blit(GuiPipeline pipeline, Identifier id, int x, int y, float u, float v,
                                    int width, int height, int sourceWidth, int sourceHeight,
                                    int textureWidth, int textureHeight, int color) {
             // Shorter native overloads forward here with a destination-sized source region.

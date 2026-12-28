@@ -140,6 +140,11 @@ public final class MentalHealthModel {
         acquiredPhobiasMask &= ~(1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal());
         return hadFear;
     }
+
+    public void setBerserkMood(boolean active) {
+        activeFactors&=~MoodFactors.BERSERK;
+        if(active){adminSetMood(1);activeFactors=MoodFactors.BERSERK;}
+    }
     public float antidepressant() { return antidepressant; }
     public float anxiolytic() { return anxiolytic; }
     public float therapyProgress() { return therapyProgress; }
@@ -212,7 +217,7 @@ public final class MentalHealthModel {
             complicationCooldown = 1200;
             return "Потолок давит на грудь... Воздуха не хватает, мне срочно нужно наружу!";
         }
-        if (!nyctophobiaOvercome && env != null && env.lightLevel() <= 4 && !effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
+        if (!nyctophobiaOvercome && env != null && env.exposedToDarkness() && !effective.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA)) {
             acquiredPhobiasMask |= 1 << CharacterProfile.Phobia.NYCTOPHOBIA.ordinal();
             complicationCooldown = 1200;
             return "В этой темноте точно кто-то есть... Я не останусь без света ни на секунду.";
@@ -277,7 +282,7 @@ public final class MentalHealthModel {
         boolean phobiaTriggered = false;
 
         // --- Negative environment & physiology drivers ---
-        boolean dark = env.lightLevel() <= 4 && !env.nearCampfire();
+        boolean dark = env.exposedToDarkness();
         if (dark) {
             factors |= MoodFactors.DARKNESS;
             float fear = p.hasPhobia(CharacterProfile.Phobia.NYCTOPHOBIA) ? 1 - nightCombatConfidence : 0;
@@ -505,6 +510,11 @@ public final class MentalHealthModel {
         depression = classify(brainHealth);
     }
 
+    /** Low lives keep acute stress elevated without manufacturing new PTSD every second. */
+    public void applyLifePressure(int lives) {
+        if (lives >= 1 && lives <= 3) situationalStress = Math.max(situationalStress, (4-lives)*0.20f);
+    }
+
     public void onFoodConsumed(float moodDelta, float stressDelta, float psychosisDelta) {
         if (!Float.isFinite(moodDelta)) return;
         if (moodDelta > 0) {
@@ -625,14 +635,13 @@ public final class MentalHealthModel {
         situationalStress = Math.max(0, situationalStress - 0.08f);
     }
 
-    /** Physical self-injury temporarily numbs emotional pain without curing chronic depression. */
-    public void onSelfHarm(float relief) {
-        if (!Float.isFinite(relief) || relief <= 0) return;
-        float numbing = clamp(relief, 0, 0.45f);
-        moodReserve = clampSigned(moodReserve + numbing);
-        situationalStress = Math.max(0, situationalStress - numbing * 1.25f);
-        psychosisLoad = Math.max(0, psychosisLoad - numbing * 0.35f);
-        ptsdFlashbackTicks = 0;
+    /** Apply independent changes to short-term symptoms without changing long-term memory. */
+    public void adjustSymptoms(float moodDelta, float stressDelta, float psychosisDelta, boolean endFlashback) {
+        if (!Float.isFinite(moodDelta) || !Float.isFinite(stressDelta) || !Float.isFinite(psychosisDelta)) return;
+        moodReserve = clampSigned(moodReserve + moodDelta);
+        situationalStress = clamp(situationalStress + stressDelta, 0, 1);
+        psychosisLoad = clamp(psychosisLoad + psychosisDelta, 0, 1);
+        if (endFlashback) ptsdFlashbackTicks = 0;
         depression = classify(1.0f);
     }
 

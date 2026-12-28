@@ -7,20 +7,18 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 class AftermathPolicyTest {
-    @Test void strictMinus75BoundaryAndEveryCauseUsesTheSameMoodTest() {
-        assertEquals(AftermathPolicy.Cause.ORDINARY,AftermathPolicy.fromMood(-74));
-        assertEquals(AftermathPolicy.Cause.ORDINARY,AftermathPolicy.fromMood(-75));
-        assertEquals(AftermathPolicy.Cause.SEVERE_DEPRESSION,AftermathPolicy.fromMood(-75.001f));
-        assertEquals(AftermathPolicy.Cause.SEVERE_DEPRESSION,AftermathPolicy.fromMood(-76));
-        assertEquals(AftermathPolicy.Cause.ORDINARY,AftermathPolicy.fromMood(Float.NaN));
+    @Test void onlyTheDisplayedMinus100SelectsTheSeverePresentation() {
+        for(float mood:new float[]{100,-75,-76,-99,-99.49f,Float.NaN,Float.NEGATIVE_INFINITY})
+            assertEquals(AftermathPolicy.Cause.ORDINARY,AftermathPolicy.fromMood(mood));
+        assertEquals(AftermathPolicy.Cause.SEVERE_DEPRESSION,AftermathPolicy.fromMood(-100));
+        assertEquals(AftermathPolicy.Cause.SEVERE_DEPRESSION,AftermathPolicy.fromMood(-99.9f));
     }
-    @Test void branchesHaveMutuallyExclusivePresentation() {
-        assertTrue(AftermathPolicy.hasTimer(AftermathPolicy.Cause.ORDINARY));
-        assertFalse(AftermathPolicy.monochrome(AftermathPolicy.Cause.ORDINARY));
-        assertFalse(AftermathPolicy.hasTimer(AftermathPolicy.Cause.SEVERE_DEPRESSION));
-        assertTrue(AftermathPolicy.monochrome(AftermathPolicy.Cause.SEVERE_DEPRESSION));
-        assertTrue(AftermathPolicy.redactFigures(AftermathPolicy.Cause.SEVERE_DEPRESSION));
-        assertFalse(AftermathPolicy.showVanillaDeathScreen());assertTrue(AftermathPolicy.lockMovement());
+    @Test void freeWalkingAndFlightAreNotCinematicPhases() {
+        for(var phase:AftermathPolicy.Phase.values()) {
+            assertEquals(phase==AftermathPolicy.Phase.WALK || phase==AftermathPolicy.Phase.SPIRIT,phase.free());
+            assertNotEquals(phase.free(),phase.cinematic() || phase==AftermathPolicy.Phase.INACTIVE);
+            assertEquals(phase==AftermathPolicy.Phase.WALK || phase==AftermathPolicy.Phase.DEPARTURE,phase.inAsh());
+        }
     }
     @Test void countdownUsesCeilingAndNeverShowsNegativeValues() {
         assertEquals("06:00",AftermathPolicy.timerText(360));
@@ -28,7 +26,6 @@ class AftermathPolicyTest {
         assertEquals("00:01",AftermathPolicy.timerText(.01));
         assertEquals("00:00",AftermathPolicy.timerText(-20));
         assertEquals("00:00",AftermathPolicy.timerText(Double.NaN));
-        assertEquals(0,AftermathPolicy.timerOpacity(0));assertTrue(AftermathPolicy.timerOpacity(4)>.6);
     }
     @Test void durationConfigIsBoundedAndDefaultsToSixMinutes() {
         assertEquals(360,AftermathPolicy.DEFAULT_SECONDS);
@@ -36,26 +33,29 @@ class AftermathPolicyTest {
         assertThrows(IllegalArgumentException.class,()->AftermathPolicy.checkedSeconds(0));
         assertThrows(IllegalArgumentException.class,()->AftermathPolicy.checkedSeconds(3601));
     }
-    @Test void playlistContainsExactlyTheFiveRequestedTracksAndLoopsInOrder() {
-        assertEquals(5,AftermathPolicy.PLAYLIST.size());
-        assertEquals("afterlife_lobby_time",AftermathPolicy.PLAYLIST.get(0));
-        assertEquals("afterlife_george_street_shuffle",AftermathPolicy.PLAYLIST.get(4));
-        int index=0;for(int i=0;i<5;i++)index=AftermathPolicy.nextTrack(index);assertEquals(0,index);
-    }
-    @Test void cameraEmergesThenMovesWithoutAnyInputAndLooksAtTheBody() {
+    @Test void cameraTracksTheBodyAndAscendsWithoutLeavingTheClearing() {
         var anchor=new AftermathPolicy.Point(10,64,20);
-        var start=AftermathPolicy.camera(anchor,30,0);var raised=AftermathPolicy.camera(anchor,30,4);
-        assertTrue(start.position().y()<64.3);assertTrue(raised.position().y()>66.5);
-        assertTrue(Math.hypot(raised.position().x()-10,raised.position().z()-20)>4.5);
-        assertEquals(64.2,raised.target().y(),.000001);
-        assertNotEquals(raised.position(),AftermathPolicy.camera(anchor,30,15).position());
-        assertTrue(Float.isFinite(raised.yaw()));assertTrue(Float.isFinite(raised.pitch()));
+        double last=0;
+        for(int tick=0;tick<=AftermathPolicy.DEPARTURE_TICKS;tick++) {
+            double t=tick/20.;
+            var shot=AftermathPolicy.camera(anchor,t);
+            assertTrue(shot.position().y()>=last && shot.position().y()>65);
+            assertTrue(Math.hypot(shot.position().x()-10,shot.position().z()-20)<4.5);
+            assertEquals(10,shot.target().x(),1e-5);
+            assertTrue(Float.isFinite(shot.yaw()) && Float.isFinite(shot.pitch()));
+            last=shot.position().y();
+        }
+        assertTrue(last>71);
+        assertEquals(0,AftermathPolicy.rise(0));
+        assertEquals(1,AftermathPolicy.rise(7));
     }
-    @Test void thoughtLanesDriftAndStayTranslucent() {
-        for(int lane=0;lane<5;lane++) {
-            var a=AftermathPolicy.thought(lane,7);var b=AftermathPolicy.thought(lane,20);
-            assertTrue(a.index()>=0&&a.index()<AftermathPolicy.THOUGHT_COUNT);
-            assertNotEquals(a.x(),b.x());assertTrue(a.opacity()>=0&&a.opacity()<=.43);
+    @Test void oneMemoryAppearsAtATimeThenLeavesTheScreenClear() {
+        var seen=new java.util.HashSet<Integer>();
+        for(int i=0;i<AftermathPolicy.THOUGHT_COUNT;i++) {
+            var m=AftermathPolicy.memory(550,i*16+4);
+            assertTrue(m.opacity()>.8 && m.index()>=0 && m.index()<AftermathPolicy.THOUGHT_COUNT);
+            assertTrue(seen.add(m.index()));
+            assertEquals(0,AftermathPolicy.memory(550,i*16+12).opacity());
         }
     }
     @Test void nativeSignedMoodCanReachHeavyDepressionAndHealthyMoodIsUnchanged() {
@@ -65,16 +65,27 @@ class AftermathPolicyTest {
         assertEquals(-1,MedicalPhysiology.mood(low));
         assertEquals(AftermathPolicy.Cause.SEVERE_DEPRESSION,AftermathPolicy.fromMood(MedicalPhysiology.mood(low)*100));
     }
-    @Test void allMusicIsRealStreamedVorbisAndNumbIsBundledSlowedAndDistorted() throws Exception {
+    @Test void onlyTheExistingLowMoodStreamRemains() throws Exception {
         Path assets=Path.of("src/main/resources/assets/abjection");
         var sounds=JsonParser.parseString(Files.readString(assets.resolve("sounds.json"))).getAsJsonObject();
-        for(String key:AftermathPolicy.PLAYLIST)assertTrue(sounds.getAsJsonObject(key).getAsJsonArray("sounds").get(0).getAsJsonObject().get("stream").getAsBoolean());
+        assertEquals(java.util.Set.of("afterlife_depression"),sounds.keySet().stream()
+                .filter(k->k.startsWith("afterlife_")).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(sounds.getAsJsonObject("afterlife_depression").getAsJsonArray("sounds").get(0)
+                .getAsJsonObject().get("stream").getAsBoolean());
         var manifest=JsonParser.parseString(Files.readString(assets.resolve("aftermath_audio_manifest.json"))).getAsJsonObject();
-        assertEquals(5,manifest.getAsJsonArray("normal_playlist").size());assertTrue(manifest.get("numb_bundled").getAsBoolean());
-        var numb=manifest.getAsJsonObject("depression");assertTrue(numb.get("duration").getAsDouble()>numb.get("source_duration").getAsDouble()*1.35);
-        assertTrue(numb.get("filter").getAsString().contains("acrusher"));
-        for(var entry:manifest.getAsJsonArray("normal_playlist"))assertTrue(Files.size(assets.resolve(entry.getAsJsonObject().get("path").getAsString()))>10000);
-        byte[] ogg=Files.readAllBytes(assets.resolve(numb.get("path").getAsString()));assertEquals("OggS",new String(ogg,0,4));
+        assertEquals(0,manifest.getAsJsonArray("normal_playlist").size());
+        var numb=manifest.getAsJsonObject("depression");
+        byte[] ogg=Files.readAllBytes(assets.resolve(numb.get("path").getAsString()));
+        assertEquals("OggS",new String(ogg,0,4));
+        assertEquals(numb.get("sha256").getAsString(),java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(ogg)));
+    }
+    @Test void finalThoughtAndMemoriesAreLocalized() throws Exception {
+        for(String locale:new String[]{"ru_ru","en_us"}) {
+            var strings=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/abjection/lang/"+locale+".json"))).getAsJsonObject();
+            if(locale.equals("ru_ru")) assertEquals("Надо было ценить жизнь. Теперь я просто дух.",strings.get("abjection.afterlife.final").getAsString());
+            for(int i=0;i<AftermathPolicy.THOUGHT_COUNT;i++) assertTrue(strings.has("abjection.afterlife.thought."+i));
+        }
     }
     @Test void thinFontUsesValidLowercaseNativeResourceLocation() throws Exception {
         Path assets=Path.of("src/main/resources/assets/abjection");

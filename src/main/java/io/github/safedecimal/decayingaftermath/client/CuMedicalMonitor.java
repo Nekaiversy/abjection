@@ -22,6 +22,8 @@ public final class CuMedicalMonitor {
             case "BloodGroupText" -> b.bloodGroup() == null ? "" : b.bloodGroup().label();
             case "PainText" -> percent(b.pain());
             case "BloodText" -> percent(b.blood());
+            case "IronText" -> percent(b.survival().iron());
+            case "HemoglobinText" -> percent(b.survival().hemoglobin());
             case "BPMText" -> bpm+"|"+MedicalPhysiology.systolic(b)+"/"+MedicalPhysiology.diastolic(b);
             case "BleedText" -> String.format(Locale.ROOT,"%.2fL",b.survival().bloodLostLiters());
             case "TempText" -> String.format(Locale.ROOT,"%.1f°C",b.survival().temperature());
@@ -166,6 +168,8 @@ public final class CuMedicalMonitor {
             case "ConscText" -> b.consciousness() < .4f;
             case "PainText" -> b.pain() > .75f;
             case "BloodText" -> b.blood() < .25f;
+            case "IronText" -> b.survival().iron() < .4f;
+            case "HemoglobinText" -> b.survival().hemoglobin() < .5f;
             case "OxyText" -> b.oxygen() < .7f;
             case "EnergyText" -> b.energy() < .05f;
             case "WaterText" -> b.survival().hydration() < .1f;
@@ -190,6 +194,8 @@ public final class CuMedicalMonitor {
             case "BloodGroupText" -> "Группа крови";
             case "PainText" -> "Боль";
             case "BloodText", "BloodFill" -> "Кровь";
+            case "IronText" -> "Запас железа";
+            case "HemoglobinText" -> "Гемоглобин";
             case "BPMText" -> "Пульс и давление";
             case "BleedText" -> "Потеря крови";
             case "TempText", "TempFill" -> "Температура тела";

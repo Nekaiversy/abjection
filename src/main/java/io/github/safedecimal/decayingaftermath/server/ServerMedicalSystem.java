@@ -1,13 +1,21 @@
 package io.github.safedecimal.decayingaftermath.server;
 
+import io.github.safedecimal.decayingaftermath.compat.TaczImpact;
+
 import static io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy.limbPenalty;
 
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalDamageContext;
 import io.github.safedecimal.decayingaftermath.medical.BodyModel;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.LimbState;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.Mode;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot.PartSnapshot;
@@ -16,6 +24,7 @@ import io.github.safedecimal.decayingaftermath.medical.FluidImpactTrauma;
 import io.github.safedecimal.decayingaftermath.medical.TreatmentKind;
 import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import io.github.safedecimal.decayingaftermath.medical.ItemMassPolicy;
+import io.github.safedecimal.decayingaftermath.medical.TorsoRegion;
 import io.github.safedecimal.decayingaftermath.medical.MobRecoveryGrace;
 import io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPolicy;
 import io.github.safedecimal.decayingaftermath.network.Try3dPayload;
@@ -32,6 +41,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.ai.behavior.EntityTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.tags.ItemTags;
@@ -64,6 +74,8 @@ public final class ServerMedicalSystem {
     private static final ThreadLocal<Integer> BRIDGE = ThreadLocal.withInitial(() -> 0);
     private static final Map<ServerPlayer, DamageSource> LAST_SOURCE = new WeakHashMap<>();
     private static BiConsumer<ServerPlayer, BodySnapshot> syncHandler = (player, snapshot) -> {};
+    private static Predicate<ServerPlayer> sleepBlocked = player -> false;
+    private static Consumer<ServerPlayer> cancelActivities = player -> {};
     private static boolean registered;
     private static final Identifier LEG_SPEED = Identifier.fromNamespaceAndPath("abjection", "injured_leg_speed");
     private static final Identifier LEG_JUMP = Identifier.fromNamespaceAndPath("abjection", "injured_leg_jump");
@@ -115,7 +127,7 @@ public final class ServerMedicalSystem {
             LAST_SOURCE.remove(player);
             MOB_RECOVERY.remove(player);
             CARRIED_MASS.remove(player);SLEEP_TICKS.remove(player);FALL_TRACKERS.remove(player);
-            io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
+            io.github.safedecimal.decayingaftermath.ragdola.RagWorld.release(player);
         });
     }
 
@@ -133,11 +145,25 @@ public final class ServerMedicalSystem {
         syncBody(player, get(player).snapshot());
     }
     private static void syncBody(ServerPlayer player, BodySnapshot snapshot) {
-        io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.update(player, snapshot);
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.medical(player,snapshot);
+        io.github.safedecimal.decayingaftermath.blooda.Blooda.medical(player,snapshot);
         syncHandler.accept(player, snapshot);
         io.github.safedecimal.decayingaftermath.compat.MedicalVisualNetwork.sync(player, snapshot);
     }
+    /** Walking in the plain and flying as a spirit are separate from interacting with items. */
+    public static boolean canMove(ServerPlayer player) {
+        if(ServerAftermathSystem.active(player)) return ServerAftermathSystem.canMove(player);
+        return player.isSpectator() || canAct(player);
+    }
+
+    public static boolean canGrip(ServerPlayer player, InteractionHand hand) {
+        return player.isCreative() || player.isSpectator() || get(player).canGrip(
+                LimbState.arm(player.getMainArm()==HumanoidArm.LEFT,hand==InteractionHand.OFF_HAND));
+    }
+
     public static boolean canAct(ServerPlayer player) {
+        if (io.github.safedecimal.decayingaftermath.ragdola.RagWorld.live(player)!=null) return false;
+        if (ServerLifeSystem.exhausted(player)) return false;
         if (ServerAftermathSystem.active(player)) return false;
         if (player.isCreative() || player.isSpectator()) return true;
         BodyModel body = get(player);
@@ -146,13 +172,20 @@ public final class ServerMedicalSystem {
         return player.isAlive() && (mode == Mode.CONSCIOUS || mode == Mode.DYING);
     }
 
+    /** AI sensors call this frequently. Read the live mode without allocating a full snapshot. */
+    public static boolean inLastStand(ServerPlayer player) {
+        return isReady(player) && owner(player).decayingAftermath$getBody().mode() == Mode.LAST_STANDING;
+    }
+
     /** Targeting hook: collapse/intro and the two-second window after physically standing up. */
-    public static boolean isCollapsedRagdoll(ServerPlayer player) {
-        if (player == null || !isReady(player)) return false;
+    public static boolean hiddenFromHostiles(ServerPlayer player) {
+        if (player == null) return false;
+        if (ServerAftermathSystem.active(player)) return true;
+        if (!isReady(player)) return false;
         BodyModel model = get(player);
         BodySnapshot snapshot = model.snapshot();
         var grace = mobRecovery(player, snapshot);
-        boolean collapsed = io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+        boolean collapsed = MedicalCollapsePolicy.ignorableByHostiles(
                 snapshot, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator());
         // Once the intro has finished, mobs may attack the still-lying recovering player.
         return grace.ignoreTarget(player.level().getGameTime(), collapsed && !model.recoveringAfterLastStand(),
@@ -161,7 +194,7 @@ public final class ServerMedicalSystem {
 
     private static MobRecoveryGrace mobRecovery(ServerPlayer player, BodySnapshot snapshot) {
         var grace = MOB_RECOVERY.computeIfAbsent(player, ignored -> new MobRecoveryGrace());
-        boolean collapsed = io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.ignorableByHostiles(
+        boolean collapsed = MedicalCollapsePolicy.ignorableByHostiles(
                 snapshot, player.isAlive(), player.isSleeping(), player.isCreative() || player.isSpectator());
         grace.observe(player.level().getGameTime(), collapsed, player.isAlive(), player.isCreative() || player.isSpectator());
         return grace;
@@ -174,10 +207,21 @@ public final class ServerMedicalSystem {
                 player.isAlive(), player.isCreative() || player.isSpectator());
     }
 
+    /** Register a server-side medical activity during mod initialization. */
+    public static void registerActivity(Predicate<ServerPlayer> blocksSleep, Consumer<ServerPlayer> onReset) {
+        sleepBlocked = sleepBlocked.or(blocksSleep);
+        cancelActivities = cancelActivities.andThen(onReset);
+    }
+
+    static boolean activityBlocksSleep(ServerPlayer player) {
+        return sleepBlocked.test(player);
+    }
+
     public static boolean startSleep(ServerPlayer player) {
+        if(ServerLifeSystem.berserkActive(player))return false;
         if (!player.isAlive() || player.isCreative() || player.isSpectator()
                 || ServerAftermathSystem.active(player)
-                || io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.isActive(player)) {
+                || activityBlocksSleep(player)) {
             return false;
         }
         BodyModel body = get(player);
@@ -212,7 +256,6 @@ public final class ServerMedicalSystem {
 
     /** Explicit admin revive: immediately revives from afterlife, death, dying, arrest, or blackout on the spot. */
     public static ServerPlayer reviveNow(ServerPlayer player) {
-        ServerSuicideSystem.cancel(player);
         if (ServerAftermathSystem.active(player)) {
             ServerPlayer revived = ServerAftermathSystem.reviveNow(player);
             return revived != null ? revived : player;
@@ -229,8 +272,8 @@ public final class ServerMedicalSystem {
         BodyModel prior=get(player);
         io.github.safedecimal.decayingaftermath.network.MedicalNetwork.cancelProcedures(player);
         io.github.safedecimal.decayingaftermath.network.DefibNetwork.cancelFor(player);
-        io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
-        io.github.safedecimal.decayingaftermath.compat.MedicalRagdollCompatibility.release(player);
+        cancelActivities.accept(player);
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.release(player);
         player.removeAllEffects();player.clearFire();player.setTicksFrozen(0);
         player.deathTime = 0; player.hurtTime = 0;
         player.setAirSupply(player.getMaxAirSupply());player.resetFallDistance();
@@ -283,13 +326,15 @@ public final class ServerMedicalSystem {
 
     /** Replaces vanilla HP subtraction: resolves hit body part, mitigates via that slot's armor, applies anatomical trauma. */
     public static float applyIncomingHit(ServerPlayer player, ServerLevel level, DamageSource source, float rawAmount) {
+        if(ServerAftermathSystem.active(player)) return 0;
         if (!Float.isFinite(rawAmount) || rawAmount <= 0) return 0f;
         if (protectedFromMobHit(player, source)) return 0f;
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
             applyDamage(player, source, rawAmount);
             return rawAmount;
         }
-        BodyPart hitPart = resolvePart(player, source);
+        BodyHit hit = resolveHit(player, source);
+        BodyPart hitPart = hit.part();
         float afterArmor = rawAmount;
         if (!source.is(DamageTypeTags.BYPASSES_ARMOR)) {
             if (source.is(DamageTypeTags.IS_EXPLOSION) || source.is(DamageTypeTags.IS_FIRE)) {
@@ -312,12 +357,15 @@ public final class ServerMedicalSystem {
             player.awardStat(Stats.DAMAGE_TAKEN, Math.round(mitigated * 10.0f));
         }
         player.gameEvent(GameEvent.ENTITY_DAMAGE);
-        applyDamageToPart(player, hitPart, source, mitigated);
+        if (TaczImpact.capture(player,source,mitigated)) return mitigated;
+        applyDamageToPart(player, hit, source, mitigated);
+        io.github.safedecimal.decayingaftermath.ragdola.RagWorld.hurt(player,source,mitigated);
         return mitigated;
     }
 
-    /** Direct medical kill for /kill, /suicide, and void without touching vanilla HP. */
+    /** Direct medical kill for /kill and the void without touching vanilla HP. */
     public static void killMedically(ServerPlayer player, DamageSource source) {
+        if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
         ServerAftermathSystem.rememberMood(player, model.snapshot());
         LAST_SOURCE.put(player, source);
@@ -329,66 +377,71 @@ public final class ServerMedicalSystem {
     }
 
     public static void applyDamage(ServerPlayer player, DamageSource source, float amount) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(amount) || amount <= 0) return;
-        applyDamageToPart(player, resolvePart(player, source), source, amount);
+        applyDamageToPart(player, resolveHit(player, source), source, amount);
     }
 
-    private static void applyDamageToPart(ServerPlayer player, BodyPart hitPart, DamageSource source, float amount) {
+    private static void applyDamageToPart(ServerPlayer player, BodyHit hit, DamageSource source, float incoming) {
         if (protectedFromMobHit(player, source)) return;
+        BodyPart hitPart = hit.part();
+        float amount = ServerLifeSystem.berserkActive(player) && !source.is(DamageTypes.GENERIC_KILL)
+                && !source.is(DamageTypes.FELL_OUT_OF_WORLD) ? incoming * .35f : incoming;
         BodyModel model = get(player);
         BodySnapshot beforeHit = model.snapshot();
         ServerAftermathSystem.rememberMood(player, beforeHit);
         LAST_SOURCE.put(player, source);
         model.acuteTrauma(() -> {
-        if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
-            model.kill();
-        } else if (source.is(DamageTypeTags.IS_FALL)) {
-            model.fall(amount);
-        } else if (source.is(DamageTypeTags.IS_DROWNING) || source.is(DamageTypes.IN_WALL)) {
-            model.reduceOxygen(Math.min(1, amount * .08f));
-        } else if (source.is(DamageTypes.STARVE)) {
-            model.starve(amount);
-        } else if (source.is(DamageTypes.FREEZE)) {
-            model.damage(BodyPart.TORSO, amount, DamageKind.FROSTBITE);
-        } else if (source.is(DamageTypes.MAGIC) || source.is(DamageTypes.WITHER)) {
-            model.poison(Math.min(1, amount * .08f));
-        } else if (source.is(DamageTypeTags.IS_EXPLOSION)) {
-            model.damage(BodyPart.TORSO, amount * .3f, DamageKind.EXPLOSION);
-            model.damage(BodyPart.HEAD, amount * .18f, DamageKind.EXPLOSION);
-            model.damage(BodyPart.LEFT_ARM, amount * .11f, DamageKind.EXPLOSION);
-            model.damage(BodyPart.RIGHT_ARM, amount * .11f, DamageKind.EXPLOSION);
-            model.damage(BodyPart.LEFT_LEG, amount * .15f, DamageKind.EXPLOSION);
-            model.damage(BodyPart.RIGHT_LEG, amount * .15f, DamageKind.EXPLOSION);
-        } else if (source.is(DamageTypes.LAVA)) {
-            model.applyLavaImmersion(amount * 2.2f, player.isEyeInFluid(FluidTags.LAVA));
-        } else if (source.is(DamageTypeTags.IS_FIRE)) {
-            for (BodyPart part : BodyPart.values()) {
-                model.damage(part, amount / BodyPart.values().length, DamageKind.BURN);
+            if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
+                model.kill();
+            } else if (source.is(DamageTypeTags.IS_FALL)) {
+                model.fall(amount);
+            } else if (source.is(DamageTypeTags.IS_DROWNING) || source.is(DamageTypes.IN_WALL)) {
+                model.reduceOxygen(Math.min(1, amount * .08f));
+            } else if (source.is(DamageTypes.STARVE)) {
+                model.starve(amount);
+            } else if (source.is(DamageTypes.FREEZE)) {
+                model.damage(BodyPart.TORSO, amount, DamageKind.FROSTBITE);
+            } else if (source.is(DamageTypes.MAGIC) || source.is(DamageTypes.WITHER)) {
+                model.poison(Math.min(1, amount * .08f));
+            } else if (source.is(DamageTypeTags.IS_EXPLOSION)) {
+                model.damage(BodyPart.TORSO, amount * .3f, DamageKind.EXPLOSION);
+                model.damage(BodyPart.HEAD, amount * .18f, DamageKind.EXPLOSION);
+                model.damage(BodyPart.LEFT_ARM, amount * .11f, DamageKind.EXPLOSION);
+                model.damage(BodyPart.RIGHT_ARM, amount * .11f, DamageKind.EXPLOSION);
+                model.damage(BodyPart.LEFT_LEG, amount * .15f, DamageKind.EXPLOSION);
+                model.damage(BodyPart.RIGHT_LEG, amount * .15f, DamageKind.EXPLOSION);
+            } else if (source.is(DamageTypes.LAVA)) {
+                model.applyLavaImmersion(amount * 2.2f, player.isEyeInFluid(FluidTags.LAVA));
+            } else if (source.is(DamageTypeTags.IS_FIRE)) {
+                for (BodyPart part : BodyPart.values()) {
+                    model.damage(part, amount / BodyPart.values().length, DamageKind.BURN);
+                }
+            } else if (source.is(DamageTypeTags.IS_PROJECTILE) || TaczImpact.current(player, source) != null) {
+                boolean embedded = source.getDirectEntity() instanceof AbstractArrow
+                        && !(source.getDirectEntity() instanceof ThrownTrident);
+                model.projectile(hitPart, amount, embedded, hit.region(), hit.site());
+            } else {
+                applyMobOrPhysicalHit(model, hit, source, amount);
             }
-        } else if (source.is(DamageTypeTags.IS_PROJECTILE)) {
-            boolean embedded = source.getDirectEntity() instanceof AbstractArrow
-                    && !(source.getDirectEntity() instanceof ThrownTrident);
-            model.projectile(hitPart, amount, embedded);
-        } else {
-            applyMobOrPhysicalHit(model, hitPart, source, amount);
-        }
         });
         ServerCombatMorale.observeSuffering(model);
         if (model.snapshot().mode() == Mode.DEAD) tryBodyTotem(player, source);
         BodySnapshot afterHit = get(player).snapshot();
         if (!source.is(DamageTypes.GENERIC_KILL) && !source.is(DamageTypes.FELL_OUT_OF_WORLD))
             ServerPlayerVoice.damage(player, beforeHit, afterHit, source, amount);
-        if (isCollapsedRagdoll(player)) {
-            disengageHostilesFromCollapsed(player);
+        if (hiddenFromHostiles(player)) {
+            disengageMobs(player);
         }
         syncBody(player, afterHit);
     }
 
-    private static void applyMobOrPhysicalHit(BodyModel model, BodyPart hitPart, DamageSource source, float amount) {
+    private static void applyMobOrPhysicalHit(BodyModel model, BodyHit hit, DamageSource source, float amount) {
+        BodyPart hitPart = hit.part();
         Entity attacker = source.getEntity();
         String mobId = attacker == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()).getPath();
         if (mobId.equals("cave_spider") || mobId.equals("bee") || mobId.equals("pufferfish")) {
-            model.damage(hitPart, amount, DamageKind.PUNCTURE);
+            model.damage(hitPart, amount, DamageKind.PUNCTURE, hit.region(), hit.site());
             model.poison(0.20f);
             model.contaminateWound(hitPart, 0.10f);
             return;
@@ -396,14 +449,14 @@ public final class ServerMedicalSystem {
         if (mobId.equals("zombie") || mobId.equals("husk") || mobId.equals("drowned")
                 || mobId.equals("zombie_villager") || mobId.equals("zombified_piglin")
                 || mobId.equals("spider") || mobId.equals("silverfish") || mobId.equals("phantom")) {
-            model.damage(hitPart, amount, DamageKind.CUT);
+            model.damage(hitPart, amount, DamageKind.CUT,hit.region(),hit.site());
             model.contaminateWound(hitPart, 0.14f);
             return;
         }
         if (mobId.equals("iron_golem") || mobId.equals("warden") || mobId.equals("ravager")
                 || mobId.equals("hoglin") || mobId.equals("zoglin") || mobId.equals("slime")
                 || mobId.equals("magma_cube") || mobId.equals("goat") || mobId.equals("polar_bear")) {
-            model.damage(hitPart, amount * 1.15f, DamageKind.BLUNT);
+            model.damage(hitPart, amount * 1.15f, DamageKind.BLUNT,hit.region(),hit.site());
             return;
         }
         boolean cutting = attacker instanceof LivingEntity living
@@ -411,7 +464,7 @@ public final class ServerMedicalSystem {
                 || mobId.equals("vindicator") || mobId.equals("piglin_brute")
                 || mobId.equals("wither_skeleton") || mobId.equals("wolf")
                 || source.is(DamageTypes.CACTUS) || source.is(DamageTypes.SWEET_BERRY_BUSH);
-        model.damage(hitPart, amount, cutting ? DamageKind.CUT : DamageKind.BLUNT);
+        model.damage(hitPart, amount, cutting ? DamageKind.CUT : DamageKind.BLUNT,hit.region(),hit.site());
     }
 
     private static EquipmentSlot[] armorSlotsForPart(BodyPart part) {
@@ -437,6 +490,7 @@ public final class ServerMedicalSystem {
 
     /** A mod's direct HP delta has no reliable hit position; route it to the torso once. */
     public static void directHealth(ServerPlayer player, float requested) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(requested)) return;
         ServerAftermathSystem.rememberMood(player, get(player).snapshot());
         float delta = requested - player.getHealth();
@@ -447,6 +501,7 @@ public final class ServerMedicalSystem {
         } else if (delta > 0) adaptHealing(player, delta);
     }
     public static void adaptHealing(ServerPlayer player, float amount) {
+        if(ServerAftermathSystem.active(player)) return;
         if (!Float.isFinite(amount) || amount <= 0) return;
         get(player).treat(BodyPart.TORSO, TreatmentKind.HEALING_POTION, Math.clamp(amount / 8, 0, 1));
         syncBody(player, get(player).snapshot());
@@ -456,9 +511,11 @@ public final class ServerMedicalSystem {
     }
 
     private static void tick(ServerPlayer player) {
+        if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
-        ServerPlayerVoice.tick(player, model.snapshot());
-        mobRecovery(player, model.snapshot());
+        BodySnapshot beforeTick = model.snapshot();
+        ServerPlayerVoice.tick(player, beforeTick);
+        mobRecovery(player, beforeTick);
         if (player.isCreative() || player.isSpectator()) {
             ServerStaminaBreathing.reset(player);
             FALL_TRACKERS.remove(player);
@@ -471,6 +528,7 @@ public final class ServerMedicalSystem {
             ServerStaminaBreathing.reset(player);
             return;
         }
+        if (player.isUsingItem() && !canGrip(player,player.getUsedItemHand())) player.stopUsingItem();
         trackFluidFallAndLava(player, model);
         if (model.mode() == Mode.DEAD) {
             ServerStaminaBreathing.reset(player);
@@ -488,10 +546,15 @@ public final class ServerMedicalSystem {
             Integer slept=SLEEP_TICKS.remove(player);if(slept!=null&&slept>=100)model.finishNightSleep();
         }
         boolean wasVoluntarySleeping = model.voluntarySleeping();
+        Mode previousMode = model.mode();
         model.irradiate(ServerRadiationSources.dosePerTick(player));
         model.tick(ServerSurvivalEnvironment.sample(player,CARRIED_MASS.getOrDefault(player,0f)));
+        if(ServerLifeSystem.berserkActive(player))model.sustainBerserk();
+        else model.survival().mental().setBerserkMood(false);
         ServerCombatMorale.observeSuffering(model);
         BodySnapshot snapshot = model.snapshot();
+        if (snapshot.mode() != Mode.DEAD)
+            ServerBackpackSystem.tick(player, CARRIED_MASS.get(player), snapshot.survival().carryingCapacityKg());
         float bodyTemp = snapshot.survival().temperature();
         if (bodyTemp <= 35.5f && !player.isInPowderSnow) {
             int targetFrozen = Math.round(Math.clamp((35.5f - bodyTemp) / 5.5f, 0f, 1f) * player.getTicksRequiredToFreeze());
@@ -511,11 +574,9 @@ public final class ServerMedicalSystem {
         }
         ServerStaminaBreathing.tick(player, snapshot);
         mobRecovery(player, snapshot);
-        if (player.tickCount % 5 == 0 && isCollapsedRagdoll(player)) {
-            disengageHostilesFromCollapsed(player);
-        }
-        if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.mode() == Mode.DEAD) {
-            io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
+        if ((player.tickCount % 5 == 0 || previousMode != snapshot.mode())
+                && hiddenFromHostiles(player)) {
+            disengageMobs(player);
         }
         if (snapshot.mode() == Mode.DEAD) {
             DamageSource source = LAST_SOURCE.getOrDefault(player, player.damageSources().generic());
@@ -524,7 +585,8 @@ public final class ServerMedicalSystem {
             }
         }
         mirrorHealth(player);
-        if (player.tickCount % 5 == 0 || snapshot.mode() == Mode.DEAD) syncBody(player, get(player).snapshot());
+        if (player.tickCount % 5 == 0 || previousMode != snapshot.mode() || snapshot.mode() == Mode.DEAD)
+            syncBody(player, get(player).snapshot());
         for (String thought : model.drainPendingThoughts()) {
             io.github.safedecimal.decayingaftermath.network.MedicalNetwork.thought(player, thought);
         }
@@ -611,17 +673,43 @@ public final class ServerMedicalSystem {
         }
     }
 
-    private static void disengageHostilesFromCollapsed(ServerPlayer player) {
-        AABB box = player.getBoundingBox().inflate(32.0);
+    private static void disengageMobs(ServerPlayer player) {
+        boolean lastStand = inLastStand(player);
+        AABB box = player.getBoundingBox().inflate(lastStand ? 64.0 : 32.0);
         for (Mob mob : player.level().getEntitiesOfClass(Mob.class, box)) {
             if (!mob.isAlive()) continue;
             boolean targeting = mob.getTargetUnchecked() == player || mob.getTarget() == player;
-            if (!(mob instanceof Enemy) && !targeting) continue;
-            if (targeting) mob.setTarget(null);
+            if (!lastStand && !(mob instanceof Enemy) && !targeting) continue;
+            if (targeting) {
+                mob.setTarget(null);
+                mob.getNavigation().stop();
+            }
             var brain = mob.getBrain();
+            if (lastStand) {
+                if (brain.isMemoryValue(MemoryModuleType.NEAREST_VISIBLE_PLAYER, player))
+                    brain.eraseMemory(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
+                if (brain.isMemoryValue(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, player))
+                    brain.eraseMemory(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER);
+                if (brain.isMemoryValue(MemoryModuleType.NEAREST_ATTACKABLE, player))
+                    brain.eraseMemory(MemoryModuleType.NEAREST_ATTACKABLE);
+                if (brain.isMemoryValue(MemoryModuleType.HURT_BY_ENTITY, player))
+                    brain.eraseMemory(MemoryModuleType.HURT_BY_ENTITY);
+                if (brain.hasMemoryValue(MemoryModuleType.LOOK_TARGET)
+                        && brain.getMemory(MemoryModuleType.LOOK_TARGET).orElseThrow() instanceof EntityTracker look
+                        && look.getEntity() == player) brain.eraseMemory(MemoryModuleType.LOOK_TARGET);
+                if (brain.hasMemoryValue(MemoryModuleType.WALK_TARGET)
+                        && brain.getMemory(MemoryModuleType.WALK_TARGET).orElseThrow().getTarget() instanceof EntityTracker walk
+                        && walk.getEntity() == player) {
+                    brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+                    mob.getNavigation().stop();
+                }
+            }
             if (brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)) {
                 brain.getMemory(MemoryModuleType.ATTACK_TARGET).ifPresent(target -> {
-                    if (target == player) brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
+                    if (target == player) {
+                        brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
+                        mob.getNavigation().stop();
+                    }
                 });
             }
             if (brain.hasMemoryValue(MemoryModuleType.ANGRY_AT)) {
@@ -656,7 +744,7 @@ public final class ServerMedicalSystem {
         double arms = active ? (limbPenalty(snapshot.part(BodyPart.LEFT_ARM))
                 + limbPenalty(snapshot.part(BodyPart.RIGHT_ARM))) * .5 : 0;
         if(active)arms=Math.max(arms,SurvivalMovementPolicy.armMusclePenalty(snapshot));
-        if (active && snapshot.part(BodyPart.RIGHT_ARM).amputated()) {
+        if (active && !canGrip(player, InteractionHand.MAIN_HAND)) {
             arms = Math.max(arms, 0.85);
         }
         transientPenalty(player, Attributes.MOVEMENT_SPEED, LEG_SPEED, immobilized ? 1.0 : Math.min(.85, legs));
@@ -702,44 +790,38 @@ public final class ServerMedicalSystem {
         return true;
     }
 
-    private static BodyPart resolvePart(ServerPlayer player, DamageSource source) {
-        if (source.is(DamageTypeTags.DAMAGES_HELMET)) return BodyPart.HEAD;
-        Entity direct = source.getDirectEntity(); AABB box = player.getBoundingBox(); Vec3 hit = null;
-        if (source.is(DamageTypeTags.IS_PROJECTILE) && direct != null)
-            hit = box.inflate(.15).clip(direct.oldPosition(), direct.position()).orElse(direct.position());
-        Entity attacker = source.getEntity();
-        if (hit == null && attacker != null) {
-            if (io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy.cannotWalk(get(player).snapshot())) {
-                return BodyPart.values()[player.getRandom().nextInt(BodyPart.values().length)];
-            }
-            if (attacker.getBbHeight() < 1.15f) {
-                int r = player.getRandom().nextInt(4);
-                return r == 0 ? BodyPart.TORSO : (r <= 2 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG);
-            }
-            Vec3 eye = attacker.getEyePosition();
-            hit = box.clip(eye, eye.add(attacker.getLookAngle().scale(6))).orElse(null);
-            if (hit == null) hit = new Vec3(attacker.getX(), Math.clamp(eye.y, box.minY, box.maxY), attacker.getZ());
+    private record BodyHit(BodyPart part, TorsoRegion region, int site) {
+        BodyHit(BodyPart part) { this(part,TorsoRegion.UNKNOWN,LimbState.UNKNOWN); }
+    }
+
+    private static BodyHit resolveHit(ServerPlayer player, DamageSource source) {
+        if (source.is(DamageTypeTags.DAMAGES_HELMET)) return new BodyHit(BodyPart.HEAD);
+        if (source.getEntity()==null && !source.is(DamageTypeTags.IS_PROJECTILE) && TaczImpact.current(player,source)==null)
+            return new BodyHit(BodyPart.TORSO);
+        var hit = io.github.safedecimal.decayingaftermath.anatomy.Anatomy.impact(player,source);
+        var bone = hit.segment();
+        Vec3 local = bone.toLocal(hit.point());
+        if (bone.part()==BodyPart.TORSO) {
+            var region = bone.name().equals("upper_torso")
+                    ? (local.x >= 0 ? TorsoRegion.LEFT_CHEST : TorsoRegion.RIGHT_CHEST)
+                    : (local.x >= 0 ? TorsoRegion.LEFT_ABDOMEN : TorsoRegion.RIGHT_ABDOMEN);
+            return new BodyHit(BodyPart.TORSO,region,LimbState.UNKNOWN);
         }
-        if (hit == null) return BodyPart.TORSO;
-        double relativeHeight = Math.clamp((hit.y - box.minY) / Math.max(.01, box.maxY - box.minY), 0, 1);
-        double yaw = Math.toRadians(player.getYRot());
-        double side = (hit.x - player.getX()) * Math.cos(yaw) + (hit.z - player.getZ()) * Math.sin(yaw);
-        if (relativeHeight > .80) return BodyPart.HEAD;
-        if (relativeHeight < .42) return side >= 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG;
-        if (Math.abs(side) > (box.maxX - box.minX) * .30)
-            return side >= 0 ? BodyPart.LEFT_ARM : BodyPart.RIGHT_ARM;
-        if (attacker != null && !source.is(DamageTypeTags.IS_PROJECTILE)) {
-            int roll = player.getRandom().nextInt(10);
-            if (roll < 2) return BodyPart.LEFT_ARM;
-            if (roll < 4) return BodyPart.RIGHT_ARM;
-            if (roll == 4 && attacker.getBbHeight() >= 2.2f) return BodyPart.HEAD;
-        }
-        return BodyPart.TORSO;
+        // The hinge spans one skin pixel on either side, even when the limb is bent or horizontal.
+        int site = switch (bone.name()) {
+            case "left_thigh","right_thigh","left_upper_arm","right_upper_arm" ->
+                    local.y <= -bone.half().y * 2 / 3 ? LimbState.JOINT : LimbState.UPPER;
+            case "left_shin","right_shin","left_lower_arm","right_lower_arm" ->
+                    local.y >= bone.half().y * .5 ? LimbState.JOINT : LimbState.LOWER;
+            case "left_hand","right_hand","left_foot","right_foot" -> LimbState.END;
+            default -> LimbState.UNKNOWN;
+        };
+        return new BodyHit(bone.part(),TorsoRegion.UNKNOWN,site);
     }
 
     public static void save(ServerPlayer player, ValueOutput output) {
         ServerAftermathSystem.save(player,output);
-        BodyModel.SavedState saved = get(player).saveState(); BodySnapshot body = saved.snapshot();
+        BodyModel.SavedState saved = ServerAftermathSystem.persistentBody(player).saveState(); BodySnapshot body = saved.snapshot();
         ValueOutput node = output.child(SAVE_KEY);
         node.putInt("version", SurvivalPersistence.SAVE_VERSION); node.putFloat("blood", body.blood()); node.putFloat("oxygen", body.oxygen());
         node.putFloat("energy", body.energy()); node.putFloat("consciousness", body.consciousness());

@@ -86,12 +86,30 @@ class MedicalCollapsePolicyTest {
         String mixin = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/github/safedecimal/decayingaftermath/mixin/PlayerBodyMixin.java"));
         assertTrue(mixin.contains("canBeSeenAsEnemy"));
-        assertTrue(mixin.contains("isCollapsedRagdoll"));
+        assertTrue(mixin.contains("hiddenFromHostiles"));
 
         String server = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/github/safedecimal/decayingaftermath/server/ServerMedicalSystem.java"));
         assertTrue(server.contains("brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)"));
         assertTrue(server.contains("brain.hasMemoryValue(MemoryModuleType.ANGRY_AT)"));
+    }
+
+    @Test void lastStandKeepsPlayerCollapsedDuringIntroAndRestoresLyingRecovery() {
+        var player = new BodyModel();
+        player.damage(BodyPart.HEAD, 34);
+        for (int i = 0; i < BodyModel.LAST_STANDING_TICKS; i++) {
+            if (i == 100) player = BodyModel.restoreState(player.saveState());
+            var state = player.snapshot();
+            assertEquals(Mode.LAST_STANDING, state.mode());
+            assertTrue(MedicalCollapsePolicy.ignorableByHostiles(state, true, false, false));
+            assertTrue(MedicalCollapsePolicy.collapsed(state, true, false, false));
+            player.tick(false, false);
+        }
+        assertTrue(player.saveState().lastStandingBoostTicks() > 0);
+        assertEquals(Mode.UNCONSCIOUS, player.mode());
+        assertTrue(player.recoveringAfterLastStand());
+        assertTrue(player.tryStandUp());
+        assertFalse(MedicalCollapsePolicy.ignorableByHostiles(player.snapshot(), true, false, false));
     }
 
     @Test void dislocatedLegsImpairWalkingAndBothUnsplintedLegsCollapse() {

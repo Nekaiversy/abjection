@@ -32,8 +32,10 @@ test {
 }
 
 // Opt-in real Minecraft/GPU regression; never starts a client during normal CI build.
+def bloodRagClientTest = providers.gradleProperty('bloodRagClientTest').isPresent()
+def backpackClientTest = providers.gradleProperty('backpackClientTest').isPresent()
 def coopClientTest = providers.gradleProperty('coopClientTest').isPresent()
-if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest) {
+if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest || backpackClientTest || bloodRagClientTest) {
     fabricApi.configureTests {
         createSourceSet = true
         modId = 'decaying_aftermath_guitest'
@@ -42,19 +44,47 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest)
         eula = true
         clearRunDirectory = false
     }
+    // Explicit selection prevents first-launch defaults from overriding the CI matrix.
+    def requestedBackend = providers.gradleProperty('graphicsBackend').orNull
+    if (requestedBackend != null) {
+        if (!(requestedBackend in ['opengl', 'vulkan'])) {
+            throw new GradleException("Unsupported client test graphics backend: " + requestedBackend)
+        }
+        loom.runs.named('clientGameTest') {
+            programArgs '--graphicsBackend', requestedBackend
+        }
+    }
+    // Filter the client entry points for focused runs.
+    def testManifest = layout.buildDirectory.file('resources/gametest/fabric.mod.json')
     def focusedBreathTest = providers.gradleProperty('survivalBreathClientTest').isPresent()
     def focusedHandTest = providers.gradleProperty('medicalHandClientTest').isPresent()
+    def focusedShelterTest = providers.gradleProperty('shelterClientTest').isPresent()
     def focusedRecoveryTest = providers.gradleProperty('medicalRecoveryClientTest').isPresent()
     tasks.named('processGametestResources') {
         inputs.property 'survivalBreathClientTest', focusedBreathTest
         inputs.property 'medicalHandClientTest', focusedHandTest
         inputs.property 'medicalRecoveryClientTest', focusedRecoveryTest
+        inputs.property 'shelterClientTest', focusedShelterTest
+        inputs.property 'bloodRagClientTest', bloodRagClientTest
+        inputs.property 'backpackClientTest', backpackClientTest
         inputs.property 'coopClientTest', coopClientTest
         doLast {
-            if (focusedBreathTest || focusedHandTest || focusedRecoveryTest || coopClientTest) {
-                def descriptor = new File(destinationDir, 'fabric.mod.json')
+            if (focusedBreathTest || focusedHandTest || focusedRecoveryTest || focusedShelterTest || coopClientTest || backpackClientTest || bloodRagClientTest) {
+                def descriptor = testManifest.get().asFile
                 def metadata = new groovy.json.JsonSlurper().parse(descriptor)
                 def selectedTests = []
+                if (bloodRagClientTest) {
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.CoopInteractionClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.SurvivalFeedbackClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.AftermathClientGameTest')
+                }
+                if (backpackClientTest) {
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.BackpackClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.BriefcaseClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.AnatomyClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.CoopCareClientGameTest')
+                    selectedTests.add('io.github.safedecimal.decayingaftermath.client.AftermathClientGameTest')
+                }
                 if (coopClientTest) {
                     selectedTests.addAll(metadata.entrypoints['fabric-client-gametest'].findAll {
                         it.startsWith('io.github.safedecimal.decayingaftermath.client.Coop')
@@ -65,6 +95,8 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest)
                     'io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest')
                 if (focusedHandTest) selectedTests.add(
                     'io.github.safedecimal.decayingaftermath.client.MedicalHandClientGameTest')
+                if (focusedShelterTest) selectedTests.add(
+                    'io.github.safedecimal.decayingaftermath.client.ShelterClientGameTest')
                 if (focusedRecoveryTest) selectedTests.add(
                     'io.github.safedecimal.decayingaftermath.client.RecoveryTraumaClientGameTest')
                 metadata.entrypoints['fabric-client-gametest'] = selectedTests.unique()
@@ -90,7 +122,25 @@ tasks.register('verifyMedicalPresentation', Test) {
     }
 }
 
+// Keep client model discovery out of the mod and the dedicated server. Neither classpath
+// includes main.output, which itself depends on processResources.
+def compileRigGenerator = tasks.register('compileRigGenerator', JavaCompile) {
+    source = fileTree('src/riggen/java') { include '**/*.java' }
+    classpath = configurations.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('classes/riggen')
+}
+def collisionMetadata = layout.buildDirectory.file('generated/rigs/abjection-rigs.json')
+def generateRigBounds = tasks.register('generateRigBounds', JavaExec) {
+    description = 'Bake local collision bounds and joint pivots from the configured Minecraft version.'
+    classpath = files(compileRigGenerator.flatMap { it.destinationDirectory }) + configurations.runtimeClasspath
+    mainClass = 'io.github.safedecimal.decayingaftermath.tools.RigGenerator'
+    args collisionMetadata.get().asFile.absolutePath
+    outputs.file(collisionMetadata)
+    workingDir = layout.buildDirectory.get().asFile
+    systemProperty 'java.awt.headless', 'true'
+}
 processResources {
+    from(generateRigBounds)
     def modVersion = project.version
     inputs.property 'version', modVersion
     filesMatching('fabric.mod.json') {

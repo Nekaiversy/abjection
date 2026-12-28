@@ -73,7 +73,7 @@ public final class RecoveryTraumaClientGameTest implements FabricClientGameTest 
         if (body.mode() != BodySnapshot.Mode.UNCONSCIOUS || !body.recoveringAfterLastStand()
                 || !MedicalCollapsePolicy.cannotWalk(body.snapshot()))
             throw new AssertionError("The intro/heartbeat boundary stood the player up automatically");
-        if (!player.canBeSeenAsEnemy() || ServerMedicalSystem.isCollapsedRagdoll(player))
+        if (!player.canBeSeenAsEnemy() || ServerMedicalSystem.hiddenFromHostiles(player))
             throw new AssertionError("Lying post-intro recovery is still hidden from mobs");
         if (ServerMedicalSystem.applyIncomingHit(player, player.level(), player.damageSources().mobAttack(zombie), 1) <= 0)
             throw new AssertionError("Mob damage remained blocked after the intro");
@@ -84,12 +84,12 @@ public final class RecoveryTraumaClientGameTest implements FabricClientGameTest 
     private static void exactStandingEscapeGrace(ServerPlayer player, Zombie zombie) {
         var body = ServerMedicalSystem.get(player);
         body.adminSetMode(BodySnapshot.Mode.UNCONSCIOUS);
-        if (!ServerMedicalSystem.isCollapsedRagdoll(player)) throw new AssertionError("Collapse was not tracked");
+        if (!ServerMedicalSystem.hiddenFromHostiles(player)) throw new AssertionError("Collapse was not tracked");
         body.adminSetMode(BodySnapshot.Mode.CONSCIOUS);
         long start = player.level().getGameTime();
         var time = (ServerLevelData) player.level().getLevelData();
         try {
-            if (!ServerMedicalSystem.isCollapsedRagdoll(player) || player.canBeSeenAsEnemy())
+            if (!ServerMedicalSystem.hiddenFromHostiles(player) || player.canBeSeenAsEnemy())
                 throw new AssertionError("Standing did not arm the escape grace");
             if (ServerMedicalSystem.applyIncomingHit(player, player.level(), player.damageSources().mobAttack(zombie), 1) != 0)
                 throw new AssertionError("Zombie hit entered the escape window");

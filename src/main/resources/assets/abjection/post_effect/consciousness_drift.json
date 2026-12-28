@@ -2,14 +2,14 @@
   "targets": {"swap": {}},
   "passes": [
     {
-      "vertex_shader": "minecraft:core/screenquad",
+      "vertex_shader": "minecraft:core/screentriangle",
       "fragment_shader": "abjection:post/survival_vision",
       "inputs": [{"sampler_name": "In", "target": "minecraft:main", "bilinear": true}],
       "output": "swap",
       "uniforms": {"VisionConfig": [{"name": "Lens", "type": "vec4", "value": [-0.0045, 4.0, 0.05, 0.16]}]}
     },
     {
-      "vertex_shader": "minecraft:core/screenquad",
+      "vertex_shader": "minecraft:core/screentriangle",
       "fragment_shader": "minecraft:post/blit",
       "inputs": [{"sampler_name": "In", "target": "swap", "bilinear": true}],
       "output": "minecraft:main",

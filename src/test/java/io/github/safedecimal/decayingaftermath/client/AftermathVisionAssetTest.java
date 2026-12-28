@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AftermathVisionAssetTest {
-    @Test void severeDepressionUsesBlurThenPixelatedMonochromeWithoutGuiSmearTiles() throws Exception {
+    @Test void severeDepressionPreservesCentralDetailAndSoftensThePeriphery() throws Exception {
         var resource = getClass().getResourceAsStream("/assets/abjection/post_effect/afterlife_monochrome.json");
         assertNotNull(resource);
         PostChainConfig chain;
@@ -27,17 +27,18 @@ class AftermathVisionAssetTest {
         assertEquals(3, chain.passes().size());
         var horizontal = chain.passes().get(0);
         var vertical = chain.passes().get(1);
-        var pixelated = chain.passes().get(2);
+        var silver = chain.passes().get(2);
         assertPass(horizontal, PostChain.MAIN_TARGET_ID, "minecraft:post/box_blur");
         assertPass(vertical, horizontal.outputTarget(), "minecraft:post/box_blur");
-        assertPass(pixelated, vertical.outputTarget(), "abjection:post/afterlife_monochrome");
-        assertEquals(PostChain.MAIN_TARGET_ID, pixelated.outputTarget());
+        assertPass(silver, vertical.outputTarget(), "abjection:post/afterlife_monochrome");
+        assertEquals(PostChain.MAIN_TARGET_ID, silver.outputTarget());
         assertTrue(chain.internalTargets().containsKey(horizontal.outputTarget()));
         assertTrue(chain.internalTargets().containsKey(vertical.outputTarget()));
 
         String shader = Files.readString(Path.of("src/main/resources/assets/abjection/shaders/post/afterlife_monochrome.fsh"));
-        assertTrue(shader.contains("floor(InSize.y*5.0/720.0)"), "The final world pass must quantize to visible pixel blocks");
-        assertTrue(shader.contains("floor(texCoord*InSize/pixelSize)"), "Each block must sample a shared pixel center");
+        assertTrue(shader.contains("mix(face, ghost, 0.50 * edge)"));
+        assertTrue(shader.contains("vec3 silver"));
+        assertFalse(shader.contains("pixelCenter"));
         String client = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/AftermathClient.java"));
         assertFalse(client.contains("figure_smear.png"), "Avoid drawing opaque screen-space tiles over figures");
     }

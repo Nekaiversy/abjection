@@ -132,6 +132,41 @@ class OrganPhysiologyTest {
         var legacy=SurvivalPersistence.load(input(Map.of("version",6)),new BodyModel().saveState()).survivalState().snapshot();
         assertEquals(OrganSnapshot.healthy(),legacy.organs());
     }
+    @Test void partialDrainageAndBothPuncturesSurvivePersistenceAndSyncWithoutChangingLegacyCollapse() {
+        var body=new BodyModel();
+        body.damage(BodyPart.TORSO,4,DamageKind.PUNCTURE,TorsoRegion.RIGHT_CHEST);
+        body.damage(BodyPart.TORSO,7,DamageKind.PUNCTURE,TorsoRegion.LEFT_CHEST);
+        body.treat(BodyPart.TORSO,TreatmentKind.CHEST_DRAIN,1);
+        for(int i=0;i<50;i++)body.tick(REST);
+        var saved=body.saveState();
+        var expected=body.snapshot().survival().organs();
+        assertTrue(expected.punctures().left()>expected.punctures().right());
+        assertTrue(expected.punctures().right()>0);
+        var data=new HashMap<String,Object>();
+        data.put("version",9);
+        SurvivalPersistence.save(output(data),saved);
+        var loaded=BodyModel.restoreState(SurvivalPersistence.load(input(data),saved));
+        assertTrue(loaded.saveState().wounds().chestDrain());
+        assertEquals(expected,loaded.snapshot().survival().organs());
+        var b=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            BodyPayload.CODEC.encode(b,new BodyPayload(loaded.snapshot().withBloodGroup(BloodGroup.A_POSITIVE)));
+            var copy=BodyPayload.CODEC.decode(b).snapshot();
+            assertEquals(expected,copy.survival().organs());
+            assertEquals(body.snapshot().survival().ventilation(),copy.survival().ventilation());
+            assertEquals(0,b.readableBytes());
+        } finally { b.release(); }
+        for(int i=0;i<320;i++){body.tick(REST);loaded.tick(REST);}
+        assertEquals(body.snapshot().oxygen(),loaded.snapshot().oxygen());
+        assertFalse(loaded.snapshot().survival().organs().punctures().active());
+        var old=Map.<String,Object>of("version",8,"survival",Map.of("lung_collapse",.25f,"chest_drain",true));
+        var legacy=BodyModel.restoreState(SurvivalPersistence.load(input(old),new BodyModel().saveState()));
+        assertEquals(LungInjury.NONE,legacy.snapshot().survival().organs().punctures());
+        assertEquals(.75f,legacy.snapshot().survival().ventilation());
+        legacy.tick(REST);
+        assertEquals(.7506f,legacy.snapshot().survival().ventilation(),.00001f);
+    }
+
     @Test void legacyPendingFoodMigratesOnceAndSnapshotsDefensivelyCopyAnatomy() {
         var original=new SurvivalModel.SavedState(SurvivalSnapshot.legacy(1),.4f,.3f);
         var migrated=SurvivalModel.restore(original);

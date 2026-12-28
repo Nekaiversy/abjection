@@ -167,8 +167,8 @@ public final class InjuredAnimations {
         applyBone(model.rightLeg, clip, timeSeconds, Bone.RIGHT_LEG, pos, rot);
         applyBone(model.leftLeg, clip, timeSeconds, Bone.LEFT_LEG, pos, rot);
 
-        model.head.yRot += Mth.clamp(state.yRot * Mth.DEG_TO_RAD * 0.35f, -0.55f, 0.55f);
-        model.head.xRot += Mth.clamp(state.xRot * Mth.DEG_TO_RAD * 0.25f, -0.35f, 0.35f);
+        model.head.yRot += Math.clamp(state.yRot * Mth.DEG_TO_RAD * 0.35f, -0.55f, 0.55f);
+        model.head.xRot += Math.clamp(state.xRot * Mth.DEG_TO_RAD * 0.25f, -0.35f, 0.35f);
         if (state.swingAnimation > 0f) {
             float swing = Mth.sin(state.swingAnimation * (float) Math.PI);
             model.rightArm.xRot -= swing * 1.15f;

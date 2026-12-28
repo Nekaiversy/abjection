@@ -38,15 +38,42 @@ public enum MedicalOrgan {
         return this == BRAIN ? body.brainHealth() : body.survival().organs().health(OrganType.valueOf(name()));
     }
 
+    float puncture(BodySnapshot body) {
+        return switch (this) {
+            case LEFT_LUNG -> body.survival().organs().punctures().left();
+            case RIGHT_LUNG -> body.survival().organs().punctures().right();
+            default -> 0;
+        };
+    }
+
+    float function(BodySnapshot body) {
+        return condition(body) * (1 - puncture(body));
+    }
+
+    void addComplications(List<Component> lines, BodySnapshot body) {
+        var s = body.survival();
+        if (puncture(body) > 0) {
+            lines.add(Component.translatable("abjection.organ.puncture", Math.round(function(body)*100)).withColor(0xFF8580));
+            lines.add(Component.translatable("abjection.organ.drain").withColor(0xF5D2A1));
+        }
+        if (this == LIVER || this == LEFT_KIDNEY || this == RIGHT_KIDNEY) {
+            lines.add(Component.translatable("abjection.organ.clearance",Math.round(s.organs().clearance()*100),
+                    Math.round(s.organs().kidneyFunction()*100)));
+            if (s.organs().clearance() <= .7f)
+                lines.add(Component.translatable("abjection.organ.infection_risk").withColor(0xFF8580));
+        }
+    }
+
     /** Tooltip content is deliberately built from current snapshot values. */
     public List<Component> tooltip(BodySnapshot body) {
         var lines = new java.util.ArrayList<Component>();
         float health=condition(body);
-        lines.add(Component.translatable(titleKey()).withColor(health<.3f?0xFF7979:health<.65f?0xEEC27C:0x72E8BC));
+        lines.add(Component.translatable(titleKey()).withColor(CriticalInjury.organ(body,this)?0xFF7979:health<.65f?0xEEC27C:0x72E8BC));
         lines.add(Component.translatable(descriptionKey()).withColor(0xAAB8AE));
         lines.add(Component.translatable("abjection.organ.part",
                 Component.translatable(part.translationKey())));
         lines.add(Component.translatable("abjection.organ.condition", Math.round(health*100)));
+        addComplications(lines,body);
         var organs=body.survival().organs();
         switch (this) {
             case BRAIN -> {
@@ -62,7 +89,7 @@ public enum MedicalOrgan {
                         Component.translatable(rhythm)));
             }
             case LEFT_LUNG, RIGHT_LUNG -> lines.add(Component.translatable("abjection.organ.measure.lungs",
-                    Math.round(body.survival().lungFunction() * organs.lungFunction() * 100), Math.round(body.oxygen() * 100),
+                    Math.round(body.survival().ventilation() * 100), Math.round(body.oxygen() * 100),
                     MedicalPhysiology.respiratoryRate(body)));
             case LIVER -> lines.add(Component.translatable("abjection.organ.measure.liver",
                     Math.round(body.survival().toxin() * 100), Math.round(body.drug()*100)));

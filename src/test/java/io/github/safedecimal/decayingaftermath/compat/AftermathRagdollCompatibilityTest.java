@@ -12,15 +12,29 @@ class AftermathRagdollCompatibilityTest {
         assertEquals(73200,AftermathRagdollCompatibility.lifetime(Integer.MAX_VALUE));
     }
     @Test void corpseRegistrationUsesDeadPacketNotLiveRagdollAndKeepsItsOriginalAppearance() throws Exception {
-        String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/compat/AftermathRagdollCompatibility.java"));
-        assertTrue(code.contains("getMethod(\"copy\")"));
-        assertTrue(code.contains("getMethod(\"register\",LivingEntity.class,packet,int.class)"));
-        assertFalse(code.contains("getMethod(\"registerLive\""));
+        var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath");
+        String death=Files.readString(root.resolve("mixin/AftermathDeathMixin.java"));
+        int capture=death.indexOf("RagWorld.death(");
+        assertTrue(capture>=0 && capture<death.indexOf("ServerBackpackSystem.dropOnDeath("));
+        String world=Files.readString(root.resolve("ragdola/RagWorld.java"));
+        assertTrue(world.contains("w.spawn(e,true,live==null?null:live.segments(),velocity)"));
+        assertTrue(world.contains("if(live!=null)w.retire(level,live)"));
+        assertTrue(world.contains("RagBody.Appearance.capture(entity,dead)"));
+        assertTrue(world.contains("Blooda.death(e,b)"));
+        assertTrue(world.contains("if(!dead)live.put(b.owner(),b)"));
+        assertTrue(world.contains("if(!b.dead())w.live.put(b.owner(),b)"));
+        String body=Files.readString(root.resolve("ragdola/RagBody.java"));
+        assertTrue(body.contains("item.copyWithCount(1)"));
+        assertTrue(body.contains("Map.copyOf(worn)"));
     }
-    @Test void nativePendingBodiesNeverCreateDuplicateDefaultPlayer() throws Exception {
-        String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/AftermathClient.java"));
-        assertTrue(code.contains("nativeBody || io.github.safedecimal.decayingaftermath.compat.OptionalMedicalCompatibility.ragdollifiedSupported()"));
-        assertTrue(code.contains("removeCorpse(client); return;"));
+    @Test void stagedBodiesNeverJoinTheWorldOrCompeteWithTheOriginalRagdoll() throws Exception {
+        var root=Path.of("src/main/java/io/github/safedecimal/decayingaftermath");
+        var staged=Files.readString(root.resolve("client/AftermathCorpse.java"));
+        assertFalse(staged.contains("level.addEntity("));
+        assertTrue(staged.contains("!AshPlain.contains(mc.level)"));
+        assertTrue(staged.contains("avatar.setData(RagClient.DRAW"));
+        String lifecycle=Files.readString(root.resolve("server/ServerAftermathSystem.java"));
+        assertTrue(lifecycle.contains("RagWorld.endDeath(player,session.corpseId)"));
     }
     @Test void internalNullToDeathScreenPathIsGatedNotOnlyExplicitScreenArguments() throws Exception {
         String code=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/mixin/AftermathGuiMixin.java"));

@@ -31,7 +31,7 @@ public final class SurvivalPerception {
         if (!distorted(mood)) return pitch;
         float severity = Math.clamp((-80 - mood) / 20f, 0, 1);
         float flutter = (float) (Math.sin(seconds * 7.7) * .043 + Math.sin(seconds * 15.4) * .018);
-        return Mth.clamp(pitch * ((echo ? 1.16f + severity * .06f : .86f - severity * .08f) + flutter), .5f, 2f);
+        return Math.clamp(pitch * ((echo ? 1.16f + severity * .06f : .86f - severity * .08f) + flutter), .5f, 2f);
     }
 
     static float skyGlow(int mood) {
@@ -45,6 +45,6 @@ public final class SurvivalPerception {
         if (!bright) return;
         sky.skyColor = new Vector3f(sky.skyColor).lerp(new Vector3f(1f, .98f, .88f), glow);
         sky.starBrightness *= 1f - glow;
-        sky.shouldRenderDarkDisc = false;
+        sky.hasSkyOccluder = false;
     }
 }

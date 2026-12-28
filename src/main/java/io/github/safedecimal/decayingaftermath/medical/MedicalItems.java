@@ -21,7 +21,7 @@ import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ThrowablePotionItem;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
@@ -163,7 +163,7 @@ public final class MedicalItems {
         ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id);
         return Registry.register(BuiltInRegistries.BLOCK, key,
                 new ChemicalWorkbenchBlock(BlockBehaviour.Properties.of()
-                        .setId(key).mapColor(MapColor.METAL).strength(2.5f).sound(SoundType.COPPER)));
+                        .setId(key).mapColor(MapColor.METAL).strength(2.5f).sound(BlockSoundSets.COPPER)));
     }
 
     private static Item registerWorkbenchItem() {

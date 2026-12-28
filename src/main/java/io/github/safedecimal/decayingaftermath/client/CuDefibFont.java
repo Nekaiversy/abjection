@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 /** CU Retro GamingPix face and original TMP metrics, not Minecraft digits squeezed into its panel. */
@@ -52,7 +52,7 @@ public final class CuDefibFont {
                 if(glyph.width>0&&glyph.height>0) {
                     int left=Math.round(128+(x+glyph.bx*factor)*.25f);
                     int top=Math.round(128-y*.25f+((DATA.ascent+DATA.descent)/2-glyph.by)*factor*.25f);
-                    g.blit(RenderPipelines.GUI_TEXTURED,texture,left,top,glyph.x,glyph.y,
+                    g.blit(GuiPipeline.TEXTURED,texture,left,top,glyph.x,glyph.y,
                             Math.max(1,Math.round(glyph.width*factor*.25f)),Math.max(1,Math.round(glyph.height*factor*.25f)),
                             glyph.w,glyph.h,DATA.width,DATA.height,color);
                 }

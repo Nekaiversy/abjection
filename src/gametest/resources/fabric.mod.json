@@ -6,6 +6,10 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
+      "io.github.safedecimal.decayingaftermath.client.AftermathClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.BackpackClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.BriefcaseClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.AnatomyClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopSocialClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopCareClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CoopThoughtClientGameTest",
@@ -16,11 +20,11 @@
       "io.github.safedecimal.decayingaftermath.client.SurvivalFeedbackClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.SurvivalBreathClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MedicalHandClientGameTest",
+      "io.github.safedecimal.decayingaftermath.client.ShelterClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.RecoveryTraumaClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.MedicalGuiClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.AmputationClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.CriticalPauseHealClientGameTest",
-      "io.github.safedecimal.decayingaftermath.client.AftermathClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.OrganPanelClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.ExhaustionAudioClientGameTest",
       "io.github.safedecimal.decayingaftermath.client.PhysiologyGameplayClientGameTest"

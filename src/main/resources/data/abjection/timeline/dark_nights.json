@@ -1,0 +1,35 @@
+{
+  "clock": "minecraft:overworld",
+  "period_ticks": 24000,
+  "tracks": {
+    "minecraft:visual/sky_light_factor": {
+      "modifier": "multiply",
+      "keyframes": [
+        { "ticks": 0, "value": 1.0 },
+        { "ticks": 12000, "value": 1.0 },
+        { "ticks": 13000, "value": 0.32 },
+        { "ticks": 14000, "value": 0.08 },
+        { "ticks": 22000, "value": 0.08 },
+        { "ticks": 23000, "value": 0.32 }
+      ]
+    },
+    "minecraft:visual/ambient_light_color": {
+      "modifier": "multiply",
+      "keyframes": [
+        { "ticks": 0, "value": "#ffffff" },
+        { "ticks": 12000, "value": "#ffffff" },
+        { "ticks": 14000, "value": "#333340" },
+        { "ticks": 22000, "value": "#333340" }
+      ]
+    },
+    "minecraft:visual/fog_color": {
+      "modifier": "multiply",
+      "keyframes": [
+        { "ticks": 0, "value": "#ffffff" },
+        { "ticks": 12000, "value": "#ffffff" },
+        { "ticks": 14000, "value": "#505066" },
+        { "ticks": 22000, "value": "#505066" }
+      ]
+    }
+  }
+}

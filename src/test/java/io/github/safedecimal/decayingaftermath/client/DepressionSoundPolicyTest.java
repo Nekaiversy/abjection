@@ -1,9 +1,6 @@
 package io.github.safedecimal.decayingaftermath.client;
 
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvent;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -74,6 +71,6 @@ class DepressionSoundPolicyTest {
     }
 
     private static SoundInstance sound(String id) {
-        return SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(Identifier.parse(id)), 1, 1);
+        return new ResolvedUiSound(id);
     }
 }

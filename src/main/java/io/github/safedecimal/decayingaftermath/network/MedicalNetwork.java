@@ -132,6 +132,7 @@ public final class MedicalNetwork {
                 ||player.containerMenu!=player.inventoryMenu||!player.inventoryMenu.getCarried().isEmpty()
                 ||!ServerMedicalSystem.canAct(player)) {endProcedure(player);return;}
         Slot slot=player.inventoryMenu.getSlot(request.slot());ItemStack stack=slot.getItem();
+        if (!slot.isActive()) {endProcedure(player);return;}
         BodyPart part=BodyPart.values()[request.part()];TreatmentKind kind=TreatmentKind.values()[request.kind()];
         long now=player.level().getGameTime();
         if(request.action()==MedicalActionPayload.BEGIN) {
@@ -163,8 +164,11 @@ public final class MedicalNetwork {
                     endProcedure(player);return;
                 }
                 BodySnapshot beforeAmputation = body.snapshot();
-                if(body.amputate(part)) {
-                    io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
+                int keep=Math.round(request.amount()*10);
+                if(keep<0||keep>2||Math.abs(request.amount()-keep/10f)>.0001f
+                        ||keep>=body.snapshot().part(part).limb().retained()) {endProcedure(player);return;}
+                if(body.amputate(part,keep)) {
+                    if(keep==0)io.github.safedecimal.decayingaftermath.medical.SeveredLimb.spawn(patient,part);
                     MedicalInjurySounds.play(patient, MedicalInjurySounds.AMPUTATION, .9f, .95f);
                     io.github.safedecimal.decayingaftermath.server.ServerPlayerVoice.amputation(patient, beforeAmputation, body.snapshot());
                     if(!player.getAbilities().instabuild && stack.isDamageableItem()) {
@@ -390,6 +394,7 @@ public final class MedicalNetwork {
         // Merge only unopened, component-identical units before taking an empty ordinary inventory slot.
         for(int pass=0;pass<2&&left>0;pass++)for(int i=9;i<45&&left>0;i++) {
             if(i==sourceSlot)continue;Slot target=menu.getSlot(i);ItemStack existing=target.getItem();
+            if(!target.mayPlace(remainder))continue;
             boolean empty=existing.isEmpty();
             if((pass==0&&empty)||(pass==1&&!empty))continue;
             if(!empty&&!ItemStack.isSameItemSameComponents(existing,remainder))continue;

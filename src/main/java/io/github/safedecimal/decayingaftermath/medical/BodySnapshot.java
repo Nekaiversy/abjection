@@ -104,7 +104,24 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
             boolean disinfected, boolean anesthetized, float bandageCare, float burn,
             float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery, boolean coldInjury,
             int disinfectionTicks, float infectionDelta, boolean amputated, float bandageSoak,
+            boolean dislocated, float dislocationRecovery, LimbState limb) {
+    public PartSnapshot(float integrity, BleedProfile externalBleeding, float pain, boolean fractured,
+            boolean bandaged, boolean splinted, boolean tourniquet, float infection,
+            boolean disinfected, boolean anesthetized, float bandageCare, float burn,
+            float internalBleeding, boolean openWound, boolean foreignBody, float boneRecovery, boolean coldInjury,
+            int disinfectionTicks, float infectionDelta, boolean amputated, float bandageSoak,
             boolean dislocated, float dislocationRecovery) {
+            this(integrity,externalBleeding,pain,fractured,bandaged,splinted,tourniquet,infection,disinfected,
+                    anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,coldInjury,
+                    disinfectionTicks,infectionDelta,amputated,bandageSoak,dislocated,dislocationRecovery,
+                    LimbState.legacy(amputated,fractured));
+        }
+        public PartSnapshot withLimb(LimbState state) {
+            return new PartSnapshot(integrity,externalBleeding,pain,state.fractures()!=0,bandaged,splinted,tourniquet,
+                    infection,disinfected,anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,
+                    boneRecovery,coldInjury,disinfectionTicks,infectionDelta,state.retained()==0,bandageSoak,
+                    dislocated,dislocationRecovery,state);
+        }
         /** Compatibility constructor for snapshots written before dislocation support. */
         public PartSnapshot(float integrity, BleedProfile externalBleeding, float pain, boolean fractured,
                 boolean bandaged, boolean splinted, boolean tourniquet, float infection,
@@ -136,13 +153,13 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
         public PartSnapshot withExternalBleeding(BleedProfile flow) {
             return new PartSnapshot(integrity,flow,pain,fractured,bandaged,splinted,tourniquet,infection,disinfected,
                     anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,coldInjury,
-                    disinfectionTicks,infectionDelta,amputated,bandageSoak,dislocated,dislocationRecovery);
+                    disinfectionTicks,infectionDelta,amputated,bandageSoak,dislocated,dislocationRecovery,limb);
         }
         /** Remaining fraction of the dislocation timer (1 while newly injured, 0 when clear). */
         public PartSnapshot withDislocation(boolean value,float recovery) {
             return new PartSnapshot(integrity,externalBleeding,pain,fractured,bandaged,splinted,tourniquet,infection,
                     disinfected,anesthetized,bandageCare,burn,internalBleeding,openWound,foreignBody,boneRecovery,
-                    coldInjury,disinfectionTicks,infectionDelta,amputated,bandageSoak,value,recovery);
+                    coldInjury,disinfectionTicks,infectionDelta,amputated,bandageSoak,value,recovery,limb);
         }
         public PartSnapshot(float integrity,float bleeding,float pain,boolean fractured,boolean bandaged,boolean splinted,
                 boolean tourniquet,float infection,boolean disinfected,boolean anesthetized,float bandageCare,float burn,
@@ -174,6 +191,9 @@ public record BodySnapshot(float condition, float blood, float oxygen, float pai
                     disinfected, anesthetized, bandaged ? 1 : 0);
         }
         public PartSnapshot {
+            Objects.requireNonNull(limb);
+            if (amputated != (limb.retained()==0) || fractured != (limb.fractures()!=0))
+                throw new IllegalArgumentException("Inconsistent limb state");
             integrity = unit(integrity); pain = unit(pain); infection = unit(infection);
             Objects.requireNonNull(externalBleeding, "externalBleeding");
             bandageCare = finiteClamp(bandageCare, 0, 10);

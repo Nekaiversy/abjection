@@ -17,5 +17,6 @@ public abstract class GuiMedicalOverlayMixin {
     private void decayingAftermath$finalOverlay(DeltaTracker delta,boolean renderHud,boolean renderToasts,
             CallbackInfo ci,@Local GuiGraphicsExtractor graphics) {
         MedicalClient.extractFinalOverlay(graphics);
+        io.github.safedecimal.decayingaftermath.client.LifeClient.extract(graphics);
     }
 }

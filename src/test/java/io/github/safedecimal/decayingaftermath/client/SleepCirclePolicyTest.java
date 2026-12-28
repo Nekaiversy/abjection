@@ -72,4 +72,16 @@ class SleepCirclePolicyTest {
         recovery.advance(body(BodySnapshot.Mode.DEAD, 0), false, 0);
         assertEquals(0, recovery.alpha(0));
     }
+
+    @Test void recoveredPlayerDoesNotSeeAStaleFatalClockDuringTheOrdinaryFade() {
+        var indicator = new RecoveryIndicator();
+        for (var danger : new BodySnapshot[]{body(BodySnapshot.Mode.DYING, .01f),
+                body(BodySnapshot.Mode.UNCONSCIOUS, 0).withCardiacTicks(-1)}) {
+            indicator.advance(danger, false, 1);
+            assertEquals(1, indicator.alpha(0));
+            indicator.advance(new BodyModel().snapshot(), false, 0);
+            assertNull(indicator.body());
+            assertEquals(0, indicator.alpha(0));
+        }
+    }
 }

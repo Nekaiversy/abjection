@@ -1,0 +1,33 @@
+{
+  "ambient_light": 0.11,
+  "attributes": {
+    "minecraft:visual/ambient_light_color": "#34271f",
+    "minecraft:visual/fog_color": "#b79779",
+    "minecraft:visual/fog_start_distance": 5.0,
+    "minecraft:visual/fog_end_distance": 64.0,
+    "minecraft:visual/sky_color": "#695a56",
+    "minecraft:visual/sky_light_color": "#ffdfbf",
+    "minecraft:visual/sky_light_factor": 0.76,
+    "minecraft:visual/sun_angle": 78.0,
+    "minecraft:visual/sunrise_sunset_color": "#acad5530",
+    "minecraft:visual/cloud_color": "#00000000",
+    "minecraft:gameplay/can_start_raid": false,
+    "minecraft:gameplay/water_evaporates": true,
+    "minecraft:gameplay/respawn_anchor_works": false,
+    "minecraft:gameplay/bed_rule": { "can_set_spawn": "never", "can_sleep": "never" },
+    "minecraft:gameplay/straw_bed_rule": { "can_set_spawn": "never", "can_sleep": "never" }
+  },
+  "coordinate_scale": 1.0,
+  "default_clock": "minecraft:overworld",
+  "has_ceiling": false,
+  "has_ender_dragon_fight": false,
+  "has_fixed_time": true,
+  "has_skylight": true,
+  "height": 128,
+  "infiniburn": "#minecraft:infiniburn_overworld",
+  "logical_height": 128,
+  "min_y": 0,
+  "monster_spawn_block_light_limit": 0,
+  "monster_spawn_light_level": 0,
+  "timelines": []
+}

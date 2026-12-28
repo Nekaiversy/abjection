@@ -16,6 +16,10 @@ final class RecoveryIndicator {
             return;
         }
         showing = MedicalPresentationPolicy.sleepCircleAlpha(current, false) > 0;
+        if (!showing && body != null && (body.mode() == BodySnapshot.Mode.DYING || body.cardiacArrest())) {
+            reset(); // Never keep a fatal clock on screen after the server clears it.
+            return;
+        }
         if (showing) body = current;
         progress = sample(seconds);
         if (!showing && progress == 0) body = null;

@@ -24,7 +24,8 @@ class MedicalItemResourceTest {
             assertEquals("abjection:item/" + name,
                     item.getAsJsonObject("model").get("model").getAsString());
             JsonObject model = json("assets/abjection/models/item/" + name + ".json");
-            assertEquals("minecraft:item/generated", model.get("parent").getAsString());
+            if (name.equals("backpack")) assertTrue(model.getAsJsonArray("elements").size() >= 10);
+            else assertEquals("minecraft:item/generated", model.get("parent").getAsString());
             assertEquals("abjection:item/" + name,
                     model.getAsJsonObject("textures").get("layer0").getAsString());
             byte[] png = bytes("assets/abjection/textures/item/" + name + ".png");

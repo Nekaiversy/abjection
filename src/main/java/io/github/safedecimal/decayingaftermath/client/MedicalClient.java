@@ -2,6 +2,7 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import io.github.safedecimal.decayingaftermath.DecayingAftermath;
 import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
+import io.github.safedecimal.decayingaftermath.medical.MedicalDeathPolicy;
 import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -9,11 +10,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
@@ -57,7 +60,24 @@ public final class MedicalClient {
     private static final ConsciousnessVision CONSCIOUSNESS_VISION = new ConsciousnessVision();
     private static final EcgTrace CONSCIOUSNESS_ECG = new EcgTrace(
             ConsciousnessLayout.ECG_WIDTH, ConsciousnessLayout.ECG_HEIGHT);
+    private static final List<MedicalOverlay> overlays = new ArrayList<>();
+
     private MedicalClient() {}
+
+    /** Called by client entrypoints. The base HUD and controls need no installed overlays. */
+    public static void registerOverlay(MedicalOverlay overlay) {
+        overlays.add(Objects.requireNonNull(overlay));
+    }
+
+    static boolean overlayBlocksInventory() {
+        for (var overlay : overlays) if (overlay.blocksInventory()) return true;
+        return false;
+    }
+
+    static boolean hasForegroundMessage() {
+        for (var overlay : overlays) if (overlay.hasForegroundMessage()) return true;
+        return false;
+    }
 
     public static void register() {
         if (registered) return;
@@ -121,6 +141,7 @@ public final class MedicalClient {
         }
         // LastStandSequence and blackout fades use unscaled time, even while the game is paused.
         TIMELINE.advance(body, seconds);
+        for (var overlay : overlays) overlay.update(client, TIMELINE.lastStandActive());
         RECOVERY.advance(body, TIMELINE.lastStandActive(), seconds);
         CONSCIOUSNESS_VISION.advance(body, TIMELINE.lastStandActive(), seconds);
         updateDeathMusic(body,seconds);
@@ -149,9 +170,10 @@ public final class MedicalClient {
         if (client.isPaused()) return;
         // Thoughts are action-bar text: a fainted player neither reads nor hears them, and
         // nothing accumulates for the moment of waking up either.
-        boolean thoughtsAllowed = SuicideClient.active() || !UnconsciousPresentationPolicy.hintsHidden(body);
+        boolean foreground = hasForegroundMessage();
+        boolean thoughtsAllowed = foreground || !UnconsciousPresentationPolicy.hintsHidden(body);
         if (thoughtsAllowed) {
-            if (!SuicideClient.active()) {
+            if (!foreground) {
                 updateDepressionFeedback(client, body);
                 updateHungerFeedback(client, body);
                 String aside = FOURTH_WALL.tick(body.mode() == BodySnapshot.Mode.CONSCIOUS
@@ -220,7 +242,7 @@ public final class MedicalClient {
             return;
         }
         boolean disabled=suppressed||client.player==null||client.player.isCreative()||client.player.isSpectator()
-                ||client.player.isUnderWater()||client.player.isSleeping()||SuicideClient.active();
+                ||client.player.isUnderWater()||client.player.isSleeping()||overlayBlocksInventory();
         float volume=ExhaustionLoopState.volume(body,disabled);
         if(exhaustionAmbience==null&&volume>0f)
             exhaustionAmbience=MedicalLoopSound.start("exhaustion_loop",0f,1f);
@@ -262,7 +284,7 @@ public final class MedicalClient {
             if (depressionThoughtTicks == 0) {
                 depressionThoughtTicks = dep == io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC ? 20 * 35 : 20 * 75;
                 if (dep == io.github.safedecimal.decayingaftermath.medical.DepressionType.PSYCHOTIC && client.player != null) {
-                    client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE.value(), 0.7f, 0.28f));
+                    client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE, 0.7f, 0.28f));
                 }
                 if (!ThoughtTyper.hasMessage()) {
                     ThoughtTyper.enqueue(Component.translatable("abjection.thought.depression." + dep.id()).getString());
@@ -275,7 +297,7 @@ public final class MedicalClient {
         boolean ptsd = s.ptsd();
         boolean flashback = s.ptsdFlashback();
         if (flashback && !lastPtsdFlashback && client.player != null) {
-            client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE.value(), 0.65f, 0.34f));
+            client.getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.AMBIENT_CAVE, 0.65f, 0.34f));
             if (!ThoughtTyper.hasMessage()) {
                 ThoughtTyper.enqueue(Component.translatable("abjection.thought.ptsd." + (ptsdThoughtIndex++ & 3)).getString());
             }
@@ -349,8 +371,7 @@ public final class MedicalClient {
         blackoutRelief = 0;
         standKeyHeld = false;
         pauseHintTicks=0;
-        SelfHarmScreen.reset();
-        SuicideClient.reset();
+        for (var overlay : overlays) overlay.reset();
         depressionThoughtTicks=0; ptsdThoughtTicks=0; ptsdThoughtIndex=0;
         hungerGrowlTicks=120; hungerThoughtIndex=0;
         FOURTH_WALL.reset();
@@ -362,17 +383,19 @@ public final class MedicalClient {
         currentPlayer=null;waitingForLiveBody=false;
     }
     public static boolean blocksInventory(Minecraft client) {
-        if (AftermathClient.locked() || SelfHarmScreen.active()) return true;
+        if (AftermathClient.active() || AftermathClient.spirit() || overlayBlocksInventory()) return true;
         return client.player != null && client.player.isAlive() && !client.player.isCreative()
                 && !client.player.isSpectator() && ClientMedicalState.received()
                 && (ClientMedicalState.snapshot().mode() == BodySnapshot.Mode.UNCONSCIOUS
                         || ClientMedicalState.snapshot().voluntarySleeping());
     }
     public static boolean blocksPause(Minecraft client) {
-        if (AftermathClient.locked() || SelfHarmScreen.active() || SuicideClient.active()) return true;
-        return client.level!=null&&client.player!=null&&client.player.isAlive()
-                &&ClientMedicalState.received()
-                &&MedicalPausePolicy.blocked(ClientMedicalState.snapshot());
+        // During disconnect Minecraft clears the level *before* opening its
+        // saving screen. That screen must stay up while it removes the player.
+        if (client.level==null || client.player==null || client.gameMode==null) return false;
+        if (AftermathClient.locked() || overlayBlocksInventory() || hasForegroundMessage()) return true;
+        return client.player.isAlive() && ClientMedicalState.received()
+                && MedicalPausePolicy.blocked(ClientMedicalState.snapshot());
     }
     public static void pauseDenied() {pauseHintTicks=80;}
     public static void adminHealConfirmed() {clearPresentation();}
@@ -431,7 +454,14 @@ public final class MedicalClient {
                     256, 256, color(heatAlpha, 0xFFFFFF));
         }
         // This ambience belongs to the world; drawing it over menus turns neutral black UI green.
-        if (client.gui.screen()==null && MedicalPhysiology.isEuphoric(body)) {
+        if (client.gui.screen()==null && BerserkClient.active()) {
+            double breath=.5+.5*Math.sin(clockNanos.getAsLong()/1_000_000_000.0*3.2);
+            int edge=Math.max(3,Math.min(graphics.guiWidth(),graphics.guiHeight())/28);
+            for(int i=0;i<edge;i++){
+                int tint=color((.13+.05*breath)*(1-i/(double)edge),0xE02020);
+                graphics.outline(i,i,graphics.guiWidth()-2*i,graphics.guiHeight()-2*i,tint);
+            }
+        } else if (client.gui.screen()==null && MedicalPhysiology.isEuphoric(body)) {
             double breath = 0.5 + 0.5 * Math.sin(clockNanos.getAsLong() / 1_000_000_000.0 * 1.8);
             double euphoriaAlpha = 0.065 + 0.035 * breath;
             graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), color(euphoriaAlpha, 0x2CE66B));
@@ -457,10 +487,22 @@ public final class MedicalClient {
         var ring = RECOVERY.body();
         if (alpha > 0 && ring != null && body.mode() != BodySnapshot.Mode.DEAD && !TIMELINE.lastStandActive()) {
             var box = ConsciousnessLayout.at(graphics.guiWidth(), graphics.guiHeight());
+            for (var overlay : overlays) box = overlay.layout(graphics, box);
             extractRecoveryRing(graphics, box, ring, alpha);
             if(ring.cardiacArrest()) graphics.centeredText(client.font,
                     Component.translatable("abjection.defib.arrest",(-ring.cardiacTicks()+19)/20).getString(),
                     graphics.guiWidth()/2,Math.max(3,box.y()-13),color(Math.max(4d / 255, alpha), 0xF19486));
+            else if (ring.mode() == BodySnapshot.Mode.DYING) {
+                String reason = switch (MedicalDeathPolicy.crisis(ring)) {
+                    case HEAD -> "abjection.crisis.head";
+                    case TORSO -> "abjection.crisis.torso";
+                    case OXYGEN -> "abjection.crisis.oxygen";
+                    case BLOOD -> "abjection.crisis.blood";
+                    case NONE -> null;
+                };
+                if (reason != null) graphics.centeredText(client.font, Component.translatable(reason).getString(),
+                        graphics.guiWidth()/2, Math.max(3,box.y()-13), color(alpha, 0xFF9999));
+            }
             // Blackout feedback belongs to the world HUD, not to an inventory screen.
             if (alpha>0) {
                 for (int column = 0; column < CONSCIOUSNESS_ECG.width(); column++) {
@@ -491,11 +533,16 @@ public final class MedicalClient {
         }
         // Keep the medical readouts legible above the edge-darkening during the rescue window.
         if(alpha>0&&ring!=null&&isMedicalPanelOpen(client))
-            MedicalPanelRenderer.extract(graphics,MedicalPanelLayout.forScreen(graphics.guiWidth(),graphics.guiHeight()));
+            MedicalPanelRenderer.extract(graphics,client.gui.screen() instanceof FieldInventoryScreen field ? field.layout().monitor()
+                    : MedicalPanelLayout.forScreen(graphics.guiWidth(),graphics.guiHeight()));
     }
     /** Single late-frame owner: all critical UI is above the world/screen, never a cached HUD child. */
     public static void extractFinalOverlay(GuiGraphicsExtractor graphics) {
-        if (AftermathClient.active()) {AftermathClient.extractOverlay(graphics); return;}
+        if (AftermathClient.active()) {
+            AftermathClient.extractOverlay(graphics);
+            for (var overlay : overlays) overlay.extract(graphics);
+            return;
+        }
         Minecraft client=Minecraft.getInstance();
         if(client.level==null||client.player==null||!ClientMedicalState.received())return;
         var screen=client.gui.screen();
@@ -504,7 +551,7 @@ public final class MedicalClient {
         graphics.nextStratum();graphics.pose().pushMatrix();graphics.pose().identity();
         try {
             extractHud(graphics);
-            SuicideClient.extractOverlay(graphics);
+            for (var overlay : overlays) overlay.extract(graphics);
             if(pauseHintTicks>0) {
                 int tint=color(.65*Math.min(1,pauseHintTicks/20d),0xEEEEEE);
                 var lines=client.font.split(Component.translatable("abjection.pause.denied"),Math.max(60,graphics.guiWidth()-24));
@@ -555,7 +602,7 @@ public final class MedicalClient {
                 if (included && start < 0) start = column;
                 if (!included && start >= 0) {
                     int x0 = x + start * size / sourceSize, x1 = x + column * size / sourceSize;
-                    if (x1 > x0) graphics.blit(RenderPipelines.GUI_TEXTURED, textureId,
+                    if (x1 > x0) graphics.blit(GuiPipeline.TEXTURED, textureId,
                             x0, y0, (float) start, (float) row, x1 - x0, y1 - y0,
                             column - start, 1, sourceSize, sourceSize, color);
                     start = -1;
@@ -566,7 +613,7 @@ public final class MedicalClient {
 
     public static void sound(String name, float volume, float pitch) {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                SoundEvent.createVariableRangeEvent(id(name)), pitch, volume));
+                net.minecraft.core.Holder.direct(SoundEvent.createVariableRangeEvent(id(name))), pitch, volume));
     }
     public static boolean isInventoryOpen(Minecraft client) {
         return client.player != null && (client.gui.screen() instanceof MedicalInventoryScreen
@@ -579,7 +626,7 @@ public final class MedicalClient {
     private static void stop(String name) { Minecraft.getInstance().getSoundManager().stop(id(name), null); }
     static Identifier id(String path) { return Identifier.fromNamespaceAndPath(DecayingAftermath.MOD_ID,path); }
     static void blit(GuiGraphicsExtractor graphics,String texture,int x,int y,int w,int h,int sw,int sh,int color) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED,id("textures/gui/procedures/"+texture+".png"),x,y,
+        graphics.blit(GuiPipeline.TEXTURED,id("textures/gui/procedures/"+texture+".png"),x,y,
                 0f,0f,w,h,sw,sh,sw,sh,color);
     }
 }

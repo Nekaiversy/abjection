@@ -21,7 +21,6 @@ import java.util.EnumMap;
 
 /** Real 3D textured player limbs and arm cursor via GuiGraphicsExtractor.skin (default mode; /enable2dsystem switches to 2D). */
 public final class Minigame3dRenderer {
-    private static Model.Simple forearmClassic, forearmSlim;
     private static final EnumMap<BodyPart, Model.Simple> LIMBS_CLASSIC = new EnumMap<>(BodyPart.class);
     private static final EnumMap<BodyPart, Model.Simple> LIMBS_SLIM = new EnumMap<>(BodyPart.class);
 
@@ -88,8 +87,8 @@ public final class Minigame3dRenderer {
         Identifier skin = subject.body().texturePath();
         Model.Simple model = getLimbModel(part, slim);
 
-        float rx = -12f + Mth.clamp((pointerY - 128f) * 0.08f, -16f, 16f);
-        float ry = 22f + Mth.clamp((pointerX - 128f) * 0.14f, -24f, 24f);
+        float rx = -12f + Math.clamp((pointerY - 128f) * 0.08f, -16f, 16f);
+        float ry = 22f + Math.clamp((pointerX - 128f) * 0.14f, -24f, 24f);
         float scale = part == BodyPart.HEAD ? 116f : part == BodyPart.TORSO ? 112f : 120f;
         renderSkinBox(g, model, skin, 62f, 54f, 194f, 198f, scale, rx, ry, -0.58f);
     }
@@ -105,24 +104,12 @@ public final class Minigame3dRenderer {
         Identifier skin = subject.body().texturePath();
         Model.Simple model = getLimbModel(BodyPart.TORSO, slim);
 
-        float rx = -18f + Mth.clamp((pointerY - 128f) * 0.05f, -12f, 12f);
-        float ry = Mth.clamp((pointerX - 128f) * 0.08f, -18f, 18f);
+        float rx = -18f + Math.clamp((pointerY - 128f) * 0.05f, -12f, 12f);
+        float ry = Math.clamp((pointerX - 128f) * 0.08f, -18f, 18f);
         renderSkinBox(g, model, skin, 42f, 40f, 214f, 200f, 148f, rx, ry, -0.58f);
     }
 
-    public static void draw3dSelfHarmForearm(GuiGraphicsExtractor g, float tension, double stabProgress) {
-        var player = Minecraft.getInstance().player;
-        if (player == null) return;
-        boolean slim = player.getSkin().model() == PlayerModelType.SLIM;
-        Identifier skin = player.getSkin().body().texturePath();
-        Model.Simple model = getForearmModel(slim);
-
-        float rx = -22f - tension * 6f + (float) (stabProgress * 8.0);
-        float ry = 14f + (float) (stabProgress * 6.0);
-        renderSkinBox(g, model, skin, 26f, 120f, 230f, 254f, 180f, rx, ry, -0.52f);
-    }
-
-    private static void renderSkinBox(GuiGraphicsExtractor g, Model.Simple model, Identifier texture,
+    public static void renderSkinBox(GuiGraphicsExtractor g, Model.Simple model, Identifier texture,
             float lx0, float ly0, float lx1, float ly1, float baseScale,
             float rotX, float rotY, float pivotY) {
         Vector2f p0 = g.pose().transformPosition(lx0, ly0, new Vector2f());
@@ -159,16 +146,6 @@ public final class Minigame3dRenderer {
         return LayerDefinition.create(mesh, 64, 64).bakeRoot();
     }
 
-    private static Model.Simple getForearmModel(boolean slim) {
-        float zRot = (float) (-Math.PI * 0.5);
-        if (slim) {
-            if (forearmSlim == null) forearmSlim = buildSingleBoxModel(32, 48, 48, 48, 3, 12, 4, 18f, zRot);
-            return forearmSlim;
-        }
-        if (forearmClassic == null) forearmClassic = buildSingleBoxModel(32, 48, 48, 48, 4, 12, 4, 18f, zRot);
-        return forearmClassic;
-    }
-
     private static Model.Simple getLimbModel(BodyPart part, boolean slim) {
         var map = slim ? LIMBS_SLIM : LIMBS_CLASSIC;
         return map.computeIfAbsent(part, p -> createLimbModel(p, slim));
@@ -186,7 +163,7 @@ public final class Minigame3dRenderer {
         };
     }
 
-    private static Model.Simple buildSingleBoxModel(int u, int v, int outerU, int outerV,
+    public static Model.Simple buildSingleBoxModel(int u, int v, int outerU, int outerV,
             int width, int height, int depth, float yOffset, float zRot) {
         MeshDefinition mesh = new MeshDefinition();
         var root = mesh.getRoot();

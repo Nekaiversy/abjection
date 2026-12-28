@@ -1,4 +1,32 @@
 {
+  "lives_enabled": {
+    "subtitle": "abjection.subtitle.lives_enabled",
+    "sounds": ["abjection:lives/lives_enabled"]
+  },
+  "life_lost": {
+    "subtitle": "abjection.subtitle.life_lost",
+    "sounds": ["abjection:lives/life_lost"]
+  },
+  "last_life_lost": {
+    "subtitle": "abjection.subtitle.last_life_lost",
+    "sounds": ["abjection:lives/last_life_lost"]
+  },
+  "life_restored": {
+    "subtitle": "abjection.subtitle.life_restored",
+    "sounds": ["abjection:lives/life_restored"]
+  },
+  "berserk_start": {
+    "subtitle": "abjection.subtitle.berserk_start",
+    "sounds": ["abjection:lives/berserk_start"]
+  },
+  "berserk_warning": {
+    "subtitle": "abjection.subtitle.berserk_warning",
+    "sounds": ["abjection:lives/berserk_warning"]
+  },
+  "berserk_end": {
+    "subtitle": "abjection.subtitle.berserk_end",
+    "sounds": ["abjection:lives/berserk_end"]
+  },
   "player_scream": {
     "subtitle": "abjection.subtitle.player_scream",
     "sounds": [{"name": "minecraft:entity.player.hurt", "type": "event"}]
@@ -216,75 +244,11 @@
       }
     ]
   },
-  "afterlife_lobby_time": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/lobby_time",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_airport_lounge": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/airport_lounge",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_bossa_antigua": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/bossa_antigua",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_leopard_print_elevator": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/leopard_print_elevator",
-        "stream": true
-      }
-    ]
-  },
-  "afterlife_george_street_shuffle": {
-    "sounds": [
-      {
-        "name": "abjection:afterlife/george_street_shuffle",
-        "stream": true
-      }
-    ]
-  },
   "afterlife_depression": {
     "sounds": [
       {
         "name": "abjection:afterlife/numb",
         "stream": true
-      }
-    ]
-  },
-  "selfdestruct1": {
-    "sounds": [
-      {
-        "name": "abjection:selfdestruct1",
-        "stream": false
-      }
-    ]
-  },
-  "selfdestruct2": {
-    "sounds": [
-      {
-        "name": "abjection:selfdestruct2",
-        "stream": false
-      }
-    ]
-  },
-  "headgib": {
-    "sounds": [
-      {
-        "name": "abjection:headgib",
-        "stream": false
       }
     ]
   },

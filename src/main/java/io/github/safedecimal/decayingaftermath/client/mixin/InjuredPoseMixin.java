@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client.mixin;
 
 import io.github.safedecimal.decayingaftermath.client.AmputationRenderState;
+import io.github.safedecimal.decayingaftermath.medical.LimbState;
 import io.github.safedecimal.decayingaftermath.client.InjuredAnimations;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import net.minecraft.client.model.HumanoidModel;
@@ -37,7 +38,24 @@ public abstract class InjuredPoseMixin<T extends HumanoidRenderState> {
             HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
             InjuredAnimations.apply(model, avatar);
             Integer mask = avatar.getData(AmputationRenderState.MISSING_LIMBS);
-            if (mask == null || mask == 0) return;
+            if (mask == null || mask < 0) return;
+            Integer rightBits = avatar.getData(AmputationRenderState.RIGHT_ARM_SEGMENTS);
+            Integer leftBits = avatar.getData(AmputationRenderState.LEFT_ARM_SEGMENTS);
+            if (rightBits != null && rightBits >= 0) {
+                var limb=LimbState.unpack(rightBits);
+                if((limb.fractures()&LimbState.JOINT)!=0) model.rightArm.zRot=-.35f;
+            }
+            if(leftBits != null && leftBits >= 0) {
+                var limb=LimbState.unpack(leftBits);
+                if((limb.fractures()&LimbState.JOINT)!=0) model.leftArm.zRot=.35f;
+            }
+            if (mask == 0) {
+                abjection$hide(model.rightArm,BodyPart.RIGHT_ARM,-1);
+                abjection$hide(model.leftArm,BodyPart.LEFT_ARM,-1);
+                abjection$hide(model.rightLeg,BodyPart.RIGHT_LEG,-1);
+                abjection$hide(model.leftLeg,BodyPart.LEFT_LEG,-1);
+                return;
+            }
             abjection$hide(model.rightArm, BodyPart.RIGHT_ARM, mask);
             abjection$hide(model.leftArm, BodyPart.LEFT_ARM, mask);
             abjection$hide(model.rightLeg, BodyPart.RIGHT_LEG, mask);

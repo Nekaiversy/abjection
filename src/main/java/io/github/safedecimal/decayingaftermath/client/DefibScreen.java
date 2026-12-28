@@ -1,6 +1,7 @@
 package io.github.safedecimal.decayingaftermath.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import io.github.safedecimal.decayingaftermath.medical.DefibGame;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -8,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.sdl.SDLMouse;
@@ -20,6 +21,7 @@ public final class DefibScreen extends Screen {
     private final int session;
     private final boolean automatic;
     private final Screen previous;
+    private FieldProcedureView fieldView;
     private final DefibHandMotion hand=new DefibHandMotion();
     private final ProcedureCursor cursor=new ProcedureCursor();
     private final Consumer<DefibNetwork.Input> inputSender=DefibScreen::sendNetwork;
@@ -40,12 +42,23 @@ public final class DefibScreen extends Screen {
     }
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(DefibNetwork.State.TYPE,(state,context)->context.client().execute(()->{
-            if(state.result()==DefibNetwork.OPEN)
-                context.client().gui.setScreen(new DefibScreen(state,context.client().gui.screen()));
-            else if(context.client().gui.screen() instanceof DefibScreen screen&&screen.session==state.session())screen.update(state);
+            Screen parent=context.client().gui.screen();
+            Screen active=parent instanceof FieldInventoryScreen field?field.procedure():parent;
+            if(active instanceof DefibScreen defib&&defib.session==state.session()){
+                defib.update(state);
+            } else if(state.result()==DefibNetwork.OPEN){
+                var defib=new DefibScreen(state,parent);
+                if(parent instanceof FieldInventoryScreen field)field.beginProcedure(defib);
+                else context.client().gui.setScreen(defib);
+            }
         }));
     }
     @Override protected void init() {
+        if(previous instanceof FieldInventoryScreen field){
+            fieldView=new FieldProcedureView(field.layout());
+            scale=fieldView.scale();ox=fieldView.left();oy=fieldView.top();
+            return;
+        }
         scale=Math.max(.25f,Math.min(1f,Math.min((width-16f)/262,(height-16f)/262)));
         ox=Math.round((width-256*scale)/2);oy=Math.round((height-256*scale)/2);
     }
@@ -85,7 +98,10 @@ public final class DefibScreen extends Screen {
         return minecraft.player==null?null:minecraft.player.getSkin();
     }
     @Override public boolean isPauseScreen() {return false;}
-    @Override public void onClose() {minecraft.gui.setScreen(minecraft.player!=null&&minecraft.player.isAlive()?previous:null);}
+    @Override public void onClose() {
+        if(previous instanceof FieldInventoryScreen field)field.endProcedure(this);
+        else minecraft.gui.setScreen(minecraft.player!=null&&minecraft.player.isAlive()?previous:null);
+    }
     @Override public void removed() {send(DefibGame.CANCEL);cursor.restore();super.removed();}
     private void target(double x,double y) {
         pointerX=Math.clamp(((x-ox)/scale-128)*4,-524,524);
@@ -146,7 +162,7 @@ public final class DefibScreen extends Screen {
         float a=(float)Math.toDegrees(Math.atan2(y+174,x+225))-90;return (a+540)%360-180;
     }
     private static void sprite(GuiGraphicsExtractor g,String name,float cx,float cy,int w,int h,int sw,int sh,int color) {
-        g.blit(RenderPipelines.GUI_TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/"+name+".png"),
+        g.blit(GuiPipeline.TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/"+name+".png"),
                 Math.round(128+cx*.25f-w*.125f),Math.round(128-cy*.25f-h*.125f),0f,0f,
                 Math.round(w*.25f),Math.round(h*.25f),sw,sh,sw,sh,color);
     }
@@ -169,29 +185,39 @@ public final class DefibScreen extends Screen {
         for(int i=0;i<lines.size();i++)g.text(font,lines.get(i),-font.width(lines.get(i))/2,i*10,0xFFFFFFFF,false);
         g.pose().popMatrix();
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float partialTick) {
-        partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        float partialTick=minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         double hx=hand.visualX(partialTick,held==2),hy=hand.visualY(partialTick,held==2);
-        extractTransparentBackground(g);
-        if(!aborted)cursor.hide(minecraft.getWindow().handle());else cursor.restore();
+        if(fieldView==null)extractTransparentBackground(g);else fieldView.clip(g);
+        if(!aborted&&minecraft.isWindowActive())cursor.hide(minecraft.getWindow().handle());else cursor.restore();
         g.pose().pushMatrix();g.pose().translate(ox,oy);g.pose().scale(scale,scale);
-        sprite(g,"base_minigamescreen",0,0,1048,1048,256,256,0xFFFFFFFF);
+        if(fieldView==null&&!New3dSystem.enabled())sprite(g,"base_minigamescreen",0,0,1048,1048,256,256,0xFFFFFFFF);
         if(New3dSystem.enabled()) {
             Minigame3dRenderer.draw3dDefibChest(g, (float)(128+hx*.25), (float)(128-hy*.25),patientSkin());
             g.nextStratum();
         }
-        guide(g);
+        if(fieldView==null)guide(g);
         if(automatic)drawAed(g);else drawManual(g);
         sprite(g,automatic?"device_aed":"device_manual_defibrillator",-381,-155,40,automatic?40:29,automatic?12:14,automatic?12:10,0xFFFFFFFF);
-        text(g,getTitle().getString()+" ("+Math.round(state.battery()*100)+"%)",-257,369,20,400,0xFFFFFFFF);
-        if(aborted)text(g,Component.translatable(KEY+"abort").getString(),0,-330,36,1000,0xFFFFA0A0);
-        else if(harmTicks>0)text(g,Component.translatable(KEY+"harm").getString(),0,-330,28,1000,0xFFFF6060);
-        text(g,Component.translatable(KEY+"cu_exit").getString(),0,-493,24,850,0xFFFFFFFF);
+        if(fieldView==null){
+            text(g,getTitle().getString()+" ("+Math.round(state.battery()*100)+"%)",-257,369,20,400,0xFFFFFFFF);
+            if(aborted)text(g,Component.translatable(KEY+"abort").getString(),0,-330,36,1000,0xFFFFA0A0);
+            else if(harmTicks>0)text(g,Component.translatable(KEY+"harm").getString(),0,-330,28,1000,0xFFFF6060);
+            text(g,Component.translatable(KEY+"cu_exit").getString(),0,-493,24,850,0xFFFFFFFF);
+        }
         if(!aborted) {
             boolean grasp=automatic?stage().ordinal()<=1:hx<=-60;
             extractHand(g,128+hx*.25,128-hy*.25,state.leftHand(),grasp&&pressed);
         }
         g.pose().popMatrix();
+        if(fieldView!=null) {
+            g.disableScissor();
+            var alert=aborted?Component.translatable(KEY+"abort"):harmTicks>0?Component.translatable(KEY+"harm"):null;
+            fieldView.notes(g,font,getTitle(),BodyPart.TORSO,
+                    Component.translatable(KEY+(automatic?"cu_aed_guide":"cu_manual_guide")),
+                    Component.literal(Math.round(state.battery()*100)+"%"),state.battery(),alert,
+                    Component.translatable(KEY+"cu_exit"));
+        }
     }
     static void extractHand(GuiGraphicsExtractor g,double x,double y,boolean leftHand,boolean grasp) {
         var handPose=HandPositionPose.at(x,y,256,256,leftHand);
@@ -220,7 +246,7 @@ public final class DefibScreen extends Screen {
         sprite(g,"manual_screen",0,33,768,660,256,220,0xFFFFFFFF);
         g.pose().pushMatrix();g.pose().translate(128-225*.25f,128+174*.25f);
         g.pose().rotate((float)Math.toRadians(-DefibGame.angleForCharge(dialCharge)));
-        g.blit(RenderPipelines.GUI_TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/manual_dial.png"),
+        g.blit(GuiPipeline.TEXTURED,Identifier.fromNamespaceAndPath("abjection","textures/gui/defib/manual_dial.png"),
                 -19,-19,0f,0f,38,38,50,50,50,50,0xFFFFFFFF);g.pose().popMatrix();
         sprite(g,"manual_charge",8,-174,111,111,37,37,0xFFFFFFFF);
         sprite(g,"manual_shock",234.3f,-174,111,111,37,37,0xFFFFFFFF);

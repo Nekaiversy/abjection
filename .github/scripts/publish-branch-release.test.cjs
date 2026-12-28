@@ -115,6 +115,16 @@ test('neku and raiver reserve separate namespaces even with identical version an
   assert.ok(nekuRelease.body.startsWith('Source branch: `neku`\n\n'));
 });
 
+test('optional neku build name changes only the display title', async () => {
+  const { state, run } = fixture();
+  const label = 'backpacktest + blood&rag test';
+  const { outputs } = await run({ context: { ref: 'refs/heads/neku', commitMessage: 'Merge\n\nBuild-Name: ' + label } });
+  assert.equal(state.creates[1].name, '[neku] Abjection ' + VERSION + ' — ' + label + ' (' + SHA.slice(0, 12) + ')');
+  assert.equal(outputs.tag, tagFor('neku'));
+  assert.ok(state.creates[1].body.includes('Minecraft 26.4.1 / Fabric'));
+  assert.ok(!outputs.asset_name.includes(label));
+});
+
 test('new commit in the same branch gets an immutable separate tag', async () => {
   const { state, run } = fixture();
   await run();

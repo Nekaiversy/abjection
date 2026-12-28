@@ -41,7 +41,7 @@ public final class CoopActivityHud {
         Minecraft client=Minecraft.getInstance();
         if(client.player==null||client.level==null)return;
         if(!CoopActivityHudPolicy.visible(entries.size(),ClientMedicalState.snapshot(),AftermathClient.active(),
-                client.gui.hud.isHidden())||SuicideClient.active()
+                client.gui.hud.isHidden())||MedicalClient.hasForegroundMessage()
                 ||client.gui.screen() instanceof VoluntarySleepScreen)return;
 
         int panelWidth=Math.max(150,Math.min(292,graphics.guiWidth()-16));

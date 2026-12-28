@@ -8,11 +8,17 @@ layout(std140) uniform SamplerInfo {
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 void main() {
-    float pixelSize=max(2.0,floor(InSize.y*5.0/720.0));
-    vec2 pixelCenter=floor(texCoord*InSize/pixelSize)*pixelSize+vec2(pixelSize*0.5);
-    pixelCenter=min(pixelCenter,InSize-vec2(0.5));
-    vec3 color=texture(InSampler,pixelCenter/InSize).rgb;
-    float gray=dot(color,vec3(0.2126,0.7152,0.0722));
-    float edge=clamp(1.0-length(texCoord-vec2(0.5))*0.60,0.45,1.0);
-    fragColor=vec4(vec3(gray*0.82*edge),1.0);
+    // Preserve edges and depth cues while walking. The peripheral image falls
+    // away into a cold, desaturated echo of the warm central exposure.
+    vec2 d = texCoord - vec2(0.5);
+    float edge = smoothstep(0.18, 0.69, length(d));
+    vec2 shift = d * edge * 5.5 / InSize;
+    vec3 face = texture(InSampler, texCoord).rgb;
+    vec3 ghost = texture(InSampler, clamp(texCoord - shift, 0.0, 1.0)).rgb;
+    vec3 rgb = mix(face, ghost, 0.50 * edge);
+    float gray = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 shadows = vec3(0.023, 0.034, 0.049);
+    vec3 silver = mix(shadows, vec3(0.90, 0.93, 0.95), smoothstep(0.01, 0.88, gray));
+    float grain = fract(sin(dot(floor(texCoord*InSize),vec2(12.9898,78.233))) * 43758.5453) - 0.5;
+    fragColor = vec4(silver * (1.0 - 0.58 * edge) + 0.024 * grain, 1.0);
 }

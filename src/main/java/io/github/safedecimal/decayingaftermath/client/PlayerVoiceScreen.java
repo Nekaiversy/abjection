@@ -34,8 +34,8 @@ public final class PlayerVoiceScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
         String key = PlayerVoiceSettings.isFemale()
                 ? "abjection.voice.gender.female.info" : "abjection.voice.gender.male.info";
         var lines = font.split(Component.translatable(key), Math.max(80, width - 32));

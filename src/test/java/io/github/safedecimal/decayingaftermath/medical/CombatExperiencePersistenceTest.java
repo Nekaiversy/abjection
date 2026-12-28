@@ -62,6 +62,31 @@ class CombatExperiencePersistenceTest {
         assertEquals(0, legacy.recentCombatSuffering());
     }
 
+    @Test void bloodReservesAndCombatExperienceSurviveSaveAndLegacyMigration() {
+        var body = experienced(17);
+        body.adminSetPart(BodyPart.RIGHT_LEG, "bleeding", .7f);
+        body.tick(false, false);
+        var expected = body.snapshot().survival();
+        assertTrue(expected.hemoglobin() < expected.iron() && expected.iron() < 1);
+        var data = new HashMap<String, Object>();
+        data.put("version", 11);
+        SurvivalPersistence.save(output(data), body.saveState());
+        var loaded = SurvivalPersistence.load(input(data), new BodyModel().saveState()).survivalState().snapshot();
+        assertEquals(expected.iron(), loaded.iron());
+        assertEquals(expected.hemoglobin(), loaded.hemoglobin());
+        assertEquals(17, loaded.nightMonsterKills());
+        assertEquals(expected, loaded);
+        assertEquals(expected, loaded.withOrgans(expected.organs()));
+        var legacyData = Map.<String, Object>of("version", 10,
+                "survival", Map.of("red_cells", .65f, "night_monster_kills", 17));
+        var legacy = SurvivalPersistence.load(input(legacyData), new BodyModel().saveState())
+                .survivalState().snapshot();
+        assertEquals(17, legacy.nightMonsterKills());
+        assertEquals(.65f, legacy.redCells());
+        assertEquals(1, legacy.iron());
+        assertEquals(legacy.redCells(), legacy.hemoglobin());
+    }
+
     @Test void networkRoundTripCarriesCombatProgressAndRewardWithoutLosingOtherState() {
         var snapshot = experienced(200).snapshot().withBloodGroup(BloodGroup.O_POSITIVE);
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);

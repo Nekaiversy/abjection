@@ -14,8 +14,8 @@ class AdminHealTest {
     }
     @Test void healCommandHasOperatorPermissionBothAtRegistrationAndExecution() throws Exception {
         var s=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/server/MedicalCommands.java"));
-        assertTrue(s.contains("Commands.literal(\"heal\")"));assertTrue(s.contains(".requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))"));
-        assertTrue(s.contains("Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)"));assertTrue(s.contains("source.getPlayerOrException()"));
+        assertTrue(s.contains("Commands.literal(\"heal\")"));assertTrue(s.contains(".requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))"));
+        assertTrue(s.contains("Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).test(source)"));assertTrue(s.contains("source.getPlayerOrException()"));
     }
     @Test void fullHealCancelsProceduresAndResetsTheWholeBodyNotJustVanillaHp() throws Exception {
         var s=Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/server/ServerMedicalSystem.java"));
