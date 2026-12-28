@@ -8,7 +8,7 @@ Abjection — мод на выживание для Minecraft с Fabric. Тра�
 
 Понадобятся **Minecraft 26.4.1**, **Java 25** и **Fabric Loader 0.20.1 или новее**. Положи в папку `mods/` один JAR Abjection и [Fabric API](https://modrinth.com/mod/fabric-api) для этой версии игры. На сервере и у всех игроков должна стоять одна и та же сборка Abjection.
 
-Abjection работает самостоятельно. Контент 18+ доступен только с отдельным аддоном [**NSFW|Addon**](https://github.com/Nekaiversy/nsfwaddon) от Nekaiversy.
+Abjection работает самостоятельно. Контент 18+ доступен только с отдельным аддоном [**NSFW|Addon**](https://github.com/Nekaiversy/nsfwaddon) от Nekaiversy. [Последний релиз аддона](https://github.com/Nekaiversy/nsfwaddon/releases/latest)
 
 ## Как играть
 

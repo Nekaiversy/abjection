@@ -8,7 +8,7 @@ Abjection is a Fabric survival mod for Minecraft. Injuries affect individual bod
 
 Use **Minecraft 26.4.1**, **Java 25** and **Fabric Loader 0.20.1 or newer**. Put [Fabric API](https://modrinth.com/mod/fabric-api) for this game version and one Abjection JAR in `mods/`. Use the same Abjection build on the server and all clients.
 
-Abjection works on its own. The optional 18+ content is available separately in [**NSFW|Addon**](https://github.com/Nekaiversy/nsfwaddon) by Nekaiversy.
+Abjection works on its own. The optional 18+ content is available separately in [**NSFW|Addon**](https://github.com/Nekaiversy/nsfwaddon) by Nekaiversy. [Latest addon release](https://github.com/Nekaiversy/nsfwaddon/releases/latest)
 
 ## Getting started
 
