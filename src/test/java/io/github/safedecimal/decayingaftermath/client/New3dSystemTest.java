@@ -46,9 +46,6 @@ class New3dSystemTest {
 
         String defib = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/DefibScreen.java"));
         assertTrue(defib.contains("Minigame3dRenderer.draw3dDefibChest"));
-
-        String sh = Files.readString(Path.of("src/main/java/io/github/safedecimal/decayingaftermath/client/SelfHarmScreen.java"));
-        assertTrue(sh.contains("Minigame3dRenderer.draw3dSelfHarmForearm"));
     }
 
     @Test

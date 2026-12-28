@@ -8,7 +8,6 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
-import io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork;
 import io.github.safedecimal.decayingaftermath.network.Try3dPayload;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -23,7 +22,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/** /abjection command suite (heal, status, profile, set stats/mental/parts, devices) plus /heal, /aftermath, /awake, /suicide, /enable2dsystem. */
+/** /abjection command suite (heal, status, profile, set stats/mental/parts, devices) plus /heal, /aftermath, /awake, /enable2dsystem. */
 public final class MedicalCommands {
     private static final Set<UUID> ENABLED_2D = new HashSet<>();
     private static boolean registered;
@@ -44,9 +43,6 @@ public final class MedicalCommands {
 
             dispatcher.register(Commands.literal("awake")
                     .executes(context -> execAwake(context.getSource())));
-
-            dispatcher.register(Commands.literal("suicide")
-                    .executes(context -> execSuicide(context.getSource())));
 
             dispatcher.register(Commands.literal("enableoldinventory").executes(c -> inventoryMode(c.getSource(), true)));
             dispatcher.register(Commands.literal("disableoldinventory").executes(c -> inventoryMode(c.getSource(), false)));
@@ -92,18 +88,6 @@ public final class MedicalCommands {
                     return 1;
                 }));
         root.then(Commands.literal("awake").executes(context -> execAwake(context.getSource())));
-
-        root.then(Commands.literal("self_harm")
-                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                .executes(context -> {
-                    var source = checkGamemaster(context.getSource());
-                    var player = source.getPlayerOrException();
-                    if (!SelfHarmNetwork.triggerNow(player)) {
-                        source.sendFailure(Component.literal("Нужен острый предмет/оружие в инвентаре и сознательное состояние."));
-                        return 0;
-                    }
-                    return 1;
-                }));
 
         var removeTourniquet = Commands.literal("remove_tourniquet");
         for (BodyPart part : BodyPart.values()) {
@@ -333,15 +317,6 @@ public final class MedicalCommands {
             return 0;
         }
         source.sendSuccess(() -> Component.translatable("abjection.sleep.awake_done"), false);
-        return 1;
-    }
-
-    private static int execSuicide(CommandSourceStack source) throws CommandSyntaxException {
-        var player = source.getPlayerOrException();
-        if (!ServerSuicideSystem.start(player)) {
-            source.sendFailure(Component.translatable("abjection.suicide.unavailable"));
-            return 0;
-        }
         return 1;
     }
 

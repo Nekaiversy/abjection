@@ -143,15 +143,6 @@ label border and its own **!!!** alternate between red and white every half
 second. Cardiac arrest, extreme bleeding, burns, infection and oxygen loss
 can also trigger this alert. The most urgent problem appears first.
 
-During cardiac arrest or an active fatal countdown, a translucent **SUICIDE**
-button rises from the bottom of the screen to the center over 12 seconds.
-Click it three times. Wait for **ARE YOU SURE?** and then **CONFIRM DEATH**
-to appear before clicking each new prompt.
-The first click stops its movement. Waiting five seconds between clicks resets
-the confirmation. Escape dismisses it until the next crisis. You can still open
-chat and, while able, the inventory. Treatment that ends the crisis cancels
-even a countdown started from this button. The separate command is unchanged.
-
 ## Breathing and filtration
 
 Penetrating chest injuries can puncture either lung independently. Abdominal

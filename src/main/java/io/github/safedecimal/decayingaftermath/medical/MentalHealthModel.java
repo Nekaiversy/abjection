@@ -563,14 +563,13 @@ public final class MentalHealthModel {
         situationalStress = Math.max(0, situationalStress - 0.08f);
     }
 
-    /** Physical self-injury temporarily numbs emotional pain without curing chronic depression. */
-    public void onSelfHarm(float relief) {
-        if (!Float.isFinite(relief) || relief <= 0) return;
-        float numbing = clamp(relief, 0, 0.45f);
-        moodReserve = clampSigned(moodReserve + numbing);
-        situationalStress = Math.max(0, situationalStress - numbing * 1.25f);
-        psychosisLoad = Math.max(0, psychosisLoad - numbing * 0.35f);
-        ptsdFlashbackTicks = 0;
+    /** Apply independent changes to short-term symptoms without changing long-term memory. */
+    public void adjustSymptoms(float moodDelta, float stressDelta, float psychosisDelta, boolean endFlashback) {
+        if (!Float.isFinite(moodDelta) || !Float.isFinite(stressDelta) || !Float.isFinite(psychosisDelta)) return;
+        moodReserve = clampSigned(moodReserve + moodDelta);
+        situationalStress = clamp(situationalStress + stressDelta, 0, 1);
+        psychosisLoad = clamp(psychosisLoad + psychosisDelta, 0, 1);
+        if (endFlashback) ptsdFlashbackTicks = 0;
         depression = classify(1.0f);
     }
 

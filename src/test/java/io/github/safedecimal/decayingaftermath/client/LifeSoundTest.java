@@ -89,7 +89,7 @@ class LifeSoundTest {
     @Test void newPromptsAndDiagnosesAreTranslatedInBothLanguages() throws Exception {
         var en=json("lang/en_us.json");
         var ru=json("lang/ru_ru.json");
-        for (String id : new String[]{"lives.refused","crisis.suicide","crisis.sure","crisis.confirm","crisis.sending",
+        for (String id : new String[]{"lives.refused",
                 "callout.damage","callout.heart","callout.lung","callout.lungs","callout.brain","callout.arrest",
                 "callout.no_pulse","callout.destroyed","callout.pancreas","callout.clearance","callout.enzymes",
                 "callout.emptying","callout.absorption","callout.filtration"}) {

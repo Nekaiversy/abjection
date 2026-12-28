@@ -27,10 +27,6 @@
     "subtitle": "abjection.subtitle.berserk_end",
     "sounds": ["abjection:lives/berserk_end"]
   },
-  "crisis_click": {
-    "subtitle": "abjection.subtitle.crisis_click",
-    "sounds": ["abjection:lives/crisis_click"]
-  },
   "player_scream": {
     "subtitle": "abjection.subtitle.player_scream",
     "sounds": [{"name": "minecraft:entity.player.hurt", "type": "event"}]
@@ -253,30 +249,6 @@
       {
         "name": "abjection:afterlife/numb",
         "stream": true
-      }
-    ]
-  },
-  "selfdestruct1": {
-    "sounds": [
-      {
-        "name": "abjection:selfdestruct1",
-        "stream": false
-      }
-    ]
-  },
-  "selfdestruct2": {
-    "sounds": [
-      {
-        "name": "abjection:selfdestruct2",
-        "stream": false
-      }
-    ]
-  },
-  "headgib": {
-    "sounds": [
-      {
-        "name": "abjection:headgib",
-        "stream": false
       }
     ]
   },

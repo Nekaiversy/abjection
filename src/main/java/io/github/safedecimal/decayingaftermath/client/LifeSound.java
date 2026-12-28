@@ -7,7 +7,7 @@ import java.util.Locale;
 /** One private cue per event. The break and reassembly are timed inside the recordings. */
 enum LifeSound {
     LIVES_ENABLED, LIFE_LOST, LAST_LIFE_LOST, LIFE_RESTORED,
-    BERSERK_START, BERSERK_WARNING, BERSERK_END, CRISIS_CLICK;
+    BERSERK_START, BERSERK_WARNING, BERSERK_END;
 
     String id() { return name().toLowerCase(Locale.ROOT); }
 
@@ -26,6 +26,6 @@ enum LifeSound {
     }
 
     void play() {
-        MedicalClient.sound(id(), this == CRISIS_CLICK ? .55f : .85f, 1f);
+        MedicalClient.sound(id(), .85f, 1f);
     }
 }

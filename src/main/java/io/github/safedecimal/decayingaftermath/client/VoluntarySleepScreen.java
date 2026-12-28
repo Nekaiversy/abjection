@@ -19,7 +19,7 @@ public final class VoluntarySleepScreen extends Screen {
             return;
         }
         BodySnapshot body = ClientMedicalState.snapshot();
-        if (body.voluntarySleeping() && body.mode() == BodySnapshot.Mode.CONSCIOUS && !SelfHarmScreen.active()) {
+        if (body.voluntarySleeping() && body.mode() == BodySnapshot.Mode.CONSCIOUS && !MedicalClient.overlayBlocksInventory()) {
             if (client.gui.screen() == null) client.gui.setScreen(new VoluntarySleepScreen());
         } else if (client.gui.screen() instanceof VoluntarySleepScreen) {
             client.gui.setScreen(null);

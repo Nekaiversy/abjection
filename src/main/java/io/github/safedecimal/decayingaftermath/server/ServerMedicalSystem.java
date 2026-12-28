@@ -7,6 +7,8 @@ import static io.github.safedecimal.decayingaftermath.medical.SurvivalMovementPo
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import io.github.safedecimal.decayingaftermath.compat.MedicalCollapsePolicy;
 import io.github.safedecimal.decayingaftermath.compat.MedicalDamageContext;
 import io.github.safedecimal.decayingaftermath.medical.BodyModel;
@@ -71,6 +73,8 @@ public final class ServerMedicalSystem {
     private static final ThreadLocal<Integer> BRIDGE = ThreadLocal.withInitial(() -> 0);
     private static final Map<ServerPlayer, DamageSource> LAST_SOURCE = new WeakHashMap<>();
     private static BiConsumer<ServerPlayer, BodySnapshot> syncHandler = (player, snapshot) -> {};
+    private static Predicate<ServerPlayer> sleepBlocked = player -> false;
+    private static Consumer<ServerPlayer> cancelActivities = player -> {};
     private static boolean registered;
     private static final Identifier LEG_SPEED = Identifier.fromNamespaceAndPath("abjection", "injured_leg_speed");
     private static final Identifier LEG_JUMP = Identifier.fromNamespaceAndPath("abjection", "injured_leg_jump");
@@ -174,11 +178,17 @@ public final class ServerMedicalSystem {
         return body.mode() == Mode.LAST_STANDING || MedicalCollapsePolicy.cannotWalk(body.snapshot());
     }
 
+    /** Register a server-side medical activity during mod initialization. */
+    public static void registerActivity(Predicate<ServerPlayer> blocksSleep, Consumer<ServerPlayer> onReset) {
+        sleepBlocked = sleepBlocked.or(blocksSleep);
+        cancelActivities = cancelActivities.andThen(onReset);
+    }
+
     public static boolean startSleep(ServerPlayer player) {
         if(ServerLifeSystem.berserkActive(player))return false;
         if (!player.isAlive() || player.isCreative() || player.isSpectator()
                 || ServerAftermathSystem.active(player)
-                || io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.isActive(player)) {
+                || sleepBlocked.test(player)) {
             return false;
         }
         BodyModel body = get(player);
@@ -213,7 +223,6 @@ public final class ServerMedicalSystem {
 
     /** Explicit admin revive: immediately revives from afterlife, death, dying, arrest, or blackout on the spot. */
     public static ServerPlayer reviveNow(ServerPlayer player) {
-        ServerSuicideSystem.cancel(player);
         if (ServerAftermathSystem.active(player)) {
             ServerPlayer revived = ServerAftermathSystem.reviveNow(player);
             return revived != null ? revived : player;
@@ -230,7 +239,7 @@ public final class ServerMedicalSystem {
         BodyModel prior=get(player);
         io.github.safedecimal.decayingaftermath.network.MedicalNetwork.cancelProcedures(player);
         io.github.safedecimal.decayingaftermath.network.DefibNetwork.cancelFor(player);
-        io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
+        cancelActivities.accept(player);
         io.github.safedecimal.decayingaftermath.ragdola.RagWorld.release(player);
         player.removeAllEffects();player.clearFire();player.setTicksFrozen(0);
         player.deathTime = 0; player.hurtTime = 0;
@@ -320,7 +329,7 @@ public final class ServerMedicalSystem {
         return mitigated;
     }
 
-    /** Direct medical kill for /kill, /suicide, and void without touching vanilla HP. */
+    /** Direct medical kill for /kill and the void without touching vanilla HP. */
     public static void killMedically(ServerPlayer player, DamageSource source) {
         if(ServerAftermathSystem.active(player)) return;
         BodyModel model = get(player);
@@ -516,9 +525,6 @@ public final class ServerMedicalSystem {
         if ((player.tickCount % 5 == 0 || previousMode != snapshot.mode())
                 && MedicalCollapsePolicy.ignorableByHostiles(snapshot, player.isAlive(), player.isSleeping(), false)) {
             disengageMobs(player);
-        }
-        if (snapshot.mode() == Mode.UNCONSCIOUS || snapshot.mode() == Mode.DEAD) {
-            io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork.cancelFor(player);
         }
         if (snapshot.mode() == Mode.DEAD) {
             DamageSource source = LAST_SOURCE.getOrDefault(player, player.damageSources().generic());

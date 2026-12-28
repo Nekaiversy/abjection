@@ -23,7 +23,6 @@ public final class AftermathClient {
     private static final Style TIMER_FONT=Style.EMPTY.withFont(new FontDescription.Resource(MedicalClient.id("aftermath_thin")));
     private static AftermathPayload state=AftermathPayload.NONE;
     private static boolean supported;
-    private static long blackoutUntil;
     private static int localTicks, sinceSync;
     private static CameraType previousCamera;
     private static MedicalMusicSound music;
@@ -38,8 +37,6 @@ public final class AftermathClient {
             supported=false;
         });
     }
-    public static void beginDeathBlackout() { blackoutUntil=System.nanoTime()+650_000_000L; }
-    public static boolean isDeathBlackoutPending() { return System.nanoTime()<blackoutUntil; }
 
     private static void receive(AftermathPayload next) {
         if(next.remainingTicks()<0 || next.remainingTicks()>72000) return;
@@ -144,7 +141,7 @@ public final class AftermathClient {
         g.nextStratum();
         g.pose().pushMatrix(); g.pose().identity();
         try {
-            if(!inScene(client) || isDeathBlackoutPending()) {
+            if(!inScene(client)) {
                 g.fill(0,0,w,h,0xFF000000);
                 return;
             }
@@ -249,6 +246,5 @@ public final class AftermathClient {
         restoreCamera(client);
         state=AftermathPayload.NONE;
         localTicks=sinceSync=0;
-        blackoutUntil=0;
     }
 }

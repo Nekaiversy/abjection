@@ -149,7 +149,7 @@ public final class ServerLifeSystem {
     private static void activateBerserk(ServerPlayer p,World w,LifeLedger.Entry e){
         e.refusalUsed=true;e.berserkTicks=BerserkEffects.DURATION;e.adrenalineCrashTicks=0;
         w.deaths.remove(p.getUUID());
-        ServerSuicideSystem.cancel(p);p.closeContainer();p.stopUsingItem();
+        p.closeContainer();p.stopUsingItem();
         ServerMedicalSystem.healFully(p);
         p.addEffect(new MobEffectInstance(BerserkEffects.MAXIMUM,e.berserkTicks,0,false,false,true));
         p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,e.berserkTicks,0,false,false,true));

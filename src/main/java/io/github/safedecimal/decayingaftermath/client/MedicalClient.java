@@ -15,6 +15,8 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
@@ -57,7 +59,24 @@ public final class MedicalClient {
     private static final ConsciousnessVision CONSCIOUSNESS_VISION = new ConsciousnessVision();
     private static final EcgTrace CONSCIOUSNESS_ECG = new EcgTrace(
             ConsciousnessLayout.ECG_WIDTH, ConsciousnessLayout.ECG_HEIGHT);
+    private static final List<MedicalOverlay> overlays = new ArrayList<>();
+
     private MedicalClient() {}
+
+    /** Called by client entrypoints. The base HUD and controls need no installed overlays. */
+    public static void registerOverlay(MedicalOverlay overlay) {
+        overlays.add(Objects.requireNonNull(overlay));
+    }
+
+    static boolean overlayBlocksInventory() {
+        for (var overlay : overlays) if (overlay.blocksInventory()) return true;
+        return false;
+    }
+
+    static boolean hasForegroundMessage() {
+        for (var overlay : overlays) if (overlay.hasForegroundMessage()) return true;
+        return false;
+    }
 
     public static void register() {
         if (registered) return;
@@ -121,7 +140,7 @@ public final class MedicalClient {
         }
         // LastStandSequence and blackout fades use unscaled time, even while the game is paused.
         TIMELINE.advance(body, seconds);
-        CrisisScreen.sync(client, TIMELINE.lastStandActive());
+        for (var overlay : overlays) overlay.update(client, TIMELINE.lastStandActive());
         RECOVERY.advance(body, TIMELINE.lastStandActive(), seconds);
         CONSCIOUSNESS_VISION.advance(body, TIMELINE.lastStandActive(), seconds);
         updateDeathMusic(body,seconds);
@@ -149,9 +168,10 @@ public final class MedicalClient {
         if (client.isPaused()) return;
         // Thoughts are action-bar text: a fainted player neither reads nor hears them, and
         // nothing accumulates for the moment of waking up either.
-        boolean thoughtsAllowed = SuicideClient.active() || !UnconsciousPresentationPolicy.hintsHidden(body);
+        boolean foreground = hasForegroundMessage();
+        boolean thoughtsAllowed = foreground || !UnconsciousPresentationPolicy.hintsHidden(body);
         if (thoughtsAllowed) {
-            if (!SuicideClient.active()) {
+            if (!foreground) {
                 updateDepressionFeedback(client, body);
                 updateHungerFeedback(client, body);
                 String aside = FOURTH_WALL.tick(body.mode() == BodySnapshot.Mode.CONSCIOUS
@@ -330,9 +350,7 @@ public final class MedicalClient {
         blackoutRelief = 0;
         standKeyHeld = false;
         pauseHintTicks=0;
-        SelfHarmScreen.reset();
-        SuicideClient.reset();
-        CrisisScreen.reset();
+        for (var overlay : overlays) overlay.reset();
         depressionThoughtTicks=0; ptsdThoughtTicks=0; ptsdThoughtIndex=0;
         hungerGrowlTicks=120; hungerThoughtIndex=0;
         FOURTH_WALL.reset();
@@ -344,7 +362,7 @@ public final class MedicalClient {
         currentPlayer=null;waitingForLiveBody=false;
     }
     public static boolean blocksInventory(Minecraft client) {
-        if (AftermathClient.active() || AftermathClient.spirit() || SelfHarmScreen.active()) return true;
+        if (AftermathClient.active() || AftermathClient.spirit() || overlayBlocksInventory()) return true;
         return client.player != null && client.player.isAlive() && !client.player.isCreative()
                 && !client.player.isSpectator() && ClientMedicalState.received()
                 && (ClientMedicalState.snapshot().mode() == BodySnapshot.Mode.UNCONSCIOUS
@@ -354,7 +372,7 @@ public final class MedicalClient {
         // During disconnect Minecraft clears the level *before* opening its
         // saving screen. That screen must stay up while it removes the player.
         if (client.level==null || client.player==null || client.gameMode==null) return false;
-        if (AftermathClient.locked() || SelfHarmScreen.active() || SuicideClient.active()) return true;
+        if (AftermathClient.locked() || overlayBlocksInventory() || hasForegroundMessage()) return true;
         return client.player.isAlive() && ClientMedicalState.received()
                 && MedicalPausePolicy.blocked(ClientMedicalState.snapshot());
     }
@@ -447,9 +465,8 @@ public final class MedicalClient {
         double alpha = RECOVERY.alpha(secondsSinceTick());
         var ring = RECOVERY.body();
         if (alpha > 0 && ring != null && body.mode() != BodySnapshot.Mode.DEAD && !TIMELINE.lastStandActive()) {
-            var box = client.gui.screen() instanceof CrisisScreen crisis
-                    ? crisis.ring(graphics.guiWidth(), graphics.guiHeight())
-                    : ConsciousnessLayout.at(graphics.guiWidth(), graphics.guiHeight());
+            var box = ConsciousnessLayout.at(graphics.guiWidth(), graphics.guiHeight());
+            for (var overlay : overlays) box = overlay.layout(graphics, box);
             extractRecoveryRing(graphics, box, ring, alpha);
             if(ring.cardiacArrest()) graphics.centeredText(client.font,
                     Component.translatable("abjection.defib.arrest",(-ring.cardiacTicks()+19)/20).getString(),
@@ -500,7 +517,11 @@ public final class MedicalClient {
     }
     /** Single late-frame owner: all critical UI is above the world/screen, never a cached HUD child. */
     public static void extractFinalOverlay(GuiGraphicsExtractor graphics) {
-        if (AftermathClient.active()) {AftermathClient.extractOverlay(graphics); return;}
+        if (AftermathClient.active()) {
+            AftermathClient.extractOverlay(graphics);
+            for (var overlay : overlays) overlay.extract(graphics);
+            return;
+        }
         Minecraft client=Minecraft.getInstance();
         if(client.level==null||client.player==null||!ClientMedicalState.received())return;
         var screen=client.gui.screen();
@@ -509,8 +530,7 @@ public final class MedicalClient {
         graphics.nextStratum();graphics.pose().pushMatrix();graphics.pose().identity();
         try {
             extractHud(graphics);
-            SuicideClient.extractOverlay(graphics);
-            if (screen instanceof CrisisScreen crisis) crisis.extractButton(graphics);
+            for (var overlay : overlays) overlay.extract(graphics);
             if(pauseHintTicks>0) {
                 int tint=color(.65*Math.min(1,pauseHintTicks/20d),0xEEEEEE);
                 var lines=client.font.split(Component.translatable("abjection.pause.denied"),Math.max(60,graphics.guiWidth()-24));

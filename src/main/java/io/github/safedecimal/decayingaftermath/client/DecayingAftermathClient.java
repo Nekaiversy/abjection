@@ -24,8 +24,6 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         CoopInteractionClient.register();
         CoopActivityHud.register();
         DefibScreen.register();
-        SelfHarmScreen.register();
-        SuicideClient.register();
         New3dSystem.register();
         net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new InventoryScene());
         ClientMedicalVisuals.register();
@@ -59,13 +57,9 @@ public final class DecayingAftermathClient implements ClientModInitializer {
             AftermathCorpse.clear();
             ClientMedicalState.reset(); ClientMedicalVisuals.reset(); PulseState.reset();
             New3dSystem.reset();
-            SelfHarmScreen.reset();
-            SuicideClient.reset();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             MoodApparitions.tick(client);
-            SelfHarmScreen.ensureOpen(client);
-            SuicideClient.tick(client);
             if (client.player == null || client.level == null) {
                 PulseState.reset();
                 ClientMedicalVisuals.reset();

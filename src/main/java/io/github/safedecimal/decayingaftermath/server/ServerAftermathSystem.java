@@ -10,7 +10,6 @@ import io.github.safedecimal.decayingaftermath.medical.SurvivalConfig;
 import io.github.safedecimal.decayingaftermath.network.AftermathPayload;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
-import io.github.safedecimal.decayingaftermath.network.SelfHarmNetwork;
 import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
 import java.util.ArrayList;
 import java.util.Map;
@@ -152,7 +151,6 @@ public final class ServerAftermathSystem {
         SESSIONS.put(player,session);
         MedicalNetwork.cancelProcedures(player);
         DefibNetwork.cancelFor(player);
-        SelfHarmNetwork.cancelFor(player);
         sync(player,session);
     }
 
