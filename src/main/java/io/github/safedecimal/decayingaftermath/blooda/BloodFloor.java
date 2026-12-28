@@ -54,7 +54,7 @@ final class BloodFloor {
         return hit!=null && hit.getLocation().distanceToSqr(point)<.0002;
     }
     private void add(Mark m) {
-        if (marks.size()>=LIMIT) marks.remove(marks.keySet().iterator().next());
+        if (marks.size()>=LIMIT && !marks.containsKey(m.id())) marks.remove(marks.keySet().iterator().next());
         marks.put(m.id(),m);
     }
     void deposit(Vec3 from,float area,int kind,long now,int rgb) {
@@ -85,9 +85,47 @@ final class BloodFloor {
             radius=Math.min(.62,Math.sqrt(total));
             if (radius>=.62) break;
         }
-        if (merged==null) add(new Mark(serial.getAsInt(),p,Direction.UP,kind,(float)radius,0,now,255,rgb));
-        else marks.put(merged.id(),new Mark(merged.id(),p,Direction.UP,kind,(float)radius,0,now,255,rgb));
+        var pool=new Mark(merged==null?serial.getAsInt():merged.id(),p,Direction.UP,kind,(float)radius,0,now,255,rgb);
+        if(merged==null)add(pool);else marks.put(pool.id(),pool);
+        if(kind==POOL&&radius>.065)spill(pool,now);
     }
+    // Trace the exposed wall at the actual lip. The mark carries its supported length
+    // in the otherwise unused yaw field. Never trace across an unloaded chunk.
+    private void spill(Mark pool,long now) {
+        int remaining=2;
+        for(var box:BloodSurface.tops(level,pool.point(),pool.size())){
+            for(var side:Direction.Plane.HORIZONTAL){
+                var edge=BloodSurface.edge(box,pool.point(),pool.size(),side);
+                if(edge==null)continue;
+                var normal=side.getUnitVec3();
+                Vec3 lip=edge.point().add(0,-.008,0);
+                if(supported(level,edge.point().add(normal.scale(.025)),Direction.UP)
+                        ||!supported(level,lip,side))continue;
+                float width=(float)Math.min(edge.room()*.85,.028+Math.min(.085,edge.overflow()*.35));
+                double length=.008;
+                double limit=Math.min(3,.35+edge.overflow()*7+pool.size());
+                for(double t=.04;t<=limit;t+=.0625){
+                    Vec3 test=lip.add(0,-t,0);
+                    if(!supported(level,test,side)
+                            ||supported(level,test.add(normal.scale(.03)),Direction.UP))break;
+                    length=t;
+                }
+                if(length<.035)continue;
+                // One stream per source and face. Refilling does not restart the animation.
+                int id=serial.getAsInt();
+                long started=now;
+                for(var prior:marks.values())if(prior.kind()==RUNOFF&&prior.face()==side
+                        &&prior.point().distanceToSqr(lip)<.012){
+                    id=prior.id();
+                    if(now-prior.touched()<150)started=prior.touched();
+                    break;
+                }
+                add(new Mark(id,lip,side,RUNOFF,width,(float)length,started,245,pool.rgb()));
+                if(--remaining==0)return;
+            }
+        }
+    }
+
     void tick(long now) {
         deposits=0;
         int probes=0;
