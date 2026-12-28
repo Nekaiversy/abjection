@@ -1,97 +1,21 @@
 # <img src=".github/abjection.png" width="64" height="64" align="absmiddle" alt=""> Abjection
 
-Abjection (formerly *Decaying Aftermath*) is a standalone **Minecraft 26.3 / Fabric** mod written for **Java 25**. It adds a deep medical, physiological, and psychological survival layer: localized body-part injuries, typed bleeding, interactive treatment procedures, vitals, defibrillators, depression/mood dynamics, and a post-mortem aftermath.
+[По-русски](README_RU.md) · [All releases](https://github.com/Nekaiversy/abjection/releases)
 
-[Русская версия](README_RU.md)
+Abjection is a Fabric survival mod for Minecraft. Injuries affect individual body parts and organs. Treat wounds, monitor vital signs and help other players recover.
 
-**Downloads:** [All releases](https://github.com/safedecimal/abjection/releases) · [raiver builds](https://github.com/safedecimal/abjection/releases?q=raiver) · [neku builds](https://github.com/safedecimal/abjection/releases?q=neku) · [Latest stable (main)](https://github.com/safedecimal/abjection/releases/latest).
+## Choose a build
 
-## Features
+- **Minecraft 26.4.1** — [Abjection 0.4.90 (prerelease)](https://github.com/Nekaiversy/abjection/releases/download/raiver/v0.4.90-8884bf62a3804a2810ddfe9c624c11e693c334d6/abjection-0.4.90-raiver-8884bf62a380.jar) works on its own. The 18+ content is available separately in Nekaiversy’s optional [**NSFW|Addon**](https://github.com/Nekaiversy/nsfwaddon).
+- **Minecraft 26.3** — [Abjection 0.4.86 (stable)](https://github.com/Nekaiversy/abjection/releases/tag/v0.4.86) still includes the 18+ content. The addon is incompatible with this version.
 
-- **Localized body model**: separate head, torso, arms, and legs with tissue integrity, fractures, burns, cold injuries, embedded foreign objects, and typed external/internal bleeding (capillary, venous, arterial).
-- **Interactive treatment procedures**: bandaging, pressure dressings, splints, tourniquets, antiseptic sprays, local anesthetics, tweezers extraction, chest drains, blood/saline bags, syringes, and AED / manual defibrillators.
-- **Fracture recovery**: about 2 minutes in active survival play with a splint, or 4 without, when the limb can heal. A tourniquet or severe complications can pause recovery. Hover the injured limb in the medical inventory to see its progress.
-- **Vitals & physiology**: blood volume, oxygenation, red cells/plasma, pain, consciousness, energy, cardiac rhythm/arrest, hydration, nutrition, body temperature, encumbrance, and infection progression.
-- **Functional anatomy**: inspect or select a body part to reveal its organs and muscles. Heart and lung damage affects circulation and oxygenation; the liver and kidneys affect clearance. Food passes through the stomach and intestines, with pancreatic function affecting digestion and fuel availability. Muscles tire under load and recover at rest.
-- **Inventory mass**: items, equipment, cursor stacks and container contents have weight. A healthy strong character has a normal carrying capacity of 120 kg and can slowly carry 150–200 kg; twice the current capacity prevents movement. Injuries and muscle fatigue reduce capacity. A stack of cobblestone weighs 48 kg. These are portable game material units, with compressed physiological time, rather than literal cubic metres of stone or clinical measurements.
-- **Mental health & aftermath**: mood tracking, multiple depression types and treatments, and a locked camera / sensory aftermath sequence upon death.
-- **Combat confidence**: defeating hostile mobs briefly improves mood without treating depression. Nyctophobia fades through slowly accumulated confidence from victories in darkness (light level 4 or lower) at night (ticks 13000–22999 in a dimension with a day/night cycle), with no fixed kill count. Its effect gradually weakens as confidence grows before the fear disappears completely. Victories while healthy and unharmed build confidence gradually; pain, wounds, blood loss, low oxygen, exhaustion and near-death fighting greatly slow progress. The character's temperament and growing confidence affect the pace, and suffering during the past minute still matters after immediate recovery. Progress and overcoming the fear survive logout and death.
-- **Survival feedback**: every vanilla food has a palatability rating, including golden apples, honey, chorus fruit and suspicious stew. Food from other mods is estimated from its item ID words, then from nutrition and saturation when its type is unknown. Repetition counts matching items among the last 12 meals within 15 minutes; nutrition at 30% or lower overrides refusal. See the [complete food table and rules](docs/FOOD_PALATABILITY.md) (Russian). Characters sometimes speak directly to the player. Sprinting uses medical reserves; heat, exhaustion, low oxygen, and depression alter the world image without blurring the HUD.
-- **Spatial breathing**: exertion and low oxygen bring on stamina breathing, with one of five male voices consistently assigned by UUID or one female voice selected in sound settings.
-- **Consciousness**: falling consciousness blurs and distorts the world, with longer periods of darkness at lower levels. The recovery ring fades in and out.
-- **Fictional lobotomy kit**: craft it from an echo shard, a copper ingot and redstone, then apply it to the head in the medical inventory. It clears current depression once, at the cost of reduced neural function for that life. It does not prevent future depression.
+## Installation
 
-## Requirements
+Use **Java 25** and **Fabric Loader 0.20.1 or newer**. Put one Abjection JAR and [Fabric API](https://modrinth.com/mod/fabric-api) for your Minecraft version in `mods/`. On servers, all players need the same Abjection build as the server.
 
-Co-op friends, queued requests, and 33 separate inventory and treatment permissions:
-[controls and consent rules (Russian)](docs/COOP.md).
+## Getting started
 
-- Minecraft 26.3
-- Fabric Loader 0.20.1 or newer
-- Fabric API for Minecraft 26.3
-- Java 25
+- Press **E** to check your injuries and vital signs. Drag a medical item onto an injured body part to treat it.
+- Aim at a nearby player and press **E** to examine them with their permission. [Co-op settings](docs/COOP.md)
 
-The client and server should use the same mod version.
-
-Optional: Cruor Fabric `0.1.0-port.4` takes over wound droplets. Ragdollified Fabric `1.2.2` enables the player ragdoll collision sound. Injury sound events currently use Minecraft audio and can be replaced in a resource pack.
-
-## Build
-
-To use the depression overlay from your installed copy of Casualties Unknown, install `UnityPy==1.25.4` and run `python tools/import_cu_depression.py <CasualtiesUnknown_Data> <resourcepacks/abjection-cu-depression.zip>`. Enable the pack in Minecraft. The pack reads the original texture, preserves the Unity material and shader as raw data, and uses a GLSL port for rendering. The copied files are not shipped in the public JAR.
-
-On Windows:
-
-```powershell
-.\gradlew.bat build
-```
-
-On Linux/macOS:
-
-```sh
-./gradlew build
-```
-
-The built JAR is written to `build/libs/`. Run the test suite with:
-
-```sh
-./gradlew test
-```
-
-Use `gradlew.bat test` on Windows.
-
-## Contributing
-
-1. Fork the repository and create a focused branch.
-2. Make the smallest change that solves the issue.
-3. Run `build` and the relevant tests locally.
-4. Open a pull request with a short description of the change and how it was tested.
-
-Please do not commit generated files, build output, or private assets.
-
-## License and assets
-
-The source code is licensed under the [MIT License](LICENSE).
-
-Some textures, icons, sounds, and other materials come from **Casualties Unknown** and remain the property of **Orsoniks**. Those assets are not covered by the MIT License.
-
-## Push and releases
-
-Development in this checkout stays on `neku`. After a successful local build and tests, push changes with:
-
-```sh
-git add README.md README_RU.md VERSION
-git commit -m "Refresh project README"
-git push origin neku
-```
-
-CI builds and tests every push and pull request targeting `main`, `neku`, or `raiver`, and saves the JAR and JUnit reports as workflow artifacts. CI can also be started manually.
-
-Successful pushes to `neku` and `raiver` publish separate prereleases tagged `<branch>/v<VERSION>-<full commit SHA>`. Their JAR names include the branch and short commit SHA. These prereleases do not replace the latest stable release.
-
-GitHub Releases is shared by all branches. New release titles begin with `[main]`, `[neku]`, or `[raiver]`; development build titles also include the short commit SHA. Open **All releases** or a branch link above to find development prereleases: **Latest** points to the stable `main` release.
-
-The stable release workflow runs only when `VERSION` changes on `main`. It builds the mod and publishes the JAR to GitHub Releases. Do not merge or publish to `main` without an explicit user request. Use a new unused semantic version in `VERSION` for each build.
-
-## CU defibrillators (0.4.22)
-
-The old symbol puzzle and three rhythm locks are removed. Original CU electrode dragging, dial, charge/shock buttons, art, numeric font and audio are ported. LMB interacts with the inertial hand; RMB/Esc exits. Update both client and server. See [port notes](docs/CU_DEFIBRILLATORS_0.4.22.md) for verified source bindings and explicit adaptations.
+[Server configuration example](docs/SURVIVAL_CONFIG_EXAMPLE.json) · [MIT license](LICENSE)
