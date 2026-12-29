@@ -99,7 +99,6 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
             graphics.text(font,Component.translatable(button.translationKey()),button.x()+3,button.y()+1,0xFFE3E3E3,false);
         }
         graphics.pose().popMatrix();
-        extractHandDebug(graphics,panel,handPose);
         extractBodyTooltip(graphics,body,mouseX,mouseY);
         if(pendingSlot>=0) {
             graphics.item(dragged,mouseX-8,mouseY-8);
@@ -121,28 +120,6 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
             graphics.pose().popMatrix();
             cursor.hide(minecraft.getWindow().handle());
         } else cursor.restore();
-    }
-
-    private void extractHandDebug(GuiGraphicsExtractor graphics,MedicalPanelLayout.Box panel,HandPositionPose handPose) {
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(panel.x(),panel.y()+panel.height()+3);
-        graphics.pose().scale(panel.scale(),panel.scale());
-        graphics.fill(0,0,MedicalPanelLayout.SOURCE_WIDTH,53,0xD910181B);
-        graphics.text(font,Component.translatable("abjection.hand_debug.title"),4,2,0xFF9ED9BE,false);
-        String degrees=String.format(java.util.Locale.ROOT,"%.1f",cursorRotation.degrees());
-        graphics.text(font,Component.translatable("abjection.hand_debug.axial",degrees),4,13,0xFFE4E9E4,false);
-        graphics.text(font,Component.translatable("abjection.hand_debug.position",
-                String.format(java.util.Locale.ROOT,"%.0f",handPose.x()),
-                String.format(java.util.Locale.ROOT,"%.0f",handPose.y())),4,24,0xFFE4E9E4,false);
-        graphics.pose().pushMatrix();graphics.pose().translate(4,35);graphics.pose().scale(.65f,.65f);
-        graphics.text(font,Component.translatable("abjection.hand_debug.pose",
-                String.format(java.util.Locale.ROOT,"%.1f",Math.toDegrees(handPose.roll())),
-                String.format(java.util.Locale.ROOT,"%.1f",handPose.pitch()),
-                String.format(java.util.Locale.ROOT,"%.1f",handPose.yaw())),0,0,0xFFE4E9E4,false);
-        graphics.pose().popMatrix();
-        graphics.pose().pushMatrix();graphics.pose().translate(4,44);graphics.pose().scale(.75f,.75f);
-        graphics.text(font,Component.translatable("abjection.hand_debug.controls"),0,0,0xFFADBDB5,false);
-        graphics.pose().popMatrix();graphics.pose().popMatrix();
     }
 
     private Slot grabSourceAt(int mouseX,int mouseY,BodySnapshot body) {

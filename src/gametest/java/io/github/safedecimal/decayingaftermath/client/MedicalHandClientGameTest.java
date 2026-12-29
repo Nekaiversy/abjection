@@ -47,14 +47,15 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                         String.format(Locale.ROOT, "%.1f", HandAxisRotation.shared().degrees())).getString();
                 List<String> texts = new ArrayList<>();
                 state.forEachText(text -> texts.add(text(text)));
-                if (debugTitle.startsWith("abjection.") || !texts.contains(debugTitle) || !texts.contains(debugAngle))
-                    throw new AssertionError("Inventory hand debug is missing or not bound to the live angle: " + texts);
+                if (texts.contains(debugTitle) || texts.contains(debugAngle)
+                        || texts.stream().anyMatch(value -> value.startsWith("abjection.hand_debug.")))
+                    throw new AssertionError("Inventory hand debug must not be displayed: " + texts);
                 assertInventoryPositionPose(client, inventory);
                 assertMergedCarePositionPose(client,inventory.width,inventory.height);
             });
             context.runOnClient(client -> client.player.inventoryMenu.setCarried(
                     client.player.inventoryMenu.getSlot(36).getItem().copy()));
-            context.takeScreenshot("medical-hand-inventory-debug");
+            context.takeScreenshot("medical-hand-inventory");
             context.runOnClient(client -> client.player.inventoryMenu.setCarried(net.minecraft.world.item.ItemStack.EMPTY));
             var procedure = context.computeOnClient(client -> {
                 var screen = new MedicalProcedureScreen(inventory, 36, BodyPart.LEFT_ARM, TreatmentKind.ANTISEPTIC);
@@ -87,7 +88,7 @@ public final class MedicalHandClientGameTest implements FabricClientGameTest {
                 closeDegrees(originalAngle, HandAxisRotation.shared().angle(), 10, "Reopening inventory reset calibration");
                 client.gui.setScreen(null);
             });
-            System.out.println("MEDICAL_HAND_GPU_PASS: native_shift_wheel_5deg;shared_inventory_procedure_calibration;live_debug_text;actual_frame_partial_interpolation;ordinary_wheel_preserved;stopped_inventory_and_procedure_position_drives_tilt;held_injection_and_amputation_have_no_tilt_preset;pickup_does_not_move_palm;coop_and_dislocation_position_pose_and_calibration");
+            System.out.println("MEDICAL_HAND_GPU_PASS: native_shift_wheel_5deg;shared_inventory_procedure_calibration;hand_debug_absent;actual_frame_partial_interpolation;ordinary_wheel_preserved;stopped_inventory_and_procedure_position_drives_tilt;held_injection_and_amputation_have_no_tilt_preset;pickup_does_not_move_palm;coop_and_dislocation_position_pose_and_calibration");
         } finally {
             context.getInput().releaseShift();
             context.runOnClient(client -> {

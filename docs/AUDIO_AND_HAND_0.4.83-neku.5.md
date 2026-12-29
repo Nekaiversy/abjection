@@ -19,9 +19,9 @@
   for this client session, including closing/reopening the inventory.
 - A small panel below the inventory monitor displays the exact axial angle in
   degrees for reporting a preferred calibration. It applies to both 2D and 3D hands.
-- Minecraft 26.3 passes frame duration to screen extraction. Procedure, defibrillator
-  and self-harm screens now fetch the actual game-tick interpolation fraction;
-  hand velocity rotation and the inspected 3D limb also follow the rendered pose.
+- Minecraft 26.3 passes frame duration to screen extraction. Procedure and defibrillator
+  screens now fetch the actual game-tick interpolation fraction.
+  Hand velocity rotation and the inspected 3D limb also follow the rendered pose.
   This removes tick-sized jumps caused by treating frame duration as interpolation.
 
 BurnPain asset selections are unchanged, including every InsArabMale1 clip.
