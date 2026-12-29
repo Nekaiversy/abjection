@@ -14,7 +14,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerCon
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
@@ -30,7 +29,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -130,10 +128,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
                 var bags=p.level().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(5),
                         item->item.getItem().is(SurvivalItems.BACKPACK));
-                check(bags.size()==1 && bags.getFirst().getItem()
-                        .getOrDefault(DataComponents.CONTAINER,ItemContainerContents.EMPTY).itemCopies()
-                        .filter(stack->stack.is(Items.LAPIS_LAZULI)).mapToInt(ItemStack::getCount).sum()==13,
-                        "Equipped backpack and cargo did not drop exactly once");
+                check(bags.isEmpty(),"Backpack dropped despite keepInventory");
             });
             awaitPhase(context,Phase.WALK);
             context.waitTicks(30);
@@ -200,8 +195,8 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             server.runOnServer(s->{
                 var p=player(s);
                 check(p.gameMode()==GameType.SURVIVAL && p.getInventory().getItem(3).getCount()==7
-                        && p.getInventory().getSelectedSlot()==3 && p.getInventory().getItem(9).isEmpty()
-                        && !ServerBackpackSystem.hasBackpack(p)
+                        && p.getInventory().getSelectedSlot()==3 && p.getInventory().getItem(9).is(Items.LAPIS_LAZULI)
+                        && p.getInventory().getItem(9).getCount()==13 && ServerBackpackSystem.hasBackpack(p)
                         && p.getInventory().getItem(4).isEmpty() && p.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
                         && p.getOffhandItem().is(Items.SHIELD) && p.totalExperience==123,"Reserve not restored once");
                 check(ServerMedicalSystem.get(p).discoveredChemRecipes()==(ChemicalRecipeBook.STARTER_MASK | 1<<8)
@@ -400,7 +395,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 server.runOnServer(s->{
                     var p=player(s);
                     check(p.getInventory().getItem(0).is(Items.GOLD_INGOT) && p.getInventory().getItem(0).getCount()==19
-                            && p.totalExperience==91 && !ServerBackpackSystem.hasBackpack(p),"Bad reserve after reconnect");
+                            && p.totalExperience==91 && ServerBackpackSystem.hasBackpack(p),"Bad reserve after reconnect");
                 });
                 server.runCommand("op @a");
                 server.runOnServer(s->command(s,"modelifes"));

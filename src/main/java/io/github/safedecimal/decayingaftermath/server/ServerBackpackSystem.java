@@ -18,6 +18,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.gamerules.GameRules;
 
 /**
  * Missing attachment = new player, empty stack = already issued and lost.
@@ -105,7 +106,15 @@ public final class ServerBackpackSystem {
     }
 
     public static void dropOnDeath(ServerPlayer player) {
-        if (hasBackpack(player)) player.drop(detach(player), false, Prediction.SERVER_ONLY);
+        // The backpack is kept in an attachment, so vanilla's death drop path
+        // never sees it. Match vanilla's keepInventory decision before doing
+        // the custom drop, otherwise a saved inventory still loses its pack.
+        if (hasBackpack(player) && !keepsInventoryOnDeath(player))
+            player.drop(detach(player), false, Prediction.SERVER_ONLY);
+    }
+
+    private static boolean keepsInventoryOnDeath(ServerPlayer player) {
+        return player.isSpectator() || player.level().getGameRules().get(GameRules.KEEP_INVENTORY);
     }
 
     public static void tick(ServerPlayer player, float mass, float capacity) {
