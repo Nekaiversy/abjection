@@ -39,12 +39,10 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
     }
 
     private void updateLayout() {
-        if (bookOpen && width >= imageWidth + BOOK_W + BOOK_GAP + 8) {
-            leftPos = (width - (imageWidth + BOOK_W + BOOK_GAP)) / 2 + BOOK_W + BOOK_GAP;
-        } else {
-            leftPos = (width - imageWidth) / 2;
-        }
-        topPos = (height - imageHeight) / 2;
+        int offset = bookOpen ? BOOK_W + BOOK_GAP : 0;
+        leftPos = Math.min(width - imageWidth, (width - imageWidth + offset) / 2);
+        // 26.4 caches absolute bounds in SlotGroup, separately from the background.
+        updateScreenPositions();
     }
 
     private int bookLeft() {
@@ -53,9 +51,8 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g) {
-        int mouseX=g.mouseX(), mouseY=g.mouseY(); float partialTick=g.partialTicks();
+        int mouseX=g.mouseX(), mouseY=g.mouseY();
         extractTransparentBackground(g);
-        updateLayout();
         int x = leftPos, y = topPos;
 
         // Vanilla-style 176x166 grey panel
@@ -128,8 +125,10 @@ public final class ChemicalWorkbenchScreen extends AbstractContainerScreen<Chemi
         // Vessel ghost hint in empty vessel slot
         if (selectedUnlocked && menu.getSlot(ChemicalWorkbenchMenu.SLOT_VESSEL).getItem().isEmpty()) {
             Item ghost = vesselItem(selected.vessel());
-            g.item(ghost.getDefaultInstance(), x + 126, y + 24);
-            g.fill(x + 126, y + 24, x + 142, y + 40, 0x778B8B8B);
+            Slot vessel = menu.getSlot(ChemicalWorkbenchMenu.SLOT_VESSEL);
+            int vx = x + vessel.x, vy = y + vessel.y;
+            g.item(ghost.getDefaultInstance(), vx, vy);
+            g.fill(vx, vy, vx + 16, vy + 16, 0x778B8B8B);
         }
 
         // Pour ("Лит"), Analyze sample ("Изуч"), & Clear ("Сбр") buttons

@@ -1,7 +1,20 @@
 {
   "variants": {
-    "": {
-      "model": "abjection:block/chemical_workbench"
+    "facing=north": {
+      "model": "abjection:block/chemical_workbench",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "abjection:block/chemical_workbench",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "abjection:block/chemical_workbench",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "abjection:block/chemical_workbench",
+      "y": 270
     }
   }
 }

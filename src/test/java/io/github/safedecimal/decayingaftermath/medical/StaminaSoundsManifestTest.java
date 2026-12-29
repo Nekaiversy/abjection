@@ -70,6 +70,27 @@ class StaminaSoundsManifestTest {
     }
 
     @Test
+    void noTwoPlaybackGroupsShareAnOggRecording() throws Exception {
+        var hashes = new HashSet<String>();
+        var voices = new ArrayList<>(PlayerVoice.MALE);
+        voices.add(PlayerVoice.FEMALE);
+        var sounds = jsonObject("sounds.json");
+        var digest = java.security.MessageDigest.getInstance("SHA-256");
+        for (String voice : voices) for (var intensity : StaminaBreathing.Intensity.values())
+            for (var phase : StaminaBreathing.Phase.values()) {
+                var clips = StaminaSounds.playbackClips(voice, new StaminaBreathing.Breath(intensity, phase));
+                assertTrue(clips.size() >= 2, groupKey(voice, intensity, phase));
+                for (var clip : clips) {
+                    var sound = sounds.getAsJsonObject(clip.id()).getAsJsonArray("sounds").get(0).getAsJsonObject();
+                    var path = Identifier.parse(sound.get("name").getAsString()).getPath();
+                    var hash = java.util.HexFormat.of().formatHex(digest.digest(resource("sounds/" + path + ".ogg")));
+                    assertTrue(hashes.add(hash), "Reused recording: " + clip.id());
+                }
+            }
+        assertEquals(190, hashes.size());
+    }
+
+    @Test
     void everyManifestClipIsRegisteredHasItsRuntimeClipAndValidOggResource() throws Exception {
         var registeredSounds = jsonObject("sounds.json");
         var entries = manifest();

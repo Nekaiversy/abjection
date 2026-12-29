@@ -67,7 +67,17 @@ abstract class CanvasContainerScreen<T extends AbstractContainerMenu> extends Ab
         pointerX=g.mouseX();pointerY=g.mouseY();
         GuiPointerAccessor pointer=(GuiPointerAccessor)(Object)g;
         pointer.abjection$mouseX(mouseX);pointer.abjection$mouseY(mouseY);
-        try{super.extractRenderState(g);}finally{pointer.abjection$mouseX(pointerX);pointer.abjection$mouseY(pointerY);}
+        try {
+            super.extractContents(g);
+            if (this instanceof MedicalInventoryScreen screen && screen.jei) {
+                pointer.abjection$mouseX(pointerX);
+                pointer.abjection$mouseY(pointerY);
+                g.pose().pushMatrix();
+                g.pose().identity();
+                try { extractCarriedItem(g); }
+                finally { g.pose().popMatrix(); }
+            } else extractCarriedItem(g);
+        } finally {pointer.abjection$mouseX(pointerX);pointer.abjection$mouseY(pointerY);}
     }
     protected final SlotWidget widget(Slot slot){
         if(slot==null)return null;

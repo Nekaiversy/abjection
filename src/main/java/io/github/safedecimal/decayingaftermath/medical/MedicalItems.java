@@ -163,7 +163,7 @@ public final class MedicalItems {
         ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id);
         return Registry.register(BuiltInRegistries.BLOCK, key,
                 new ChemicalWorkbenchBlock(BlockBehaviour.Properties.of()
-                        .setId(key).mapColor(MapColor.METAL).strength(2.5f).sound(BlockSoundSets.COPPER)));
+                        .setId(key).noOcclusion().mapColor(MapColor.METAL).strength(2.5f).sound(BlockSoundSets.COPPER)));
     }
 
     private static Item registerWorkbenchItem() {

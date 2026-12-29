@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** The order and salt are permanent: a reconnect or fresh body must keep the same voice. */
+/** Stable preferred recording. The server resolves collisions between connected players. */
 public final class PlayerVoice {
     public static final List<String> MALE = List.of("insarabmale1", "insarabmale2", "insmercmale1",
             "secamericanmale1", "secarabmale1");

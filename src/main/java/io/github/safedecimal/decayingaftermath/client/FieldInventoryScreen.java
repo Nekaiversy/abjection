@@ -17,7 +17,11 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.world.item.ItemStack;
 
 import static io.github.safedecimal.decayingaftermath.client.FieldLayout.*;
@@ -30,6 +34,9 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     private Screen procedure;
     private boolean open,latched,rotating,turned;
     private int source=-1,hover=-1;
+    private final Set<Integer> craftTargets = new LinkedHashSet<>();
+    private int craftButton = -1;
+    private ItemStack craftStack = ItemStack.EMPTY;
     private ItemStack held=ItemStack.EMPTY;
     private double pressX,pressY,rotationStart;
     private long lastFrame;
@@ -39,7 +46,8 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     public FieldInventoryScreen(Player player) {super(player);}
     @Override protected void init() {
         super.init();
-        view=FieldLayout.fit(width,height);
+        cancelCraft();
+        view=FieldLayout.fit(inventoryWidth(),height);
         for(int i=0;i<=4;i++)position(i,cx(i)-8,cy(i)-8);
         updateSlotWidgets();
         // Minecraft lays the entire book (including search and tabs) out from its virtual centre.
@@ -49,6 +57,15 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         if(procedure!=null)procedure.resize(width,height);
         lastFrame=System.nanoTime();
     }
+    @Override protected SlotWidget getHoveredSlot() {
+        if (view == null || procedure != null || source >= 0) return null;
+        var window = minecraft.getWindow();
+        double x = view.x(minecraft.mouseHandler.getScaledXPos(window));
+        double y = view.y(minecraft.mouseHandler.getScaledYPos(window));
+        int id = slot(x,y,open,true);
+        return id >= 0 && menu.getSlot(id).isActive() ? widget(menu.getSlot(id)) : null;
+    }
+
     FieldLayout layout(){return view;}
     Screen procedure(){return procedure;}
     @Override void beginProcedure(Screen next) {
@@ -73,6 +90,8 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     }
     private void validateGrip() {
         if(!BackpackClient.equipped())open=false;
+        if (craftButton >= 0 && (!minecraft.isWindowActive() || !ItemStack.matches(craftStack, floatingStack())
+                || ClientMedicalState.snapshot().mode() == BodySnapshot.Mode.UNCONSCIOUS)) cancelCraft();
         if(!minecraft.isWindowActive()){
             rotating=false;
             pressedPart=null;
@@ -81,7 +100,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         if(source>=0&&(!ItemStack.matches(held,menu.getSlot(source).getItem())||!menu.getCarried().isEmpty()
                 ||!menu.getSlot(source).isActive()||ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS))release();
     }
-    private void release(){held=ItemStack.EMPTY;source=-1;latched=false;itemYaw=0;}
+    private void release(){cancelCraft();held=ItemStack.EMPTY;source=-1;latched=false;itemYaw=0;}
     private boolean slim(){return MedicalInventoryAppearance.slim(minecraft.player.getSkin());}
     private boolean front(){return Math.abs(turn)<5;}
     private boolean back(){return Math.abs(turn)>155;}
@@ -202,7 +221,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         if(procedure==null) {
             if(hover>=0&&source<0&&menu.getCarried().isEmpty()&&menu.getSlot(hover).hasItem())
                 g.setTooltipForNextFrame(font,menu.getSlot(hover).getItem(),g.mouseX(),g.mouseY());
-            ItemStack floating=source>=0?held:menu.getCarried();
+            ItemStack floating=source>=0?held:jei?ItemStack.EMPTY:menu.getCarried();
             if(!floating.isEmpty()){
                 grip.update(x,y,dt);
                 var hand=new InventoryScene.Group(InventoryScene.Surface.GRIP);
@@ -213,7 +232,11 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
         }
         g.pose().popMatrix();
         if(procedure!=null)procedure.extractRenderState(g);
-        else MedicalPanelRenderer.extractTooltip(g,view.monitor(),g.mouseX(),g.mouseY());
+        else {
+            // JEI attaches its container foreground to this vanilla pass in 26.4.
+            if (jei) extractCarriedItem(g);
+            MedicalPanelRenderer.extractTooltip(g,view.monitor(),g.mouseX(),g.mouseY());
+        }
     }
 
     private String tr(String key){return Component.translatable(key).getString();}
@@ -265,14 +288,14 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             int size=id==0?24:id<5?20:18;
             int u=cx(id),v=cy(id);
             FieldArt.tile(g,u-size/2,v-size/2,size,id==hover?1:id==0?2:0);
-            if(id!=source)group.item(menu.getSlot(id).getItem(),u-415,v-17,size-4,22,id==hover?42:27,0);
+            if(id!=source)group.item(preview(id),u-415,v-17,size-4,22,id==hover?42:27,0);
         }
         recipeBook.extractGhostRecipe(g,0,0,false);
         group.render(g,415,17,176,166);
         g.nextStratum();
         for(int id=0;id<(open?36:5);id++) {
             if(id>=5&&id<9||id==source)continue;
-            var item=menu.getSlot(id).getItem();
+            var item=preview(id);
             if(!item.isEmpty())g.itemDecorations(font,item,cx(id)-8,cy(id)-8);
         }
     }
@@ -286,6 +309,66 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
     private void click(int index,int button,ContainerInput type) {
         clickCanvasSlot(index<0?null:menu.getSlot(index),index,button,type);
     }
+    private ItemStack floatingStack() {
+        return source >= 0 ? held : menu.getCarried();
+    }
+
+    private void cancelCraft() {
+        craftTargets.clear();
+        craftButton = -1;
+        craftStack = ItemStack.EMPTY;
+    }
+
+    private void beginCraft(int index, int button) {
+        craftButton = button;
+        craftStack = floatingStack().copy();
+        addCraftTarget(index);
+    }
+
+    private boolean acceptsCraft(int index) {
+        if (index < 1 || index > 4) return false;
+        var target = menu.getSlot(index);
+        return target.isActive() && target.mayPlace(craftStack) && menu.canDragTo(target)
+                && target.getItem().getCount() < target.getMaxStackSize(craftStack)
+                && AbstractContainerMenu.canItemQuickReplace(target, craftStack, true);
+    }
+
+    private void addCraftTarget(int index) {
+        if (craftTargets.size() < craftStack.getCount() && acceptsCraft(index)) craftTargets.add(index);
+    }
+
+    private ItemStack preview(int index) {
+        var target = menu.getSlot(index);
+        if (!craftTargets.contains(index)) return target.getItem();
+        int amount = craftButton == 1 ? 1 : craftStack.getCount() / craftTargets.size();
+        return craftStack.copyWithCount(Math.min(target.getMaxStackSize(craftStack), target.getItem().getCount() + amount));
+    }
+
+    private void finishCraft(double x, double y) {
+        int button = craftButton;
+        int target = slot(x,y,open,true);
+        if (craftTargets.size() < 2) {
+            cancelCraft();
+            if (source >= 0) dropAt(x,y,button);
+            else if (target >= 0) click(target,button,ContainerInput.PICKUP);
+            return;
+        }
+
+        // Commit only on release, using the vanilla server-validated quick craft protocol.
+        if (!craftTargets.stream().allMatch(this::acceptsCraft)) { cancelCraft(); return; }
+        if (source >= 0) {
+            if (!menu.getSlot(source).mayPickup(minecraft.player)) { release(); return; }
+            click(source,0,ContainerInput.PICKUP);
+        }
+        if (ItemStack.matches(craftStack, menu.getCarried())) {
+            click(-999, AbstractContainerMenu.getQuickcraftMask(0,button), ContainerInput.QUICK_CRAFT);
+            for (int id : craftTargets)
+                click(id, AbstractContainerMenu.getQuickcraftMask(1,button), ContainerInput.QUICK_CRAFT);
+            click(-999, AbstractContainerMenu.getQuickcraftMask(2,button), ContainerInput.QUICK_CRAFT);
+        }
+        release();
+    }
+
     private void dropAt(double x,double y,int button) {
         if((front()||back())&&source>=36&&source<=44) {
             int mount=caseAt(x,y,back(),true);
@@ -341,12 +424,18 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             if(recipeBook.mouseClicked(local(e),twice))return true;
             recipeBook.setFocused(false);
         }
+        if (jei && e.x() >= inventoryWidth()) return false;
         if(e.button()!=1&&e.button()!=3)return true;
         int button=e.button()==3?1:0;
         int index=slot(x,y,open,true);
         var part=pointed(x,y);
         if(TURN.contains(x,y)){
             targetTurn=front()?180:0;
+            return true;
+        }
+        if (craftButton >= 0) return true;
+        if (index >= 1 && index <= 4 && !floatingStack().isEmpty()) {
+            beginCraft(index, button);
             return true;
         }
         if(source>=0){dropAt(x,y,button);return true;}
@@ -414,6 +503,13 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             pressedPart=null;
             return true;
         }
+        if (craftButton >= 0) {
+            if (e.button() == (craftButton == 0 ? 1 : 3)) {
+                addCraftTarget(slot(x,y,open,true));
+                finishCraft(x,y);
+            }
+            return true;
+        }
         if(source>=0&&!latched&&e.button()==1) {
             if(Math.hypot(x-pressX,y-pressY)<3)latched=true;
             else dropAt(x,y,0);
@@ -431,11 +527,22 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             if(turned)turn=targetTurn=dragTurn(rotationStart,distance);
             return true;
         }
+        validateGrip();
+        int index = slot(view.x(e.x()), view.y(e.y()), open, true);
+        if (craftButton >= 0) {
+            if (e.button() == (craftButton == 0 ? 1 : 3)) addCraftTarget(index);
+            return true;
+        }
+        if (source >= 0 && !latched && e.button() == 1 && index >= 1 && index <= 4) {
+            beginCraft(index, 0);
+            return true;
+        }
         if(source<0&&recipeBook.isVisible())return recipeBook.mouseDragged(local(e),dx/view.scale(),dy/view.scale());
         return source>=0;
     }
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){
         if(procedure!=null){procedure.mouseScrolled(x,y,dx,dy);return true;}
+        if (jei && x >= inventoryWidth()) return false;
         if(source>=0||!menu.getCarried().isEmpty()){itemYaw+=dy*18;return true;}
         if(recipeBook.isVisible()&&BOOK.contains(view.x(x),view.y(y)))
             return recipeBook.mouseScrolled(view.x(x),view.y(y),dx,dy);
@@ -460,6 +567,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             else procedure.keyPressed(e);
             return true;
         }
+        if (craftButton >= 0 && e.isEscape()) { release(); return true; }
         if(e.key()==InputConstants.KEY_ESCAPE&&source>=0){release();return true;}
         if(recipeBook.isVisible()){
             if(e.isEscape()&&recipeBook.closeOverlay())return true;

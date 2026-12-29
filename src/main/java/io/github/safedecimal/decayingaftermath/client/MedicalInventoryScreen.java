@@ -2,6 +2,8 @@ package io.github.safedecimal.decayingaftermath.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.safedecimal.decayingaftermath.client.mixin.SlotPositionAccessor;
+import io.github.safedecimal.decayingaftermath.client.mixin.ContainerScreenAccessor;
+import net.fabricmc.loader.api.FabricLoader;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +32,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
     private static final Identifier SLEEP_BACK = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button_back.png");
     private static final Identifier SLEEP_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/sleep_button.png");
     private static final Identifier FRIENDS_ICON = Identifier.fromNamespaceAndPath("abjection", "textures/gui/medical/add_friend.png");
+    protected final boolean jei = FabricLoader.getInstance().isModLoaded("jei");
     private int[][] originalPositions;
     protected final CraftingRecipeBookComponent recipeBook;
     private final ProcedureCursor cursor=new ProcedureCursor();
@@ -49,9 +52,23 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
         recipeBook=new CraftingRecipeBookComponent(menu);
     }
 
+    protected final int inventoryWidth() {
+        return jei ? width - Math.clamp(width / 5, 82, 144) : width;
+    }
+
+    private MedicalPanelLayout.Box monitor() {
+        return MedicalPanelLayout.forScreen(inventoryWidth(), height);
+    }
+
     @Override protected void init() {
         cursorRotation.cancel();
         super.init(); leftPos=topPos=0;
+        // JEI reads the container rectangle in GUI units, not our scaled canvas coordinates.
+        if (jei) {
+            var bounds = (ContainerScreenAccessor) this;
+            bounds.abjection$setImageWidth(inventoryWidth());
+            bounds.abjection$setImageHeight(height);
+        }
         // The outgoing screen has restored the shared menu by now. Don't recapture on resize.
         if(originalPositions==null) {
             originalPositions=new int[menu.slots.size()][2];
@@ -60,13 +77,13 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
                 originalPositions[i][1]=menu.slots.get(i).y;
             }
         }
-        var panel=MedicalPanelLayout.forScreen(width,height);
+        var panel=monitor();
         int gap=MedicalPanelLayout.GAP;
         int inventoryLeft=panel.x()+panel.width()+gap;
         scale=panel.scale();
         int canvasWidth=CoopFriendsClient.available()?MedicalInventoryLayout.FRIENDS_X+MedicalInventoryLayout.FRIENDS_SIZE:CANVAS_W;
-        scale=Math.min(scale,Math.max(1,width-inventoryLeft-2*gap)/(float)(canvasWidth+InventoryEffects.WIDTH));
-        originX=inventoryLeft+(int)Math.max(0,(width-inventoryLeft-gap-(canvasWidth+InventoryEffects.WIDTH)*scale)/2);
+        scale=Math.min(scale,Math.max(1,inventoryWidth()-inventoryLeft-2*gap)/(float)(canvasWidth+InventoryEffects.WIDTH));
+        originX=inventoryLeft+(int)Math.max(0,(inventoryWidth()-inventoryLeft-gap-(canvasWidth+InventoryEffects.WIDTH)*scale)/2);
         originY=Math.max(gap,(int)((height-CANVAS_H*scale)/2));
         for(int i=0;i<menu.slots.size();i++) {
             var p=MedicalInventoryLayout.slot(i);position(i,p.x(),p.y());
@@ -86,7 +103,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
         if(cursorRotation.active()) {mouseX=(int)cursorRotation.anchorX();mouseY=(int)cursorRotation.anchorY();}
         var handPose=HandPositionPose.at(mouseX,mouseY,width,height,false);
         validateMedicalCarry();
-        var panel=MedicalPanelLayout.forScreen(width,height);
+        var panel=monitor();
         MedicalPanelRenderer.extract(graphics,panel);
         BodySnapshot body=ClientMedicalState.snapshot();
         graphics.pose().pushMatrix(); graphics.pose().translate(originX,originY); graphics.pose().scale(scale,scale);
@@ -315,6 +332,7 @@ public class MedicalInventoryScreen extends CanvasContainerScreen<InventoryMenu>
 
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
         validateMedicalCarry();
+        if (jei && event.x() >= inventoryWidth()) return false;
         if(ClientMedicalState.snapshot().mode()==BodySnapshot.Mode.UNCONSCIOUS) return true;
         if(cursorRotation.begin(event.button(),rotationShiftDown(),event.x(),event.y(),event.x(),event.y())) return true;
         if(cursorRotation.active()) return true;
