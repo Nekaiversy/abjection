@@ -4,6 +4,7 @@ import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.medical.InjurySounds;
 import io.github.safedecimal.decayingaftermath.medical.InjuryVoiceState;
 import io.github.safedecimal.decayingaftermath.medical.MedicalInjurySounds;
+import io.github.safedecimal.decayingaftermath.medical.PlayerVoice;
 import io.github.safedecimal.decayingaftermath.network.PlayerVoicePayload;
 import io.github.safedecimal.decayingaftermath.network.ActorVoiceStatePayload;
 import java.util.HashMap;
@@ -20,7 +21,6 @@ import net.minecraft.world.damagesource.DamageTypes;
 /** Breaths and injury voices share UUID identity and one spatial playback lane. */
 public final class ServerPlayerVoice {
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
-    private static final VoiceRoster VOICES = new VoiceRoster();
     private static boolean registered;
     private static final class Session {
         final InjuryVoiceState state = new InjuryVoiceState();
@@ -45,17 +45,11 @@ public final class ServerPlayerVoice {
     public static void register() {
         if (registered) return;
         registered = true;
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { SESSIONS.clear(); VOICES.clear(); });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> SESSIONS.clear());
     }
-    public static void preference(ServerPlayer player, boolean female) {
-        session(player).female = female;
-        VOICES.assign(player.getUUID(), female);
-    }
-    static VoiceRoster.Profile profile(ServerPlayer player) {
-        return VOICES.assign(player.getUUID(), session(player).female);
-    }
+    public static void preference(ServerPlayer player, boolean female) { session(player).female = female; }
     public static String voice(ServerPlayer player) {
-        return profile(player).voice();
+        return PlayerVoice.forPlayer(player.getUUID(), session(player).female);
     }
     public static boolean canBreathe(ServerPlayer player) {
         return allowed(player, ServerMedicalSystem.get(player).snapshot())
@@ -93,6 +87,10 @@ public final class ServerPlayerVoice {
         long tick = player.level().getGameTime();
         var cue = session.state.ready(tick);
         if (cue == null) return;
+        if (cue == InjuryVoiceState.Cue.TRAUMA) {
+            play(player, "player_scream", MedicalInjurySounds.SCREAM, 60, 0, .7f, cue);
+            return;
+        }
         var clips = InjurySounds.clips(voice(player), cue);
         // Excluded/missing categories stay silent; never borrow a different player's voice.
         if (clips.isEmpty()) return;
@@ -102,20 +100,17 @@ public final class ServerPlayerVoice {
         var clip = clips.get(index);
         session.lastInjury = clip.id();
         play(player, clip.id(), clip.event(), clip.durationTicks(), 0,
-                cue == InjuryVoiceState.Cue.BURN_PAIN || cue == InjuryVoiceState.Cue.TRAUMA ? .7f : 1f, cue);
+                cue == InjuryVoiceState.Cue.BURN_PAIN ? .7f : 1f, cue);
     }
     public static boolean breath(ServerPlayer player, String id, SoundEvent event, int duration, int phase, float volume) {
         if (!synchronize(player, ServerMedicalSystem.get(player).snapshot()) || !canBreathe(player)) return false;
-        if (!id.startsWith("stamina." + voice(player) + ".") || !event.location().getPath().equals(id)) return false;
         play(player, id, event, duration, phase, volume, null);
         return true;
     }
     private static void play(ServerPlayer player, String id, SoundEvent event, int duration, int phase,
             float volume, InjuryVoiceState.Cue cue) {
-        var profile = profile(player);
-        duration = profile.duration(duration);
         session(player).state.played(player.level().getGameTime(), duration, cue);
-        MedicalInjurySounds.play(player, event, volume, profile.pitch());
+        MedicalInjurySounds.play(player, event, volume, 1f);
         timing(player, id, duration, phase);
     }
     private static void timing(ServerPlayer player, String id, int duration, int phase) {
@@ -159,11 +154,5 @@ public final class ServerPlayerVoice {
             if (session.breathingVisual) timing(player, "", 0, 0);
         }
     }
-    public static void disconnect(ServerPlayer player) {
-        var current = SESSIONS.get(player.getUUID());
-        if (current != null && current.owner == player) {
-            SESSIONS.remove(player.getUUID());
-            VOICES.disconnect(player.getUUID());
-        }
-    }
+    public static void disconnect(ServerPlayer player) { SESSIONS.remove(player.getUUID()); }
 }

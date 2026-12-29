@@ -5,7 +5,7 @@ public final class InjuryVoiceState {
     public static final float ACUTE_PAIN_THRESHOLD = .60f;
     public static final float ACUTE_PAIN_RISE = .20f;
     public enum Cue {
-        TRAUMA("incapacitated_pain", 1), BURN_PAIN("burn_pain", 2),
+        TRAUMA("", 1), BURN_PAIN("burn_pain", 2),
         INCAPACITATED_PAIN("incapacitated_pain", 3), BURN_DEATH("burn_death", 4);
         private final String category;
         private final int priority;

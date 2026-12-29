@@ -9,7 +9,7 @@ import java.util.UUID;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.level.ServerPlayer;
 
-/** One cadence per connection; breaths use the same profile as injury sounds. */
+/** One cadence per connection; the voice variant is a permanent function of the actual player's UUID. */
 public final class ServerStaminaBreathing {
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static boolean registered;
@@ -46,7 +46,7 @@ public final class ServerStaminaBreathing {
         var breath = session.breathing.tick(body, moving, player.isSprinting(), allowed);
         if (breath == null) return;
         String voice = ServerPlayerVoice.voice(player);
-        var clips = StaminaSounds.playbackClips(voice, breath);
+        var clips = StaminaSounds.clips(voice, breath);
         if (clips.isEmpty()) return;
         int index = player.getRandom().nextInt(clips.size());
         if (clips.size() > 1 && clips.get(index).id().equals(session.lastClip))
@@ -60,7 +60,7 @@ public final class ServerStaminaBreathing {
         if (ServerPlayerVoice.breath(player, clip.id(), clip.event(), clip.durationTicks(),
                 breath.phase() == StaminaBreathing.Phase.INHALE ? 1 : 2, volume)) {
             session.lastClip = clip.id();
-            session.breathing.played(ServerPlayerVoice.profile(player).duration(clip.durationTicks()));
+            session.breathing.played(clip.durationTicks());
         }
     }
 
