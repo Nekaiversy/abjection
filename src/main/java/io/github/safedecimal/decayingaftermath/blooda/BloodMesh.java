@@ -62,6 +62,7 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         Vec3 local=w.position().multiply(s.half());
         double x=Math.abs(u.dot(s.half())),y=Math.abs(v.dot(s.half()));
         double r=w.kind()==STUMP ? Math.min(x,y)*.99 : Math.min(.031+w.size()*.004, Math.min(x,y)*.93);
+        if (w.stream()==CAPILLARY && w.kind()!=STUMP) r=Math.min(.035,r);
         if (w.kind()==STUMP && s.part()!=w.part()) r=Math.min(.12,r);
         if (r<=0) return;
         // Only player skins have an overlay extending 1/8 of the half-depth beyond the box.

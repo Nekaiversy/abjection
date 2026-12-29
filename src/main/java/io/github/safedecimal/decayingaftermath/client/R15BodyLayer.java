@@ -81,7 +81,7 @@ public final class R15BodyLayer extends RenderLayer<AvatarRenderState,PlayerMode
             lower.getChild("outer").visible=outer;
             end.getChild("outer").visible=outer;
             int injuries=anatomy.fractures();
-            if((injuries&LimbState.JOINT)!=0) {
+            if((injuries&LimbState.JOINT)!=0 && !Boolean.TRUE.equals(state.getData(FieldAvatar.PREVIEW))) {
                 lower.xRot=part.isArm() ? -.85f : .75f;
                 lower.zRot=part==BodyPart.LEFT_ARM || part==BodyPart.RIGHT_LEG ? -.18f : .18f;
             }

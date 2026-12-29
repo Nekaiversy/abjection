@@ -65,6 +65,24 @@ final class AquaticRenderCheck {
             }
         }
         System.out.println("ABJECTION_AQUATIC_MATCHED "+count+" animated boxes on land and in water");
+        count=0;
+        for(var type:List.of(EntityTypes.ZOMBIE,EntityTypes.SKELETON,EntityTypes.CREEPER,EntityTypes.SPIDER,
+                EntityTypes.IRON_GOLEM,EntityTypes.WOLF,EntityTypes.COW,EntityTypes.CHICKEN,EntityTypes.ENDERMAN)) {
+            Mob mob=type.create(mc.level,EntitySpawnReason.COMMAND);
+            mob.setId(nextId--);
+            mob.setPos(3.5,180.2,3.5);
+            mob.setOldPosAndRot();
+            mob.tickCount=52;
+            mob.yBodyRotO=-34;
+            mob.yBodyRot=22;
+            mob.yHeadRotO=-18;
+            mob.yHeadRot=35;
+            mob.setXRot(18);
+            mob.setAggressive(true);
+            mob.walkAnimation.update(.85f,.9f,1);
+            for(float partial:new float[]{0,.45f,1}) count+=compare(mc,mob,partial);
+        }
+        System.out.println("ABJECTION_LAND_MATCHED "+count+" animated boxes");
     }
 
     private static int compare(Minecraft mc,Mob mob,float partial) {

@@ -19,7 +19,7 @@ public abstract class PartRayMixin {
     @WrapMethod(method="getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;")
     private static EntityHitResult abjection$pick(Entity source, Vec3 from, Vec3 to, AABB box,
             Predicate<Entity> filter, double maxDistanceSqr, Operation<EntityHitResult> original) {
-        var ray = new PartRay(source,from,to,box,filter,true,true);
+        var ray = new PartRay(source,from,to,box,filter,true,true,.14f,ClipContext.Block.OUTLINE);
         var hit = original.call(source,from,to,ray.search(),ray,maxDistanceSqr);
         return ray.nearest(source.level(),hit,maxDistanceSqr);
     }
@@ -27,7 +27,7 @@ public abstract class PartRayMixin {
     @WrapMethod(method="getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)Lnet/minecraft/world/phys/EntityHitResult;")
     private static EntityHitResult abjection$projectile(Level level, Entity source, Vec3 from, Vec3 to, AABB box,
             Predicate<Entity> filter, float margin, Operation<EntityHitResult> original) {
-        var ray = new PartRay(source,from,to,box,filter,false,true);
+        var ray = new PartRay(source,from,to,box,filter,false,true,margin,ClipContext.Block.COLLIDER);
         var hit = original.call(level,source,from,to,ray.search(),ray,margin);
         return ray.nearest(level,hit,Double.POSITIVE_INFINITY);
     }
@@ -36,7 +36,7 @@ public abstract class PartRayMixin {
     private static Collection<EntityHitResult> abjection$along(Level level, Entity source, Vec3 from, Vec3 to, AABB box,
             Predicate<Entity> filter, float margin, ClipContext.Block block, boolean includeInside, boolean adjust,
             Operation<Collection<EntityHitResult>> original) {
-        var ray = new PartRay(source,from,to,box,filter,false,includeInside);
+        var ray = new PartRay(source,from,to,box,filter,false,includeInside,margin,block);
         var others = original.call(level,source,from,to,ray.search(),ray,margin,block,includeInside,adjust);
         var contacts = ray.hits(level);
         if (contacts.isEmpty()) return others;

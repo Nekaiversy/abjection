@@ -43,6 +43,36 @@ public final class BriefcaseCargo {
     public boolean isEmpty() { return pages.isEmpty(); }
     public int last() { return isEmpty() ? 0 : pages.lastKey(); }
 
+    public record Withdrawal(BriefcaseCargo cargo,int count) {}
+
+    /** Only visit occupied pages. A probe never changes a sample, count or page. */
+    public Withdrawal withdraw(java.util.function.Predicate<ItemStack> matches,int limit,boolean simulate) {
+        if (limit<=0) return new Withdrawal(this,0);
+        int taken=0;
+        TreeMap<Integer,Page> changed=null;
+        for (var page:pages.values()) {
+            Cell[] cells=null;
+            for (var cell:page.items) {
+                if (!matches.test(cell.sample)) continue;
+                int amount=Math.min(limit-taken,cell.count);
+                if (!simulate) {
+                    if (cells==null) cells=read(page.number);
+                    deduct(cells,cell.index,amount);
+                }
+                taken+=amount;
+                if (taken==limit) break;
+            }
+            if (cells!=null) {
+                if (changed==null) changed=new TreeMap<>(pages);
+                var items=Arrays.stream(cells).filter(Objects::nonNull).toList();
+                if (items.isEmpty()) changed.remove(page.number);
+                else changed.put(page.number,new Page(page.number,items));
+            }
+            if (taken==limit) break;
+        }
+        return new Withdrawal(changed==null ? this : changed.isEmpty() ? EMPTY : new BriefcaseCargo(changed),taken);
+    }
+
     public Cell[] read(int number) {
         Cell[] cells = new Cell[SIZE];
         var page = pages.get(number);

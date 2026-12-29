@@ -16,7 +16,7 @@ final class BloodColor {
 
     static int player(BodySnapshot body, BleedProfile flow) {
         // Use the same flow contributions as BleedProfile.flow() for a mixed wound.
-        double capillary = .55 * flow.capillary(), venous = flow.venous(), arterial = 1.6 * flow.arterial();
+        double capillary = flow.capillaryFlow(), venous = flow.venous(), arterial = 1.6 * flow.arterial();
         double slow = capillary + venous;
         int base = slow > 0 ? mix(DEFAULT, VENOUS, venous / slow) : DEFAULT;
         if (arterial > 0) base = mix(base, ARTERIAL, arterial / (slow + arterial));

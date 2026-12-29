@@ -4,6 +4,7 @@ import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import io.github.safedecimal.decayingaftermath.medical.*;
@@ -37,9 +38,11 @@ public final class MedicalCommands {
         registered = true;
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {
             dispatcher.register(Commands.literal("ragdoll").executes(c -> io.github.safedecimal.decayingaftermath.ragdola.RagWorld.fall(c.getSource().getPlayerOrException())));
-            dispatcher.register(Commands.literal("heal")
+            dispatcher.register(targetable(Commands.literal("heal")
                     .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                    .executes(context -> execHeal(context.getSource())));
+                    .executes(context -> execHeal(context.getSource()))));
+            dispatcher.register(targetable(Commands.literal("suicide")
+                    .executes(context -> execSuicide(context.getSource()))));
 
             dispatcher.register(Commands.literal("awake")
                     .executes(context -> execAwake(context.getSource())));
@@ -57,8 +60,48 @@ public final class MedicalCommands {
                             .executes(context -> execReviveNow(context.getSource(), EntityArgument.getPlayers(context, "targets")))));
 
             dispatcher.register(buildRoot("aftermath"));
-            dispatcher.register(buildRoot("abjection"));
+            var root = buildRoot("abjection");
+            root.then(Commands.literal("suicide").executes(c -> execSuicide(c.getSource())));
+            var abjection = dispatcher.register(targetable(root));
+            // A leading name defaults to status, or continues with the normal subcommands.
+            abjection.addChild(Commands.argument("player", EntityArgument.player())
+                    .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                    .executes(c -> execStatus(asTarget(c)))
+                    .redirect(abjection, MedicalCommands::asTarget).build());
         });
+    }
+
+    private static CommandSourceStack asTarget(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        var source = checkGamemaster(ctx.getSource());
+        var player = EntityArgument.getPlayer(ctx, "player");
+        // Preserve the operator's permissions and output channel, only change the patient.
+        return source.withEntity(player);
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> targetable(LiteralArgumentBuilder<CommandSourceStack> root) {
+        root.getArguments().forEach(MedicalCommands::addTarget);
+        if (root.getCommand() != null) root.then(targetArgument(root.getCommand()));
+        return root;
+    }
+
+    private static void addTarget(CommandNode<CommandSourceStack> node) {
+        node.getChildren().forEach(MedicalCommands::addTarget);
+        if (node.getCommand() != null) node.addChild(targetArgument(node.getCommand()));
+    }
+
+    private static CommandNode<CommandSourceStack> targetArgument(com.mojang.brigadier.Command<CommandSourceStack> action) {
+        return Commands.argument("player", EntityArgument.player())
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                .executes(c -> action.run(c.copyFor(asTarget(c)))).build();
+    }
+
+    private static int execSuicide(CommandSourceStack source) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        if (!player.isAlive() || ServerAftermathSystem.active(player)) return 0;
+        ServerMedicalSystem.killMedically(player, player.damageSources().genericKill());
+        source.sendSuccess(() -> Component.translatable("commands.kill.success.single", player.getDisplayName()), true);
+        return 1;
     }
 
     private static int inventoryMode(CommandSourceStack source, boolean legacy) throws CommandSyntaxException {

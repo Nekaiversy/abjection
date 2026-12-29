@@ -181,11 +181,12 @@ public final class BloodaClient {
         }
     }
     private static final class Drop { Vec3 at,prev,velocity; int age,rgb; float radius; }
-    private static void emit(Vec3 p,Vec3 v,int rgb) {
+    private static void emit(Vec3 p,Vec3 v,int rgb) { emit(p,v,rgb,1); }
+    private static void emit(Vec3 p,Vec3 v,int rgb,float scale) {
         if (drops.size()>=MAX_DROPS) return;
         Drop d=recycled.isEmpty()?new Drop():recycled.pop();
         float thickness=world.getRandom().nextFloat();
-        d.prev=d.at=p; d.velocity=v; d.age=0; d.radius=.009f+thickness*.014f;
+        d.prev=d.at=p; d.velocity=v; d.age=0; d.radius=scale*(.009f+thickness*.014f);
         // Sample once. The stain inherits the drop's tint when it lands.
         d.rgb=BloodColor.vary(rgb,thickness);
         drops.add(d);
@@ -247,6 +248,11 @@ public final class BloodaClient {
             var s=Blooda.find(pose,w);
             if (s==null) continue;
             Vec3 n=w.normal(s),p=w.point(s);
+            if (w.stream()==CAPILLARY) {
+                // One bead under gravity. No second drop from a surface trail or arterial spray.
+                if (w.dressing()==0) emit(p.add(n.scale(.008)),new Vec3(0,-.016,0),w.rgb(),.32f);
+                continue;
+            }
             if (w.dressing()==0 && (w.stream()!=ARTERY || age%3==0 || film==null)) {
                 if (film==null && films.size()<96) {
                     film=new SurfaceFlow();

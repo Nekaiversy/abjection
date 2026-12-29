@@ -4,6 +4,8 @@ import io.github.safedecimal.decayingaftermath.anatomy.Anatomy;
 import io.github.safedecimal.decayingaftermath.anatomy.MobInjuries;
 import io.github.safedecimal.decayingaftermath.anatomy.Segment;
 import io.github.safedecimal.decayingaftermath.medical.BodyPart;
+import io.github.safedecimal.decayingaftermath.medical.BriefcaseCargo;
+import io.github.safedecimal.decayingaftermath.server.ServerBriefcases;
 import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
 import io.github.safedecimal.decayingaftermath.server.InventoryMass;
 import io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem;
@@ -26,6 +28,39 @@ final class TaczGameCheck {
     private static Class<?> tacz(String name) throws ClassNotFoundException {
         return Class.forName("com.tacz.guns."+name);
     }
+    static void ammo(ServerPlayer player,String key) {
+        var cargo=ServerBriefcases.read(player,key);
+        var inventory=player.getInventory();
+        if(!inventory.getItem(9).isEmpty()) throw new AssertionError("Expected an empty pack slot");
+        try {
+            var gun=Gun.make("glock_17").item();
+            var type=tacz("api.item.builder.AmmoItemBuilder");
+            var builder=type.getMethod("create").invoke(null);
+            type.getMethod("setId",Identifier.class).invoke(builder,Identifier.parse("tacz:9mm"));
+            var ammo=(ItemStack)type.getMethod("build").invoke(builder);
+            var registry=tacz("api.item.ammo.AmmoSourceRegistry");
+            var has=registry.getMethod("hasAmmo",LivingEntity.class,ItemStack.class);
+            var take=registry.getMethod("consumeAmmo",LivingEntity.class,ItemStack.class,int.class);
+            var cells=cargo.read(4);
+            cells[6]=new BriefcaseCargo.Cell(6,ammo,13);
+            ServerBriefcases.save(player,key,cargo.replace(4,cells));
+            if(!(boolean)has.invoke(null,player,gun)) throw new AssertionError("Case-only reload rejected");
+            inventory.setItem(9,ammo.copyWithCount(3));
+            if((int)take.invoke(null,player,gun,10)!=10 || !inventory.getItem(9).isEmpty()
+                    || ServerBriefcases.read(player,key).read(4)[6].count()!=6)
+                throw new AssertionError("Partial pack and case reload debited the wrong amount");
+            if((int)take.invoke(null,player,gun,20)!=6 || (boolean)has.invoke(null,player,gun)
+                    || ServerBriefcases.read(player,key).last()!=1)
+                throw new AssertionError("Empty case still supplied ammo");
+            System.out.println("ABJECTION_TACZ_AMMO_PASS");
+        } catch(ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        } finally {
+            inventory.setItem(9,ItemStack.EMPTY);
+            ServerBriefcases.save(player,key,cargo);
+        }
+    }
+
     private record Gun(Identifier id,ItemStack item,Object data) {
         static Gun make(String name) throws ReflectiveOperationException {
             var id=Identifier.fromNamespaceAndPath("tacz",name);
@@ -112,13 +147,20 @@ final class TaczGameCheck {
             heavy.shoot(actor,gap);
             if (zombie.getHealth()!=health || RagWorld.bodies(level).stream().filter(b->b.appearance().fragment()).count()!=after)
                 throw new AssertionError("TaCZ damaged a missing leg through the original entity box");
+            // A teleport turns the view before the torso has caught up. A +Z
+            // ray at a diagonal hand can hit the hip first. Face the fixture squarely.
+            actor.yBodyRot=actor.yBodyRotO=actor.yHeadRot=actor.yHeadRotO=0;
             var hand=Anatomy.pose(actor).stream().filter(s->s.name().equals("left_hand")).findFirst().orElseThrow();
+            var first=Anatomy.clip(actor,hand.center().add(0,0,-1.4),hand.center().add(0,0,1.4));
+            if(first==null || !first.segment().name().equals("left_hand"))
+                throw new AssertionError("Hand obstructed by "+first);
             heavy.shoot(zombie,hand.center());
             var body=ServerMedicalSystem.get(actor).snapshot();
             var left=body.part(BodyPart.LEFT_ARM);
             if(left.limb().retained()!=2||body.part(BodyPart.RIGHT_ARM).limb().retained()!=3
                     ||body.part(BodyPart.TORSO).integrity()<.99f)
-                throw new AssertionError("TaCZ missed exact player hand "+left.limb()+" at "+hand.center());
+                throw new AssertionError("TaCZ missed exact player hand "+left+" at "+hand.center()
+                        +" torso="+body.part(BodyPart.TORSO).integrity()+" alive="+actor.isAlive());
             // The lethal first channel must create one fragment before vanilla
             // snapshots the corpse, even when the target has very little HP.
             var arm=limb(zombie,BodyPart.LEFT_ARM);

@@ -9,6 +9,8 @@
     "RagMaterialAccessor$Texture",
     "RagSubmitMixin",
     "PartHitboxDebugMixin",
+    "LivingPoseAccess",
+    "LivingPoseAccess$Ageable",
     "ConditionHeartsMixin",
     "MedicalInventoryOpenMixin",
     "CoopInventoryKeyMixin",

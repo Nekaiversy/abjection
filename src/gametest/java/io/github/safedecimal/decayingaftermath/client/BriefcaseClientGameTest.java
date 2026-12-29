@@ -87,6 +87,16 @@ public final class BriefcaseClientGameTest implements FabricClientGameTest {
                 if (restored.last() != 1 || restored.read(0)[0].count() != 1000 || restored.read(0)[1].count() != 24
                         || restored.read(1)[0].count() != 7 || !restored.read(1)[0].sample().is(Items.EMERALD))
                     throw new AssertionError("Storage failed to round-trip through the world codec");
+                var preview=restored.withdraw(stack->stack.is(Items.DIAMOND),1010,true);
+                if (preview.cargo()!=restored || preview.count()!=1010) throw new AssertionError("Probe changed cargo");
+                var used=restored.withdraw(stack->stack.is(Items.DIAMOND),1010,false);
+                if (used.count()!=1010 || used.cargo().read(0)[0]!=null || used.cargo().read(0)[1].count()!=14
+                        || used.cargo().read(1)[0].count()!=7 || restored.read(0)[0].count()!=1000)
+                    throw new AssertionError("Invalid multi-cell withdrawal");
+                if (ServerBriefcases.withdraw(p,stack->stack.is(Items.EMERALD),64,true)!=7)
+                    throw new AssertionError("Missing ammo on the second page");
+                if(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("tacz"))
+                    TaczGameCheck.ammo(p,key);
             });
 
             System.out.println("BRIEFCASE_STORAGE_PASS pages stack-1000 persistence zero-mass");

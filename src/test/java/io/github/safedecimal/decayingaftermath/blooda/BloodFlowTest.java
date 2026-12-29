@@ -36,6 +36,25 @@ class BloodFlowTest {
         assertEquals(0,BloodFlow.pressure(BleedProfile.NONE));
     }
 
+    @Test void capillariesNeverSprayOrFeedPoolsEvenAtHighDamageOrPulse() {
+        assertEquals(CAPILLARY,BloodFlow.mobStream(PUNCTURE,4));
+        assertEquals(VEIN,BloodFlow.mobStream(PUNCTURE,9));
+        assertEquals(ARTERY,BloodFlow.mobStream(PUNCTURE,15));
+        assertEquals(VEIN,BloodFlow.mobStream(SCRAPE,20));
+        assertTrue(new BleedProfile(1,0,0).flow() <= .004f);
+        for(int size=1;size<=24;size++) {
+            assertEquals(0,BloodFlow.burst(CAPILLARY,size));
+            assertTrue(BloodFlow.initial(CAPILLARY,size)<=2);
+        }
+        for(int force:new int[]{1,2,6,32}) {
+            assertEquals(0,BloodFlow.poolArea(CAPILLARY,force));
+            assertEquals(0,BloodFlow.drops(CAPILLARY,force,240,0));
+            int count=0;
+            for(int age=1;age<=1200;age++) count+=BloodFlow.drops(CAPILLARY,force,240,age);
+            assertTrue(count>0 && count<20);
+        }
+    }
+
     @Test void transferCannotRefillAnEmptyCorpseAndSurvivesChunkSerialization() {
         var state=new MobBlood(.06f,List.of(wound()));
         var data=MobBlood.CODEC.encodeStart(JsonOps.INSTANCE,state).getOrThrow();

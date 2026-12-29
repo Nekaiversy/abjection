@@ -17,13 +17,28 @@ import net.minecraft.world.phys.Vec3;
 public final class Anatomy {
     private Anatomy() {}
 
+    @FunctionalInterface public interface ModelSampler {
+        List<Segment> sample(LivingEntity mob,float partial);
+    }
+    private static ModelSampler clientModels;
+    public static void setClientModels(ModelSampler sampler) { clientModels=sampler; }
+
     public static List<Segment> rest(LivingEntity entity) {
         return rest(entity,1);
     }
 
     /** Use the same time for the origin, torso, gaze and gait, including during partial ticks. */
     public static List<Segment> rest(LivingEntity entity, float partial) {
-        return entity instanceof Player player ? PlayerPose.build(player,partial) : MobPose.build(entity,partial);
+        if (entity instanceof Player player) return PlayerPose.build(player,partial);
+        // Injured mobs are themselves rendered from MobPosture. Sampling their
+        // renderer here would re-enter the injury extraction hook.
+        if (clientModels!=null && entity.level().isClientSide() && entity instanceof net.minecraft.world.entity.Mob
+                && !(entity instanceof EnderDragon) && !MobInjuries.injured(entity)
+                && !Profiles.overridden(entity) && !Profiles.model(entity).isEmpty()) {
+            var animated=clientModels.sample(entity,partial);
+            if (!animated.isEmpty()) return animated;
+        }
+        return MobPose.build(entity,partial);
     }
 
     static Vec3 origin(Entity e, float t) {
@@ -62,11 +77,16 @@ public final class Anatomy {
     }
 
     public static Impact clip(List<Segment> segments, Vec3 from, Vec3 to) {
+        return clip(segments,from,to,0);
+    }
+
+    // Padding is a second pass only. The wound still belongs to real skin.
+    static Impact clip(List<Segment> segments, Vec3 from, Vec3 to, double padding) {
         Vec3 delta = to.subtract(from);
         double nearest = 1;
         Segment found = null;
         for (Segment s : segments) {
-            double t = s.intersect(from,delta,nearest);
+            double t = s.intersect(from,delta,nearest,padding);
             if (t < nearest || t == nearest && found == null) {
                 nearest = t;
                 found = s;
@@ -79,7 +99,7 @@ public final class Anatomy {
         return closest(pose(entity), point);
     }
 
-    private static Impact closest(List<Segment> segments, Vec3 point) {
+    static Impact closest(List<Segment> segments, Vec3 point) {
         Impact best = null;
         double nearest = Double.POSITIVE_INFINITY;
         for (Segment segment : segments) {

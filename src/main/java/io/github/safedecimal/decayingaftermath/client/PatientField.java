@@ -66,7 +66,7 @@ final class PatientField {
         g.pose().translate(view.left(),view.top());
         g.pose().scale(view.scale(),view.scale());
         var patient = CoopPatientScreen.patient();
-        FieldAvatar.draw(g,view,patient,x,y,turn,false,0);
+        FieldAvatar.draw(g,view,patient,turn,false,0);
         var body = CoopPatientScreen.snapshot();
         var part = pointed(x,y);
         if (turn < 5) {

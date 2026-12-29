@@ -8,6 +8,9 @@ import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
@@ -22,10 +25,14 @@ public final class PartRay implements Predicate<Entity> {
     private final AABB original;
     private final Predicate<Entity> filter;
     private final boolean pick, includeInside;
+    private final float margin;
+    private final ClipContext.Block block;
     private final List<EntityHitResult> hits = new ArrayList<>();
 
     public PartRay(Entity shooter, Vec3 from, Vec3 to, AABB original, Predicate<Entity> filter,
-                   boolean pick, boolean includeInside) {
+                   boolean pick, boolean includeInside, float margin, ClipContext.Block block) {
+        this.margin=margin;
+        this.block=block;
         this.shooter = shooter;
         this.from = from;
         this.to = to;
@@ -49,7 +56,7 @@ public final class PartRay implements Predicate<Entity> {
     private void trace(LivingEntity living) {
         if (pick && shooter.getRootVehicle()==living.getRootVehicle()) return;
         var body = RagWorld.live(living);
-        boolean interpolated = pick && living.level().isClientSide();
+        boolean interpolated = (pick || shooter instanceof net.minecraft.world.entity.player.Player) && living.level().isClientSide();
         float partial = interpolated ? (float)clientFrame.applyAsDouble(living) : 1;
         if (body == null) {
             // Test the rendered position too. Even a pig's turning snout can reach past
@@ -66,6 +73,21 @@ public final class PartRay implements Predicate<Entity> {
         var parts = body == null ? Anatomy.rest(living,partial) :
                 interpolated ? body.renderPose(living.level().getGameTime(),partial) : body.segments();
         Impact hit = Anatomy.clip(parts,from,to);
+        if (hit==null && body==null && living instanceof Mob mob && !MobInjuries.injured(mob)
+                && !Profiles.overridden(mob) && !parts.isEmpty()) {
+            double pad=Math.clamp(Math.max(margin,.16*mob.getBbWidth()),.085,.25);
+            hit=Anatomy.clip(parts,from,to,pad);
+            // Holes between moving legs or shoulders still count for melee inside
+            // the vanilla silhouette. Never extend the ray or reach through cover.
+            if (hit==null && (pick || shooter instanceof net.minecraft.world.entity.player.Player)) {
+                var box=mob.getBoundingBox().move(Anatomy.origin(mob,partial).subtract(mob.position()));
+                var point=box.clip(from,to);
+                if (point.isPresent()) hit=Anatomy.closest(parts,point.get());
+            }
+            if (hit!=null && (from.distanceToSqr(hit.point())>from.distanceToSqr(to)
+                    || living.level().clipIncludingBorder(new ClipContext(from,hit.point(),block,
+                    ClipContext.Fluid.NONE,shooter)).getType()!=HitResult.Type.MISS)) return;
+        }
         if (hit == null) return;
         boolean inside = hit.segment().contains(from);
         if (inside && (!includeInside || pick && !living.canBePickedFromInside())) return;

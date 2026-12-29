@@ -60,7 +60,15 @@ final class MobPose {
         var nativeModel = overridden ? List.<Profiles.ModelPart>of() : Profiles.model(entity);
         if (!nativeModel.isEmpty()) {
             var gait = switch (id) {
-                case "cow", "mooshroom", "pig", "sheep" -> ModelRig.Gait.QUADRUPED;
+                case "cow", "mooshroom", "pig", "sheep", "creeper", "goat", "polar_bear", "panda",
+                        "llama", "trader_llama", "hoglin", "zoglin", "wolf" -> ModelRig.Gait.QUADRUPED;
+                case "zombie", "zombie_villager", "husk", "drowned", "frostbite" -> ModelRig.Gait.ZOMBIE;
+                case "skeleton", "stray", "bogged", "parched", "wither_skeleton", "giant",
+                        "piglin", "piglin_brute", "zombified_piglin" -> ModelRig.Gait.HUMANOID;
+                case "chicken" -> ModelRig.Gait.BIRD;
+                case "spider", "cave_spider" -> ModelRig.Gait.SPIDER;
+                case "enderman" -> ModelRig.Gait.ENDERMAN;
+                case "iron_golem" -> ModelRig.Gait.IRON_GOLEM;
                 case "villager", "wandering_trader", "witch" -> ModelRig.Gait.VILLAGER;
                 case "warden" -> ModelRig.Gait.WARDEN;
                 default -> ModelRig.Gait.GENERIC;
@@ -69,7 +77,8 @@ final class MobPose {
                     ? 9 * sheep.getHeadEatPositionScale(partial) * sheep.getAgeScale() : 0;
             float walkSpeed = entity.isPassenger() ? 0 : entity.walkAnimation.speed(partial);
             var motion = new ModelRig.Motion(headYawOffset, headPitch, headDrop,
-                    entity.walkAnimation.position(partial), walkSpeed, entity.tickCount + partial);
+                    entity.walkAnimation.position(partial), walkSpeed, entity.tickCount + partial,
+                    entity instanceof net.minecraft.world.entity.Mob mob && mob.isAggressive(),entity.getSwingAnimation(partial));
             bones.addAll(ModelRig.segments(origin, nativeModel, frame, entity.getScale(), gait, motion,
                     AquaticPose.sample(entity, id, partial)));
             if (!bones.isEmpty()) return;

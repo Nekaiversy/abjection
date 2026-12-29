@@ -172,7 +172,7 @@ public final class FieldInventoryScreen extends MedicalInventoryScreen {
             var part=pointed(x,y);
             if(part!=null&&part!=focus){focus=part;glow=0;}
             glow+=((part==null?0:1)-glow)*ease;
-            FieldAvatar.draw(g,view,minecraft.player,x,y,turn,onPack(x,y),onCase(x,y));
+            FieldAvatar.draw(g,view,minecraft.player,turn,onPack(x,y),onCase(x,y));
             MedicalOrgan organ=null;
             if(front()) {
                 organ=FieldAnatomy.draw(g,font,body,part,focus,slim(),x,y,glow,source<0&&menu.getCarried().isEmpty(),now);

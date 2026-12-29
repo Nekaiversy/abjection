@@ -97,7 +97,7 @@ public final class Blooda {
             if (kind==BURN) track.list.removeIf(w->w.part()==s.part() && w.kind()==BURN);
             BodySnapshot body=entity instanceof ServerPlayer p ? track.snapshot(p,now) : null;
             int stream=kind==BURN || kind==BRUISE ? 0 : body!=null ? track.hitStream(s.part(),body,now)
-                    : size>=16 && kind!=SCRAPE ? ARTERY : size>=9 ? VEIN : CAPILLARY;
+                    : BloodFlow.mobStream(kind,damage);
             if (body!=null && stream==0 && kind==SCRAPE) kind=BRUISE;
             if (stream!=0) track.list.removeIf(w->w.part()==s.part() && w.bone().isEmpty() && w.stream()==stream);
             rgb=body==null ? BloodColor.mob(entity,stream) : BloodColor.player(body,body.part(s.part()).externalBleeding());
@@ -108,6 +108,7 @@ public final class Blooda {
             // A burst must use this exact contact, even if another wound opened on the same tick.
             if (stream==0 || track.remaining<=0) return;
             intensity=BloodFlow.burst(stream,size);
+            if (intensity==0) return;
             rgb=track.contactTint(pos);
             if (rgb<0) return;
         } else if ("slime".equals(material)) {
@@ -260,7 +261,7 @@ public final class Blooda {
         float remaining=1, initialReserve=1, capacity=1, pendingLoss;
         BodySnapshot lastMedical;
         int[] increased;
-        long syncedAt,nextCapillary,nextVein;
+        long syncedAt,nextVein;
         long diedAt,lastDrain;
         boolean dirty=true;
         Subject cached;
@@ -457,18 +458,17 @@ public final class Blooda {
         Vec3 location() { return dead!=null?dead.bounds().getCenter():living.position(); }
         void drip(Field f,long now) {
             if (remaining<=0 || f.floor.full() || living!=null && (living.isInWater() || living.isInvisible())) return;
-            // Rotate sources within the existing one-deposit budget, keeping capillary drips slow.
+            // Rotate sources within the existing one-deposit budget, leaving tiny capillary stains to the client.
             List<Segment> pose=null;
             for (int i=0;i<list.size();i++) {
                 int index=(nextDrip+i)%list.size();
                 Wound source=list.get(index);
-                if (source.pressure()==0 || source.stream()==CAPILLARY && now<nextCapillary
+                if (source.pressure()==0 || source.stream()==CAPILLARY
                         || source.stream()==VEIN && now<nextVein) continue;
                 if (pose==null) pose=dead!=null ? dead.segments() : Anatomy.pose(living);
                 var s=find(pose,source);
                 if (s==null) continue;
                 f.floor.deposit(source.point(s),BloodFlow.poolArea(source.stream(),source.pressure()),POOL,now,source.rgb());
-                if (source.stream()==CAPILLARY) nextCapillary=now+30;
                 if (source.stream()==VEIN) nextVein=now+10;
                 nextDrip=index+1;
                 break;

@@ -113,6 +113,31 @@ public final class ServerBriefcases {
         var held = shell(player, source);
         return available(player) && held.is(SurvivalItems.GMAN_BRIEFCASE) && key.equals(id(held));
     }
+    // Resolve shells from the authoritative inventory at the time of each reload.
+    public static int withdraw(ServerPlayer player,java.util.function.Predicate<ItemStack> matches,
+                               int limit,boolean simulate) {
+        if (limit<=0 || !available(player)) return 0;
+        Set<String> keys=new LinkedHashSet<>();
+        for (var mount:MOUNTS) collectKey(keys,player.getAttachedOrElse(mount,ItemStack.EMPTY));
+        collectKey(keys,player.getOffhandItem());
+        int slots=ServerBackpackSystem.locked(player)?9:36;
+        for(int i=0;i<slots;i++) collectKey(keys,player.getInventory().getItem(i));
+        int total=0;
+        for(String key:keys) {
+            var result=read(player,key).withdraw(matches,limit-total,simulate);
+            if (!simulate && result.count()>0) save(player,key,result.cargo());
+            total+=result.count();
+            if(total==limit) break;
+        }
+        return total;
+    }
+
+    private static void collectKey(Set<String> keys,ItemStack stack) {
+        if(!stack.is(SurvivalItems.GMAN_BRIEFCASE)) return;
+        String key=id(stack);
+        if(!key.isEmpty()) keys.add(key);
+    }
+
     public static BriefcaseCargo read(ServerPlayer player, String key) {
         return player.level().getServer().overworld().getAttachedOrElse(VAULTS, Map.of())
                 .getOrDefault(key, BriefcaseCargo.EMPTY);

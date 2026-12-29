@@ -646,7 +646,7 @@ public final class BodyModel {
             bleeding[i] = bleeding[i].clot(clotting);
             float externalSeverity = bleeding[i].total();
             if (bandaged[i] && externalSeverity > 0.002f) {
-                bandageSoak[i] = unit(bandageSoak[i] + externalSeverity * 0.008f);
+                bandageSoak[i] = unit(bandageSoak[i] + bleeding[i].flow() * 0.008f);
             } else if (!bandaged[i]) {
                 bandageSoak[i] = 0f;
             }

@@ -108,25 +108,9 @@ final class FieldAnatomy {
         }
         if(glow<.25f||!cutaway||body.part(part).amputated())return null;
         double vx=(x-CENTER)/1.5+110,vy=(y-15)/1.5+20;
-        // Clip before rotating the horizontal muscle drawing into the field
-        // pose so both arms keep the shoulder end and lose the hand end.
-        boolean clip=h<b.height();
-        if(clip)g.enableScissor(b.x(),b.y(),b.x()+b.width(),b.y()+h);
-        g.pose().pushMatrix();
-        if(part.isArm()) {
-            var original=MinecraftBodyLayout.box(part,slim);
-            g.pose().translate(b.x()+b.width()*.5f,b.y()+b.height()*.5f);
-            g.pose().rotate((float)(part==BodyPart.LEFT_ARM?Math.PI/2:-Math.PI/2));
-            g.pose().scale(1.5f,1.5f);
-            g.pose().translate(-original.x()-original.width()*.5f,-original.y()-original.height()*.5f);
-        } else {
-            g.pose().translate(CENTER-165,-15);
-            g.pose().scale(1.5f,1.5f);
-        }
-        MedicalOrganOverlay.extract(g,body,vx,vy,part,slim,flash.color());
-        g.pose().popMatrix();
-        if(clip)g.disableScissor();
-        return MedicalOrganOverlay.hover(body,vx,vy,part);
+        var hovered=MedicalOrganOverlay.hover(body,vx,vy,part);
+        TissueModel.draw(g,b,h,body,part,hovered,flash.color());
+        return hovered;
     }
 
     static void details(GuiGraphicsExtractor g, Font font, BodySnapshot body, BodyPart part, MedicalOrgan organ, long now) {

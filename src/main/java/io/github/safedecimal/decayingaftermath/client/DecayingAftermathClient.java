@@ -28,6 +28,7 @@ public final class DecayingAftermathClient implements ClientModInitializer {
         New3dSystem.register();
         net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new InventoryScene());
         ClientMedicalVisuals.register();
+        io.github.safedecimal.decayingaftermath.anatomy.Anatomy.setClientModels(AnimatedMobPose::sample);
         io.github.safedecimal.decayingaftermath.anatomy.PartRay.setClientFrame(entity ->
                 Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(!entity.level().tickRateManager().isEntityFrozen(entity)));
         io.github.safedecimal.decayingaftermath.ragdola.RagClient.register();

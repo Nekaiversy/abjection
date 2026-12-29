@@ -11,7 +11,8 @@ public final class MedicalCompatMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (targetClassName.equals("com.tacz.guns.entity.EntityKineticBullet")
+        if (targetClassName.equals("com.tacz.guns.api.item.ammo.AmmoSourceRegistry")
+                || targetClassName.equals("com.tacz.guns.entity.EntityKineticBullet")
                 || targetClassName.equals("com.tacz.guns.util.EntityUtil")
                 || targetClassName.equals("com.tacz.guns.resource.pojo.data.gun.GunData"))
             return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("tacz");

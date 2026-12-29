@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Front-view cutaway at the inventory body's native pixel scale. Left/right are the patient's. */
 public final class MedicalOrganOverlay {
-    private record Palette(int outline, int flesh, int shadow, int light, int detail) {
+    record Palette(int outline, int flesh, int shadow, int light, int detail) {
         int color(char pixel, boolean hovered) {
             return switch (pixel) {
                 case 'o' -> hovered ? 0xFFFFD998 : outline;
@@ -19,7 +19,7 @@ public final class MedicalOrganOverlay {
             };
         }
     }
-    private record Glyph(MedicalOrgan organ, BodyPart part, int x, int y, Palette palette, String... rows) {
+    record Glyph(MedicalOrgan organ, BodyPart part, int x, int y, Palette palette, String... rows) {
         boolean contains(double px, double py) {
             int row = (int) Math.floor(py - y), column = (int) Math.floor(px - x);
             return row >= 0 && row < rows.length && column >= 0 && column < rows[row].length()
@@ -37,7 +37,7 @@ public final class MedicalOrganOverlay {
     private static final Palette GUT = new Palette(0xFF844A53, 0xFFD3958C, 0xFFB46C77, 0xFFF1BB9E, 0xFF9B5B69);
 
     // Draw order is also the reverse hover priority: the heart lies in front of the lungs.
-    private static final List<Glyph> GLYPHS = List.of(
+    static final List<Glyph> GLYPHS = List.of(
             new Glyph(MedicalOrgan.BRAIN, BodyPart.HEAD, 99, 26, BRAIN,
                     "......oooo..oooo......",
                     "....oohhhmoomhhhoo....",
@@ -220,7 +220,7 @@ public final class MedicalOrganOverlay {
         }
     }
 
-    private static int muscleColor(int color,float condition,float fatigue) {
+    static int muscleColor(int color,float condition,float fatigue) {
         float vitality=Math.clamp(condition*(1-fatigue*.45f),0,1);
         int red=Math.round((color>>16&255)*(.55f+.45f*vitality));
         int green=Math.round((color>>8&255)*(.65f+.35f*vitality));
@@ -228,7 +228,7 @@ public final class MedicalOrganOverlay {
         return 0xFF000000|red<<16|green<<8|blue;
     }
 
-    private static int organColor(int color,float condition) {
+    static int organColor(int color,float condition) {
         float health=Math.clamp(condition,0,1),brightness=.48f+.52f*health;
         int red=Math.round((color>>16&255)*brightness);
         int green=Math.round((color>>8&255)*brightness);

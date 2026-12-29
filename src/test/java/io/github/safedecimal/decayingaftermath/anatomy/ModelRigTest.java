@@ -40,6 +40,55 @@ class ModelRigTest {
         layers = LayerDefinitions.createRoots();
     }
 
+    @Test void humanoidStrideAndRaisedZombieArmsMatchTheAnimatedCubes() {
+        for (float pos:new float[]{0,2.5f,5.2f}) {
+            var zombie=new ZombieRenderState();
+            var skeleton=new SkeletonRenderState();
+            for (HumanoidRenderState state:new HumanoidRenderState[]{zombie,skeleton}) {
+                state.ageInTicks=43.75f;
+                state.walkAnimationSpeed=.72f;
+                state.walkAnimationPos=pos;
+                state.speedValue=1;
+                state.yRot=-18;
+                state.xRot=12;
+            }
+            var root=layers.get(ModelLayers.ZOMBIE).bakeRoot();
+            new net.minecraft.client.model.monster.zombie.ZombieModel<>(root).setupAnim(zombie);
+            compareToVanilla("ZOMBIE",root,47,1,ModelRig.Gait.ZOMBIE,zombie);
+            root=layers.get(ModelLayers.SKELETON).bakeRoot();
+            new net.minecraft.client.model.monster.skeleton.SkeletonModel<>(root).setupAnim(skeleton);
+            compareToVanilla("SKELETON",root,-115,1,ModelRig.Gait.HUMANOID,skeleton);
+        }
+    }
+
+    @Test void spiderLegsUseAllFourPhaseOffsetsAndGolemsUseTriangleWave() {
+        for(float phase:new float[]{1.5f,6.75f}) {
+            var state=new IronGolemRenderState();
+            state.walkAnimationPos=phase;
+            state.walkAnimationSpeed=.8f;
+            state.xRot=9;
+            var root=layers.get(ModelLayers.IRON_GOLEM).bakeRoot();
+            new net.minecraft.client.model.animal.golem.IronGolemModel(root).setupAnim(state);
+            compareToVanilla("IRON_GOLEM",root,15,1,ModelRig.Gait.IRON_GOLEM,state);
+            root=layers.get(ModelLayers.SPIDER).bakeRoot();
+            new net.minecraft.client.model.monster.spider.SpiderModel(root).setupAnim(state);
+            compareToVanilla("SPIDER",root,-71,1,ModelRig.Gait.SPIDER,state);
+        }
+    }
+
+    @Test void nearMissStaysOnTheRotatedSurfaceAndCannotExtendTheRay() {
+        var arm=new Segment("arm",BodyPart.LEFT_ARM,-1,ORIGIN,new Vec3(.1,.3,.1),new Quaternionf().rotateZ(.6f));
+        var parts=java.util.List.of(arm);
+        var eye=arm.toWorld(new Vec3(.18,0,-2));
+        var end=arm.toWorld(new Vec3(.18,0,2));
+        assertNull(Anatomy.clip(parts,eye,end));
+        var hit=Anatomy.clip(parts,eye,end,.12);
+        assertNotNull(hit);
+        assertEquals(.1,arm.toLocal(hit.point()).x,1e-5);
+        assertNull(Anatomy.clip(parts,eye,eye.lerp(end,.4),.12));
+        assertNull(Anatomy.clip(parts,eye,end,.06));
+    }
+
     @Test void cowHitboxesMatchAdultAndCalfModelsThroughTurnsAndWalking() {
         checkCow("COW", ModelLayers.COW, 0, 1);
         checkCow("COLD_COW", ModelLayers.COLD_COW, 125, 1.35f);

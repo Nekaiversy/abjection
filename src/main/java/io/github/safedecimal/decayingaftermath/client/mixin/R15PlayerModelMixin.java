@@ -22,8 +22,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class R15PlayerModelMixin {
     @Inject(method="setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V",at=@At("HEAD"))
     private void abjection$restoreVanillaModel(AvatarRenderState state,CallbackInfo ci) {
-        if(state.isSpectator) return;
-        PlayerModel model=(PlayerModel)(Object)this;
+        abjection$showBody((PlayerModel)(Object)this,state);
+    }
+
+    @Unique private static void abjection$showBody(PlayerModel model,AvatarRenderState state) {
         model.body.visible=true;
         model.leftArm.visible=true;model.rightArm.visible=true;
         model.leftLeg.visible=true;model.rightLeg.visible=true;
@@ -35,7 +37,12 @@ public abstract class R15PlayerModelMixin {
     @Inject(method="setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V",at=@At("TAIL"))
     private void abjection$hideLegacyAndPoseBones(AvatarRenderState state,CallbackInfo ci) {
         PlayerModel model=(PlayerModel)(Object)this;
-        if(state.isSpectator) return;
+        // Vanilla hides the spectator body during setupAnim. Invisible players
+        // also skip the R15 layer, so keep the full translucent vanilla mesh.
+        if(state.isSpectator || state.isInvisible) {
+            abjection$showBody(model,state);
+            return;
+        }
         Entity entity=Minecraft.getInstance().level==null?null:Minecraft.getInstance().level.getEntity(state.id);
         if(!(entity instanceof LivingEntity living)) return;
         var visual=ClientMedicalVisuals.forLiving(living);

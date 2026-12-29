@@ -140,7 +140,7 @@ public final class InjuredAnimations {
     }
 
     public static void apply(HumanoidModel<?> model, AvatarRenderState state) {
-        if (state.isSpectator || state.swimAmount > 0.01f || state.fallFlyingTimeInTicks > 0f) return;
+        if (Boolean.TRUE.equals(state.getData(FieldAvatar.PREVIEW)) || state.isSpectator || state.swimAmount > 0.01f || state.fallFlyingTimeInTicks > 0f) return;
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return;
         Entity entity = client.level.getEntity(state.id);

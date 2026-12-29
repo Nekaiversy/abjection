@@ -21,10 +21,14 @@ public final class ModelRig {
     private static final float PIXEL = 1f / 16;
     private static final float MODEL_FLOOR = 1.501f;
 
-    enum Gait { GENERIC, QUADRUPED, VILLAGER, WARDEN }
+    enum Gait { GENERIC, HUMANOID, ZOMBIE, ENDERMAN, SPIDER, IRON_GOLEM, QUADRUPED, VILLAGER, WARDEN, BIRD }
 
     record Motion(float headYaw, float headPitch, float headDrop,
-                  float walkPosition, float walkSpeed, float age) {}
+                  float walkPosition, float walkSpeed, float age,boolean aggressive,float swing) {
+        Motion(float headYaw,float headPitch,float headDrop,float walkPosition,float walkSpeed,float age) {
+            this(headYaw,headPitch,headDrop,walkPosition,walkSpeed,age,false,0);
+        }
+    }
 
     /** Build collision boxes from vanilla model layer metadata baked during resource processing. */
     static List<Segment> segments(Vec3 origin, List<Profiles.ModelPart> source, Quaternionf frame,
@@ -59,6 +63,46 @@ public final class ModelRig {
                 y += motion.headDrop();
             }
             if (aquatic == null) switch (gait) {
+                case SPIDER -> {
+                    if (name.endsWith("_leg")) {
+                        float offset=name.endsWith("middle_hind_leg") ? Mth.PI :
+                                name.endsWith("middle_front_leg") ? Mth.HALF_PI :
+                                name.endsWith("front_leg") ? 3*Mth.HALF_PI : 0;
+                        float magnitude=(name.startsWith("right_") ? .4f : -.4f)*motion.walkSpeed();
+                        yRot-=Mth.cos(2*walkPhase+offset)*magnitude;
+                        zRot+=Math.abs(Mth.sin(walkPhase+offset))*magnitude;
+                    }
+                }
+                case IRON_GOLEM -> {
+                    float wave=1.5f*Mth.triangleWave(motion.walkPosition(),13);
+                    switch(name) {
+                        case "right_arm" -> xRot=(-.2f+wave)*motion.walkSpeed();
+                        case "left_arm" -> xRot=(-.2f-wave)*motion.walkSpeed();
+                        case "right_leg" -> xRot=-wave*motion.walkSpeed();
+                        case "left_leg" -> xRot=wave*motion.walkSpeed();
+                    }
+                }
+                case HUMANOID, ZOMBIE, ENDERMAN, BIRD -> {
+                    boolean right=name.startsWith("right_");
+                    int side=right ? 1 : -1;
+                    float opposite=Mth.cos(walkPhase+Mth.PI)*motion.walkSpeed();
+                    if (name.equals("left_leg") || name.equals("right_leg")) {
+                        xRot=1.4f*(right ? step : opposite);
+                        if (gait!=Gait.BIRD) yRot=zRot=side*.005f;
+                    } else if (name.equals("left_arm") || name.equals("right_arm")) {
+                        if (gait==Gait.ZOMBIE) {
+                            float strike=Mth.sin(motion.swing()*Mth.PI);
+                            float back=1-motion.swing();
+                            xRot=-Mth.PI/(motion.aggressive()?1.5f:2.25f)+1.2f*strike
+                                    -.4f*Mth.sin((1-back*back)*Mth.PI);
+                            yRot=-side*(.1f-.6f*strike);
+                        } else xRot=right ? opposite : step;
+                        xRot+=side*.05f*Mth.sin(motion.age()*.067f);
+                        zRot=side*(.05f*Mth.cos(motion.age()*.09f)+.05f);
+                    }
+                    if (gait==Gait.ENDERMAN && (name.endsWith("_arm") || name.endsWith("_leg")))
+                        xRot=Math.clamp(xRot*.5f,-.4f,.4f);
+                }
                 case QUADRUPED -> {
                     switch (name) {
                         case "right_hind_leg", "left_front_leg" -> xRot = walk * 1.4f * motion.walkSpeed();

@@ -3,6 +3,7 @@ package io.github.safedecimal.decayingaftermath.blooda;
 import io.github.safedecimal.decayingaftermath.anatomy.Segment;
 import io.github.safedecimal.decayingaftermath.medical.BleedProfile;
 import net.minecraft.world.phys.Vec3;
+import io.github.safedecimal.decayingaftermath.medical.DamageKind;
 import static io.github.safedecimal.decayingaftermath.blooda.BloodDelta.*;
 
 /** Gameplay flow units. Transfer is server-owned and independent of visibility or particle limits. */
@@ -25,10 +26,21 @@ final class BloodFlow {
                 w.stream(),w.pressure(),w.dressing(),w.born(),w.rgb()),off);
     }
 
+    static int mobStream(int kind,float damage) {
+        var type = switch (kind) {
+            case CUT -> DamageKind.CUT;
+            case PUNCTURE -> DamageKind.PUNCTURE;
+            case SCRAPE -> DamageKind.FALL_IMPACT;
+            default -> DamageKind.BLUNT;
+        };
+        var flow = BleedProfile.fromImpact(type,damage);
+        return flow.arterial()>0 ? ARTERY : flow.venous()>0 ? VEIN : flow.capillary()>0 ? CAPILLARY : 0;
+    }
+
     static int pressure(BleedProfile channel) {
         if (channel.arterial()>0) return Math.clamp(7+Math.round(channel.arterial()*112),8,32);
         if (channel.venous()>0) return Math.clamp(3+Math.round(channel.venous()*70),4,16);
-        if (channel.capillary()>0) return Math.clamp(1+Math.round(channel.capillary()*55),1,6);
+        if (channel.capillary()>0) return channel.capillary()<.035f ? 1 : 2;
         return 0;
     }
 
@@ -36,7 +48,7 @@ final class BloodFlow {
         return switch (stream) {
             case ARTERY -> Math.clamp(size+6,14,32);
             case VEIN -> Math.clamp(size-2,4,16);
-            case CAPILLARY -> Math.clamp(size/3,1,6);
+            case CAPILLARY -> size<9 ? 1 : 2;
             default -> 0;
         };
     }
@@ -78,7 +90,6 @@ final class BloodFlow {
         return switch (stream) {
             case ARTERY -> Math.min(64,size*2+16);
             case VEIN -> size;
-            case CAPILLARY -> Math.max(1,size/4);
             default -> 0;
         };
     }
@@ -86,6 +97,7 @@ final class BloodFlow {
     /** First few ticks of each beat produce the jet. A corpse has neither a beat nor a jet. */
     static int drops(int stream, int force, int bpm, long age) {
         if (force<=0 || age<0) return 0;
+        if (stream==CAPILLARY) return age>0 && age%(force==1 ? 90 : 65)==0 ? 1 : 0;
         if (stream==ARTERY && bpm>0) {
             int beat=Math.max(5,1200/bpm);
             int phase=(int)(age%beat);
@@ -95,7 +107,6 @@ final class BloodFlow {
         int interval=switch (stream) {
             case ARTERY -> Math.max(2,7-force/4);
             case VEIN -> Math.max(2,7-force/3);
-            case CAPILLARY -> Math.max(18,38-3*force);
             default -> 0;
         };
         return interval>0 && age%interval==0 ? 1 : 0;
@@ -105,7 +116,6 @@ final class BloodFlow {
         return switch (stream) {
             case ARTERY -> .006f + force*.0027f;
             case VEIN -> .0025f + force*.0013f;
-            case CAPILLARY -> .0008f + force*.00035f;
             default -> 0;
         };
     }

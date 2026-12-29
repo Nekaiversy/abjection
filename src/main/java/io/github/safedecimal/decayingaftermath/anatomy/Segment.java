@@ -63,10 +63,14 @@ public record Segment(String name, BodyPart part, int parent, Vec3 center, Vec3 
 
     /** Slab intersection parameter on the finite ray. Starting inside counts as a contact at zero. */
     public double intersect(Vec3 from, Vec3 delta, double limit) {
+        return intersect(from,delta,limit,0);
+    }
+
+    double intersect(Vec3 from,Vec3 delta,double limit,double padding) {
         Vec3 p = toLocal(from), d = unrotate(delta);
         double lo = 0, hi = limit;
         for (int i = 0; i < 3; i++) {
-            double pos = component(p,i), step = component(d,i), radius = component(half,i);
+            double pos = component(p,i), step = component(d,i), radius = component(half,i)+padding;
             if (Math.abs(step) < 1e-10) {
                 if (Math.abs(pos) > radius) return Double.POSITIVE_INFINITY;
                 continue;

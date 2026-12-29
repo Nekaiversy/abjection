@@ -94,6 +94,15 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
         screen.mouseClicked(new MouseButtonEvent(v.sx(x),v.sy(y),info),false);
         screen.mouseReleased(new MouseButtonEvent(v.sx(tx),v.sy(ty),info));
     }
+    private static void pointAt(ClientGameTestContext context,FieldInventoryScreen screen,int x,int y) {
+        var cursor=context.computeOnClient(c -> {
+            var v=FieldLayout.fit(screen.width,screen.height);
+            return new double[]{v.sx(x)*c.getWindow().getScreenWidth()/(double)screen.width,
+                    v.sy(y)*c.getWindow().getScreenHeight()/(double)screen.height};
+        });
+        context.getInput().setCursorPos(cursor[0],cursor[1]);
+    }
+
     private static void move(ClientGameTestContext context,double x,double y) {
         context.runOnClient(c -> {
             var scene=(MedicalProcedureScreen)((FieldInventoryScreen)c.gui.screen()).procedure();
@@ -114,6 +123,25 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 var p = s.getPlayerList().getPlayers().getFirst();
                 p.setGameMode(GameType.SURVIVAL);
                 if (!ServerBackpackSystem.hasBackpack(p)) throw new AssertionError("No starter");
+                String nick=p.getGameProfile().name();
+                var denied=p.createCommandSourceStack().withPermission(net.minecraft.server.permissions.PermissionSet.NO_PERMISSIONS);
+                for(String cmd:java.util.List.of("suicide "+nick,"heal "+nick,"abjection "+nick+" status",
+                        "abjection status "+nick,"abjection set energy 45 "+nick)) {
+                    try {
+                        s.getCommands().parseBox().parse(cmd,net.minecraft.commands.ParseContext.of(denied)).unpack();
+                        throw new AssertionError("Non-OP target command allowed: "+cmd);
+                    } catch (com.mojang.brigadier.exceptions.CommandSyntaxException expected) {}
+                }
+                var admin=s.createCommandSourceStack().withSuppressedOutput();
+                s.getCommands().performPrefixedCommand(admin,"abjection set energy 45 "+nick);
+                if(Math.abs(ServerMedicalSystem.get(p).snapshot().energy()-.45f)>.001f)
+                    throw new AssertionError("Target after command failed");
+                s.getCommands().performPrefixedCommand(admin,"abjection "+nick+" set energy 65");
+                if(Math.abs(ServerMedicalSystem.get(p).snapshot().energy()-.65f)>.001f)
+                    throw new AssertionError("Target before command failed");
+                s.getCommands().performPrefixedCommand(admin,"heal "+nick);
+                if(ServerMedicalSystem.get(p).snapshot().energy()!=1) throw new AssertionError("Target heal failed");
+                System.out.println("OP_TARGET_COMMANDS_PASS");
                 p.inventoryMenu.getSlot(9).set(new ItemStack(Items.DIRT, 8));
                 p.inventoryMenu.getSlot(36).set(new ItemStack(Items.IRON_HELMET));
                 p.inventoryMenu.getSlot(37).set(new ItemStack(Items.IRON_SWORD));
@@ -138,17 +166,42 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             context.getInput().setCursorPos(2,2);
             context.waitTicks(8);
             context.takeScreenshot("pack");
+            context.runOnClient(c -> {
+                var dispatch=c.getEntityRenderDispatcher();
+                var renderer=dispatch.getRenderer(c.player);
+                var avatar=(net.minecraft.client.renderer.entity.state.AvatarRenderState)renderer.createRenderState(c.player,1);
+                var model=dispatch.getRenderer(avatar).getModel();
+                avatar.isSpectator=avatar.isInvisible=true;
+                model.setupAnim(avatar);
+                if(!model.body.visible || !model.rightArm.visible || !model.leftArm.visible
+                        || !model.rightLeg.visible || !model.leftLeg.visible)
+                    throw new AssertionError("Spectator is missing its body");
+                avatar.isCrouching=avatar.isFallFlying=avatar.isPassenger=avatar.isUsingItem=true;
+                avatar.swingAnimation=avatar.walkAnimationSpeed=avatar.swimAmount=.8f;
+                avatar.xRot=avatar.yRot=55;
+                FieldAvatar.idle(avatar,0);
+                model.setupAnim(avatar);
+                if(avatar.isCrouching || avatar.isFallFlying || avatar.isPassenger || avatar.isUsingItem ||
+                        avatar.swingAnimation!=0 || avatar.walkAnimationSpeed!=0 || avatar.swimAmount!=0 ||
+                        model.head.xRot!=0 || model.head.yRot!=0 || model.body.xRot!=0)
+                    throw new AssertionError("World pose carried into inspection");
+                var worldState=renderer.createRenderState(c.player,1);
+                if(Boolean.TRUE.equals(worldState.getData(FieldAvatar.PREVIEW)))
+                    throw new AssertionError("Inventory pose leaked into world rendering");
+                System.out.println("ABJECTION_AVATAR_PASS spectator, idle, separate world state");
+            });
             var screen=context.computeOnClient(c -> (FieldInventoryScreen)c.gui.screen());
             int actualScale=context.computeOnClient(c -> Math.round(c.getWindow().getScreenWidth()/(float)screen.width));
             System.out.println("FIELD_INVENTORY_START scale="+actualScale+" gui="+screen.width+"x"+screen.height);
-            var cursor=context.computeOnClient(c -> {
-                var v=FieldLayout.fit(screen.width,screen.height);
-                return new double[]{v.sx(275)*c.getWindow().getScreenWidth()/(double)screen.width,
-                        v.sy(34)*c.getWindow().getScreenHeight()/(double)screen.height};
-            });
-            context.getInput().setCursorPos(cursor[0],cursor[1]);
+            pointAt(context,screen,275,34);
             context.waitTicks(12);
             context.takeScreenshot("anatomy");
+            pointAt(context,screen,278,85);
+            context.waitTicks(10);
+            context.takeScreenshot("organ-volume");
+            pointAt(context,screen,240,92);
+            context.waitTicks(10);
+            context.takeScreenshot("muscle-volume");
             context.getInput().setCursorPos(2,2);
             context.runOnClient(c -> {
                 drag(screen,563,55,563,55,1);
@@ -380,13 +433,15 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 p.level().getGameRules().set(GameRules.KEEP_INVENTORY,true,s);
-                io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
+                s.getCommands().performPrefixedCommand(s.createCommandSourceStack(),"suicide "+p.getGameProfile().name());
                 var drops=p.level().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(6),
                         e -> e.getItem().is(SurvivalItems.BACKPACK));
-                if(!drops.isEmpty()||p.inventoryMenu.getSlot(35).hasItem())
-                    throw new AssertionError("Backpack dropped despite keepInventory");
-                ServerBackpackSystem.join(p);
-                if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Second starter");
+                if(!drops.isEmpty()) throw new AssertionError("Backpack dropped despite keepInventory");
+                // Capture happens during respawn on the next tick. The original
+                // must still own both the wearable and the five emeralds.
+                if(p.isAlive() || !ServerBackpackSystem.hasBackpack(p)
+                        || p.inventoryMenu.getSlot(35).getItem().getCount()!=5)
+                    throw new AssertionError("Original lost the kept pack or cargo before respawn");
             });
             context.waitTicks(5);
             world.getServer().runOnServer(s -> {
@@ -394,7 +449,8 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 ServerBackpackSystem.join(p);
                 if(p.gameMode()!=GameType.ADVENTURE || !io.github.safedecimal.decayingaftermath.afterlife.AshPlain.contains(p.level()))
                     throw new AssertionError("Player did not enter the afterlife");
-                if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Starter after respawn");
+                if(ServerBackpackSystem.hasBackpack(p) || !p.getInventory().isEmpty())
+                    throw new AssertionError("Backpack or cargo leaked into the afterlife");
             });
             System.out.println("FIELD_INVENTORY_PASS scale="+actualScale+" recipes storage orbit spray amputation respawn");
         }

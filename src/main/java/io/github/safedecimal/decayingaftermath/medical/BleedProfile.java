@@ -17,7 +17,7 @@ public record BleedProfile(float capillary, float venous, float arterial) {
         return severity == 0 ? NONE : new BleedProfile(0, severity, 0);
     }
 
-    static BleedProfile fromImpact(DamageKind kind, float damage) {
+    public static BleedProfile fromImpact(DamageKind kind, float damage) {
         float bleed = damage * kind.surfaceBleed;
         if (bleed <= 0) return NONE;
         // Gameplay thresholds in mitigated Minecraft units, not anatomical predictions.
@@ -30,7 +30,9 @@ public record BleedProfile(float capillary, float venous, float arterial) {
 
     public float total() { return Math.min(1, capillary + venous + arterial); }
     /** Effective severity for blood-loss calculations; UI severity uses total(). */
-    public float flow() { return capillary * .55f + venous + arterial * 1.6f; }
+    public float flow() { return capillaryFlow() + venous + arterial * 1.6f; }
+    // A collection of shallow scratches on one part still seeps at low pressure.
+    public float capillaryFlow() { return Math.min(.004f, capillary * .07f); }
 
     BleedProfile add(BleedProfile other) {
         return other == NONE ? this : new BleedProfile(capillary + other.capillary, venous + other.venous, arterial + other.arterial);

@@ -22,8 +22,8 @@ surface one at a time. Ordinary visits have no lobby music.
 
 Your inventory and XP are empty on the plain. Your living character's progress
 is stored separately. You return with only what survived the death site's
-rules, including `keepInventory`. A worn backpack drops with its contents
-where you died under the usual Abjection backpack rules.
+rules. With `keepInventory` enabled, the equipped backpack and its cargo stay
+in reserve until you return. Otherwise they drop at the death site.
 
 ## Enabling a life limit
 
