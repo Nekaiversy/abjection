@@ -383,9 +383,8 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
                 var drops=p.level().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(6),
                         e -> e.getItem().is(SurvivalItems.BACKPACK));
-                if(drops.size()!=1||p.inventoryMenu.getSlot(35).hasItem()
-                        ||drops.getFirst().getItem().getOrDefault(DataComponents.CONTAINER,ItemContainerContents.EMPTY).size()!=27)
-                    throw new AssertionError("Expected exactly one filled pack on death");
+                if(!drops.isEmpty()||p.inventoryMenu.getSlot(35).hasItem())
+                    throw new AssertionError("Backpack dropped despite keepInventory");
                 ServerBackpackSystem.join(p);
                 if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Second starter");
             });

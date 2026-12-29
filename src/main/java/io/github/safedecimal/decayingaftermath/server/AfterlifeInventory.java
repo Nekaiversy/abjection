@@ -10,7 +10,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 /**
- * Capture only what survived vanilla death and the single backpack drop. The live
+ * Capture only what survived vanilla death and the optional backpack drop. The live
  * inventory stays empty in the plain. The reserve lives in the same playerdata
  * write as the session, never in a second world file or a client attachment.
  */

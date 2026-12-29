@@ -233,6 +233,13 @@ public final class AnatomyClientGameTest implements FabricClientGameTest {
                         "Missing limbs returned on death");
                 ServerMedicalSystem.healFully(actor);
             });
+            server.runCommand("fill 12 179 12 21 179 21 minecraft:smooth_stone");
+            server.runCommand("setblock 15 182 15 minecraft:oak_planks");
+            server.runCommand("tp @a 18 180 18 135 -15");
+            context.waitTicks(8);
+            server.runOnServer(s->io.github.safedecimal.decayingaftermath.blooda.EdgeScene.place(s.getPlayerList().getPlayers().getFirst().level()));
+            context.waitTicks(38);
+            context.takeScreenshot("blood-edge");
             System.out.println("ABJECTION_ANATOMY_PASS aquatic, trauma, movement, blood loss, corpse and fragment sync");
             if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("tacz")) {
                 server.runCommand("tp @a 6.5 180 -2.5 0 0");

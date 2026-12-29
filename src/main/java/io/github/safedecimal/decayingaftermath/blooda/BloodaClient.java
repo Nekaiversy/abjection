@@ -198,6 +198,14 @@ public final class BloodaClient {
     private static void tick() {
         long now=world.getGameTime();
         effects=0;
+        for(var m:marks.values()){
+            if(m.kind()!=RUNOFF)continue;
+            long age=now-m.touched();
+            if(age>=m.yaw()/.047&&age<130&&(now+m.id())%9==0){
+                Vec3 normal=m.face().getUnitVec3();
+                emit(m.point().add(normal.scale(.018)).add(0,-m.yaw(),0),normal.scale(.005).add(0,-.045,0),m.rgb());
+            }
+        }
         splats.removeIf(m->now-m.touched()>500 || (now+m.id())%20==0 && !BloodFloor.supported(world,m.point(),m.face()));
         for (int i=drops.size()-1;i>=0;i--) {
             Drop d=drops.get(i); d.prev=d.at; d.at=d.at.add(d.velocity);

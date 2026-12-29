@@ -33,6 +33,18 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         xyz[i+2]=(float)(p.z-camera.z+u.z*a+v.z*b);
     }
     private void quad(Vec3 p,Vec3 u,Vec3 v,double x0,double y0,double x1,double y1,int color) {
+        if(clip!=null){
+            // Upward marks use X and -Z axes. Intersect each coloured row with
+            // the top faces once, before emitting any vertices.
+            for(var box:clip){
+                double left=Math.max(x0,(box.minX-p.x)/u.x),right=Math.min(x1,(box.maxX-p.x)/u.x);
+                double low=Math.max(y0,(box.maxZ-p.z)/v.z),high=Math.min(y1,(box.minZ-p.z)/v.z);
+                if(left<right&&low<high)emit(p,u,v,left,low,right,high,color);
+            }
+        }else emit(p,u,v,x0,y0,x1,y1,color);
+    }
+    private java.util.List<AABB> clip;
+    private void emit(Vec3 p,Vec3 u,Vec3 v,double x0,double y0,double x1,double y1,int color){
         if (count>=8192 || (color>>>24)<2) return;
         if (count==rgba.length) {
             xyz=Arrays.copyOf(xyz,xyz.length*2);
@@ -120,6 +132,15 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
                 Math.min(radius,x-dx),Math.min(radius,y-dy),(alpha<<24)|BloodColor.aged(spot.rgb(),age));
     }
     void mark(Mark m,long now,int lifetime) {
+        if(m.face()==net.minecraft.core.Direction.UP&&(m.kind()==POOL||m.kind()==SLIME||m.kind()==STAIN)){
+            if(!visible(AABB.ofSize(m.point(),1.4,1.4,1.4))||m.size()<=0)return;
+            var world=net.minecraft.client.Minecraft.getInstance().level;
+            if(world==null)return;
+            clip=BloodSurface.tops(world,m.point(),m.size());
+        }
+        try{drawMark(m,now,lifetime);}finally{clip=null;}
+    }
+    private void drawMark(Mark m,long now,int lifetime) {
         double d=camera.distanceToSqr(m.point());
         if (!visible(AABB.ofSize(m.point(),1.4,1.4,1.4))) return;
         long age=Math.max(0,now-m.touched());
@@ -133,6 +154,17 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         boolean slime=m.kind()==SLIME;
         // Client splashes already carry their parent drop's tint.
         int rgb=m.kind()==POOL ? BloodColor.deposit(m.rgb(),m.id()) : m.rgb();
+        if(m.kind()==RUNOFF){
+            var tint=BloodColor.shades(rgb,age,alpha);
+            double reach=Math.min(m.yaw(),.01+age*.047);
+            double top=.008;
+            // V = normal cross tangent points up along a vertical face.
+            quad(p,u,Y,-1,-reach*.23,1,top,tint.body());
+            quad(p,u,Y,-.72,-reach,.32,-reach*.23,tint.deep());
+            quad(p,u,Y,.48,-reach*.62,.87,-reach*.23,tint.film());
+            quad(p,u,Y,-.8,-reach,.43,-reach+.019,tint.body());
+            return;
+        }
         if (m.kind()==LEFT || m.kind()==RIGHT) {
             var tint=BloodColor.shades(rgb,age,alpha);
             u=X.yRot(m.yaw()).scale(r);v=Z.yRot(m.yaw()).scale(-r);

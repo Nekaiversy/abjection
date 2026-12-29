@@ -41,6 +41,7 @@ public final class Blooda {
     static int limit(String key,int fallback,int min,int max) {
         return Math.clamp(Integer.getInteger("abjection.blooda."+key,fallback),min,max);
     }
+    static BloodFloor floor(ServerLevel level){return field(level).floor;}
     private static Field field(ServerLevel level) { return LEVELS.computeIfAbsent(level,Field::new); }
 
     public static void register() {
