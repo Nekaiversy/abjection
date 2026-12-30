@@ -4,6 +4,8 @@ import com.mojang.authlib.GameProfile;
 import io.github.safedecimal.decayingaftermath.afterlife.AshPlain;
 import io.github.safedecimal.decayingaftermath.medical.*;
 import io.github.safedecimal.decayingaftermath.medical.AftermathPolicy.Phase;
+import io.github.safedecimal.decayingaftermath.client.mixin.SoundEngineAccessor;
+import io.github.safedecimal.decayingaftermath.client.mixin.SoundManagerAccessor;
 import io.github.safedecimal.decayingaftermath.server.*;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +24,7 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
@@ -103,14 +106,51 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
         System.out.println("ABJECTION_AFTERLIFE_PHASE "+phase+" "+level.identifier());
     }
 
+    static void awaitBlackout(ClientGameTestContext context) {
+        awaitBlackout(context,false);
+    }
+
+    private static void awaitBlackout(ClientGameTestContext context,boolean forced) {
+        context.waitFor(c->AftermathClient.blackedOut() && AftermathClient.locked() && c.gui.screen()==null,200);
+        long start=System.nanoTime();
+        if(forced) {
+            context.waitTicks(3);
+            context.takeScreenshot("death-blackout");
+            context.waitFor(c->playing(c,"death_surprise"),2000);
+            context.waitTicks(8);
+            context.takeScreenshot("death-surprise");
+            while(System.nanoTime()-start<19_500_000_000L) context.waitTicks(4);
+            context.takeScreenshot("death-surprise-end");
+            context.waitFor(c->!playing(c,"death_surprise") && playing(c,"death_music"),2000);
+            check(context.computeOnClient(c->c.level.dimension()==Level.OVERWORLD && AftermathClient.blackedOut()),
+                    "Transferred before the death score finished");
+        }
+        // Client game tests may tick many times faster than the actual Ogg stream.
+        while(context.computeOnClient(c->AftermathClient.blackedOut())) {
+            check(System.nanoTime()-start<45_000_000_000L,"Blackout never ended");
+            context.waitTicks(3);
+        }
+        long millis=(System.nanoTime()-start)/1_000_000;
+        check(millis>=AftermathPolicy.DEATH_MILLIS-500,"Death cue truncated at "+millis);
+        System.out.println("ABJECTION_BLACKOUT_PASS duration_ms="+millis);
+    }
+
+    private static boolean playing(net.minecraft.client.Minecraft client,String cue) {
+        var engine=((SoundManagerAccessor)client.getSoundManager()).decayingAftermath$engine();
+        return ((SoundEngineAccessor)engine).decayingAftermath$channels()
+                .keySet().stream().anyMatch(sound->sound.getIdentifier().equals(MedicalClient.id(cue)));
+    }
+
     @Override public void runTest(ClientGameTestContext context) {
         int original=SurvivalConfig.get().deathAftermathSeconds;
+        double music=context.computeOnClient(c->c.options.getSoundSourceOptionInstance(SoundSource.MUSIC).get());
         TestWorldSave saved;
         // Both /modelifes and the server-side choice packet require a game master.
         // The dedicated test below drops operator rights before the last death.
         try(var world=context.worldBuilder().adjustSettings(settings->settings.setAllowCommands(true)).create()) {
             var server=world.getServer();
             context.waitFor(c->c.player!=null && c.level!=null && c.gui.screen()==null && ClientMedicalState.received());
+            context.runOnClient(c->c.options.getSoundSourceOptionInstance(SoundSource.MUSIC).set(.2d));
             server.runOnServer(s->{
                 var p=player(s);
                 p.setGameMode(GameType.SURVIVAL);
@@ -125,15 +165,29 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 p.setItemSlot(EquipmentSlot.OFFHAND,new ItemStack(Items.SHIELD));
                 p.giveExperiencePoints(123);
                 ServerMedicalSystem.get(p).setDiscoveredChemRecipes(1<<8);
+                command(s,"lalala");
+                command(s,"lalala");
+                check(ServerAftermathSystem.surpriseArmed(p),"Operator could not arm /lalala");
                 ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
+                check(!ServerAftermathSystem.surpriseArmed(p),"Next-death guarantee was not consumed");
+                check(ServerAftermathSystem.phase(p)==Phase.BLACKOUT && !ServerAftermathSystem.canMove(p),
+                        "Death skipped blackout");
                 var bags=p.level().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(5),
                         item->item.getItem().is(SurvivalItems.BACKPACK));
                 check(bags.isEmpty(),"Backpack dropped despite keepInventory");
             });
+            context.waitFor(c->AftermathClient.blackedOut() && playing(c,"death_music"));
+            server.runOnServer(s->{
+                var p=player(s);
+                check(p.level()==s.overworld() && !p.isAlive() && ServerAftermathSystem.remainingTicks(p)==300,
+                        "Transferred early or consumed walking time");
+            });
+            awaitBlackout(context,true);
             awaitPhase(context,Phase.WALK);
             context.waitTicks(30);
             var other=server.computeOnServer(s->{
                 var p=player(s);
+                check(!ServerAftermathSystem.surpriseArmed(p),"Duplicate /lalala stacked");
                 check(p.gameMode()==GameType.ADVENTURE && ServerMedicalSystem.canMove(p)
                         && !ServerMedicalSystem.canAct(p),"Invalid walking permissions");
                 check(p.getInventory().isEmpty() && p.totalExperience==0 && !ServerBackpackSystem.hasBackpack(p)
@@ -208,6 +262,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 check(MedicalPhysiology.mood(ServerMedicalSystem.get(p).snapshot())==-1,"Mood fixture");
                 ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
             });
+            awaitBlackout(context);
             awaitPhase(context,Phase.WALK);
             context.waitFor(c->AftermathClient.currentMusic().equals("afterlife_depression"),100);
             context.waitTicks(79);
@@ -236,6 +291,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 check(ServerLifeSystem.berserkActive(p),"Missing forced berserk");
                 ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
             });
+            awaitBlackout(context);
             awaitPhase(context,Phase.DEPARTURE);
             context.waitTicks(41);
             context.takeScreenshot("afterlife-leaving");
@@ -280,7 +336,10 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
             server.runOnServer(s->check(player(s).getInventory().isEmpty() && player(s).totalExperience==0
                     && !ServerBackpackSystem.hasBackpack(player(s)),"Spirit kept a living pack"));
             saved=world.getWorldSave();
-        } finally { SurvivalConfig.get().deathAftermathSeconds=original; }
+        } finally {
+            SurvivalConfig.get().deathAftermathSeconds=original;
+            context.runOnClient(c->c.options.getSoundSourceOptionInstance(SoundSource.MUSIC).set(music));
+        }
         // A real integrated server stop clears the in-memory session and ledger.
         try(var reopened=saved.open()) {
             var server=reopened.getServer();
@@ -376,6 +435,7 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                     SurvivalConfig.get().deathAftermathSeconds=120;
                     ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
                 });
+                awaitBlackout(context);
                 awaitPhase(context,Phase.WALK);
                 context.waitTicks(26);
                 remaining=server.computeOnServer(s->ServerAftermathSystem.remainingTicks(player(s)));
@@ -410,9 +470,12 @@ public final class AftermathClientGameTest implements FabricClientGameTest {
                 server.runOnServer(s->{
                     var p=player(s);
                     check(ServerLifeSystem.berserkActive(p),"Dedicated setup failed");
+                    command(s,"lalala");
+                    check(!ServerAftermathSystem.surpriseArmed(p),"Non-operator could use /lalala");
                     checkAnchor(s,3);
                     ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
                 });
+                awaitBlackout(context);
                 awaitPhase(context,Phase.DEPARTURE);
                 context.waitTicks(37);
                 context.runOnClient(c->check(MedicalClient.blocksPause(c),"Departure unlocked early"));

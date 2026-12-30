@@ -54,6 +54,7 @@ public final class UnconsciousPresentationPolicy {
     public static boolean vanillaMusicMutedNow() { return vanillaMusicMuted(liveBody()); }
     public static boolean hintsHiddenNow() { return hintsHidden(liveBody()); }
     public static boolean keepsPlaybackNow(SoundInstance instance) {
+        if (AftermathClient.blackedOut()) return instance instanceof MedicalMusicSound;
         return keepsPlayback(liveBody(), instance);
     }
 }

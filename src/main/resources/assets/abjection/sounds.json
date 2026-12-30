@@ -180,6 +180,14 @@
       }
     ]
   },
+  "death_surprise": {
+    "sounds": [
+      {
+        "name": "abjection:death_surprise",
+        "stream": true
+      }
+    ]
+  },
   "dying_drone": {
     "sounds": [
       {

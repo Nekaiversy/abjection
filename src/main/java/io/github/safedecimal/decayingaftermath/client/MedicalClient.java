@@ -540,6 +540,7 @@ public final class MedicalClient {
     public static void extractFinalOverlay(GuiGraphicsExtractor graphics) {
         if (AftermathClient.active()) {
             AftermathClient.extractOverlay(graphics);
+            if (AftermathClient.blackedOut()) return;
             for (var overlay : overlays) overlay.extract(graphics);
             return;
         }

@@ -6,13 +6,16 @@ import java.util.Locale;
 public final class AftermathPolicy {
     public enum Cause { ORDINARY, SEVERE_DEPRESSION }
     public enum Phase {
-        INACTIVE, WALK, DEPARTURE, THOUGHT, SPIRIT;
+        INACTIVE, WALK, DEPARTURE, THOUGHT, SPIRIT, BLACKOUT;
         public boolean inAsh() { return this==WALK || this==DEPARTURE; }
-        public boolean cinematic() { return this==DEPARTURE || this==THOUGHT; }
+        public boolean cinematic() { return this==BLACKOUT || this==DEPARTURE || this==THOUGHT; }
         public boolean free() { return this==WALK || this==SPIRIT; }
         public boolean finalLife() { return this==DEPARTURE || this==THOUGHT || this==SPIRIT; }
     }
     public static final int DEFAULT_SECONDS=360;
+    // death_music.ogg contains 1,512,000 samples per channel at 44.1 kHz.
+    public static final int DEATH_MILLIS=34_286;
+    public static final int SURPRISE_ODDS=20;
     public static final int DEPARTURE_TICKS=172, THOUGHT_TICKS=112;
     public static final int THOUGHT_COUNT=12;
     public record Point(double x,double y,double z) {}
@@ -20,6 +23,10 @@ public final class AftermathPolicy {
     public record Memory(int index,double opacity) {}
 
     private AftermathPolicy() {}
+
+    public static boolean blackoutComplete(long millis,boolean audioFinished) {
+        return millis>=DEATH_MILLIS && (audioFinished || millis>=DEATH_MILLIS+5_000);
+    }
 
     public static Cause fromMood(float moodPoints) {
         return Float.isFinite(moodPoints) && Math.round(moodPoints)<=-100 ? Cause.SEVERE_DEPRESSION : Cause.ORDINARY;

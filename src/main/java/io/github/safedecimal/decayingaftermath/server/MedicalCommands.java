@@ -16,6 +16,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 
 import java.util.HashSet;
 import java.util.Locale;
@@ -43,6 +44,21 @@ public final class MedicalCommands {
 
             dispatcher.register(Commands.literal("awake")
                     .executes(context -> execAwake(context.getSource())));
+
+            dispatcher.register(Commands.literal("lalala")
+                    .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
+                            net.minecraft.server.permissions.Permissions.COMMANDS_MODERATOR)))
+                    .executes(context -> {
+                        var source=context.getSource();
+                        var player=source.getPlayerOrException();
+                        if(!source.getServer().getPlayerList().isOp(new NameAndId(player.getGameProfile())))
+                            throw new SimpleCommandExceptionType(Component.translatable("commands.generic.permission")).create();
+                        boolean already=ServerAftermathSystem.surpriseArmed(player);
+                        ServerAftermathSystem.armSurprise(player);
+                        source.sendSuccess(()->Component.translatable(already
+                                ? "abjection.lalala.already" : "abjection.lalala.armed"),false);
+                        return 1;
+                    }));
 
             dispatcher.register(Commands.literal("enableoldinventory").executes(c -> inventoryMode(c.getSource(), true)));
             dispatcher.register(Commands.literal("disableoldinventory").executes(c -> inventoryMode(c.getSource(), false)));

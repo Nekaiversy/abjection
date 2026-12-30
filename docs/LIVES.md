@@ -4,6 +4,13 @@ Minecraft 26.4.1 · Abjection 0.4.90-neku.6. [Русский](LIVES_RU.md)
 
 ## After death
 
+The screen goes black for the death cue (about 34 seconds). The ash plain
+timer or the final-life scene starts afterwards. The Music slider controls
+the volume. Occasionally, something appears in the darkness.
+
+Operators can run `/lalala` to guarantee the Easter egg on their next death.
+Uses do not stack. The chance then returns to 5%. Other players are unaffected.
+
 Even with life mode disabled, death takes you to a shared ash plain.
 Meet other players at the stone arch with the blue lantern near the clearing.
 You can run and jump among the bodies and bare trees. There are no ores.

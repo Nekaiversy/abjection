@@ -4,6 +4,7 @@ import io.github.safedecimal.decayingaftermath.afterlife.AshPlain;
 import io.github.safedecimal.decayingaftermath.medical.AftermathPolicy;
 import io.github.safedecimal.decayingaftermath.medical.AftermathPolicy.Phase;
 import io.github.safedecimal.decayingaftermath.network.AftermathPayload;
+import io.github.safedecimal.decayingaftermath.network.DeathBlackoutPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -26,9 +27,12 @@ public final class AftermathClient {
     private static int localTicks, sinceSync;
     private static CameraType previousCamera;
     private static MedicalMusicSound music;
+    private static DeathBlackout blackout;
 
     private AftermathClient() {}
     public static void register() {
+        ClientPlayNetworking.registerGlobalReceiver(DeathBlackoutPayload.TYPE,(payload,ctx)->
+                ctx.client().execute(()->beginBlackout(payload)));
         ClientPlayNetworking.registerGlobalReceiver(AftermathPayload.TYPE,
                 (payload,ctx)->ctx.client().execute(()->receive(payload)));
         ClientTickEvents.END_CLIENT_TICK.register(AftermathClient::tick);
@@ -38,6 +42,15 @@ public final class AftermathClient {
         });
     }
 
+    private static void beginBlackout(DeathBlackoutPayload payload) {
+        if(state.token()==payload.token() && active()) return;
+        receive(new AftermathPayload(Phase.BLACKOUT,false,0,payload.token()));
+        var client=Minecraft.getInstance();
+        client.getMusicManager().stopPlaying();
+        client.getSoundManager().stop();
+        blackout=new DeathBlackout(payload);
+    }
+
     private static void receive(AftermathPayload next) {
         if(next.remainingTicks()<0 || next.remainingTicks()>72000) return;
         Minecraft client=Minecraft.getInstance();
@@ -45,6 +58,7 @@ public final class AftermathClient {
         if(next.phase()==Phase.INACTIVE) { reset(client); return; }
         boolean changed=state.token()!=next.token() || state.phase()!=next.phase();
         if(changed) {
+            stopBlackout();
             localTicks=0;
             if(next.phase().cinematic()) {
                 if(previousCamera==null) previousCamera=client.options.getCameraType();
@@ -58,7 +72,8 @@ public final class AftermathClient {
         if(!depression()) stopMusic();
     }
     public static Phase phase() { return state.phase(); }
-    public static boolean active() { return state.phase().inAsh() || state.phase()==Phase.THOUGHT; }
+    public static boolean blackedOut() { return blackout!=null; }
+    public static boolean active() { return state.phase().inAsh() || state.phase().cinematic(); }
     public static boolean spirit() { return state.phase()==Phase.SPIRIT; }
     public static boolean depression() { return state.phase().inAsh() && state.depression(); }
     public static boolean locked() { return state.phase().cinematic(); }
@@ -73,7 +88,10 @@ public final class AftermathClient {
         int total=state.phase()==Phase.DEPARTURE?AftermathPolicy.DEPARTURE_TICKS:AftermathPolicy.THOUGHT_TICKS;
         return Math.max(0,total/20d-remainingSeconds()+partial/20d);
     }
-    public static String currentMusic() { return music==null?"none":music.getIdentifier().getPath(); }
+    public static String currentMusic() {
+        if(blackout!=null) return "death_music";
+        return music==null?"none":music.getIdentifier().getPath();
+    }
     public static Vec3 bodyPosition() { return AshPlain.arrival(state.token()); }
 
     private static void tick(Minecraft client) {
@@ -84,6 +102,10 @@ public final class AftermathClient {
             if (client.getCameraEntity()!=client.player) client.setCameraEntity(client.player);
             client.player.setDeltaMovement(Vec3.ZERO);
             if(client.player.input!=null) client.player.input.keyPresses=Input.EMPTY;
+        }
+        if(blackout!=null) {
+            blackout.tick(client);
+            return;
         }
         if(!inScene(client)) return;
         localTicks++;
@@ -136,13 +158,14 @@ public final class AftermathClient {
     public static void extractOverlay(GuiGraphicsExtractor g) {
         if(!active()) return;
         var client=Minecraft.getInstance();
-        if(client.level==null || client.gui.screen()!=null && client.gui.screen().isPauseScreen()) return;
+        if(client.level==null || blackout==null && client.gui.screen()!=null && client.gui.screen().isPauseScreen()) return;
         int w=g.guiWidth(),h=g.guiHeight();
         g.nextStratum();
         g.pose().pushMatrix(); g.pose().identity();
         try {
-            if(!inScene(client)) {
+            if(blackout!=null || !inScene(client)) {
                 g.fill(0,0,w,h,0xFF000000);
+                if(blackout!=null) blackout.draw(g);
                 return;
             }
             float partial=client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
@@ -241,7 +264,12 @@ public final class AftermathClient {
         if(music!=null) music.close();
         music=null;
     }
+    private static void stopBlackout() {
+        if(blackout!=null) blackout.close();
+        blackout=null;
+    }
     private static void reset(Minecraft client) {
+        stopBlackout();
         stopMusic();
         restoreCamera(client);
         state=AftermathPayload.NONE;

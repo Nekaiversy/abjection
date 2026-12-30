@@ -247,6 +247,8 @@
   "dimension.abjection.afterlife": "Загробный мир",
   "biome.abjection.ash_plain": "Пепельная равнина",
   "abjection.afterlife.final": "Надо было ценить жизнь. Теперь я просто дух.",
+  "abjection.lalala.armed": "При следующей смерти ты точно увидишь пасхалку. Затем шанс снова составит 5%%.",
+  "abjection.lalala.already": "Пасхалка уже включена на одну смерть. Повторные вызовы не суммируются.",
   "abjection.afterlife.thought.0": "Всё ещё чувствую вес рюкзака. А на плечах ничего.",
   "abjection.afterlife.thought.1": "Я помню, как пахла земля после дождя.",
   "abjection.afterlife.thought.2": "Между стволами кто-то идёт. Он тоже меня видит?",

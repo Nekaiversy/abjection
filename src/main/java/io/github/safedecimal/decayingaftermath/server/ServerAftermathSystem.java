@@ -8,6 +8,7 @@ import io.github.safedecimal.decayingaftermath.medical.BodySnapshot;
 import io.github.safedecimal.decayingaftermath.medical.MedicalPhysiology;
 import io.github.safedecimal.decayingaftermath.medical.SurvivalConfig;
 import io.github.safedecimal.decayingaftermath.network.AftermathPayload;
+import io.github.safedecimal.decayingaftermath.network.DeathBlackoutPayload;
 import io.github.safedecimal.decayingaftermath.network.DefibNetwork;
 import io.github.safedecimal.decayingaftermath.network.MedicalNetwork;
 import io.github.safedecimal.decayingaftermath.ragdola.RagWorld;
@@ -16,6 +17,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import com.google.common.collect.MapMaker;
+import com.mojang.serialization.Codec;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -42,6 +46,8 @@ import net.minecraft.world.phys.Vec3;
 /** One vanilla death, one replacement player and one reserve. Never respawn again to leave the plain. */
 public final class ServerAftermathSystem {
     private static final String SAVE_KEY="abjection_afterlife";
+    private static final AttachmentType<Boolean> NEXT_SURPRISE=AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath("abjection","next_death_surprise"),b->b.persistent(Codec.BOOL).copyOnDeath());
     // Entity.hashCode() uses the network ID. Vanilla replaces that ID *after* COPY_FROM.
     // Guava weak keys use object identity, so the session survives the ID change, stays
     // available for the LEAVE save and cannot be inherited by another login or world.
@@ -59,6 +65,8 @@ public final class ServerAftermathSystem {
         Phase phase;
         int remainingTicks;
         boolean pendingRespawn, finishing;
+        long blackoutStartNanos;
+        boolean audioFinished, surprise;
         AfterlifeInventory reserve;
         BodyModel memory;
 
@@ -82,10 +90,20 @@ public final class ServerAftermathSystem {
         if (registered) return;
         registered=true;
         PayloadTypeRegistry.clientboundPlay().register(AftermathPayload.TYPE,AftermathPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(DeathBlackoutPayload.TYPE,DeathBlackoutPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(DeathBlackoutPayload.TYPE,DeathBlackoutPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(DeathBlackoutPayload.TYPE,(p,ctx)->ctx.server().execute(()->{
+            Session session=SESSIONS.get(ctx.player());
+            if(session!=null && session.pendingRespawn && session.token==p.token()) session.audioFinished=true;
+        }));
         ServerTickEvents.END_SERVER_TICK.register(ServerAftermathSystem::tick);
         ServerPlayerEvents.JOIN.register(player -> {
             Session session=SESSIONS.get(player);
-            if (session!=null && !session.pendingRespawn) {
+            if (session!=null && session.pendingRespawn) {
+                beginBlackout(player,session);
+                return;
+            }
+            if (session!=null) {
                 session.isolate(player,player);
                 enforce(player,session);
                 AfterlifeInventory.sync(player);
@@ -118,7 +136,8 @@ public final class ServerAftermathSystem {
 
     public static Phase phase(ServerPlayer player) {
         Session session=SESSIONS.get(player);
-        return session==null || session.finishing?Phase.INACTIVE:session.phase;
+        if(session==null || session.finishing) return Phase.INACTIVE;
+        return session.pendingRespawn?Phase.BLACKOUT:session.phase;
     }
     public static boolean active(ServerPlayer player) { return phase(player)!=Phase.INACTIVE; }
     public static boolean canMove(ServerPlayer player) {
@@ -137,6 +156,9 @@ public final class ServerAftermathSystem {
         if(body.mode()!=BodySnapshot.Mode.DEAD && !active(player))
             LIVE_MOOD.put(player,MedicalPhysiology.mood(body)*100);
     }
+    static void armSurprise(ServerPlayer player) { player.setAttached(NEXT_SURPRISE,true); }
+    public static boolean surpriseArmed(ServerPlayer player) { return player.getAttachedOrElse(NEXT_SURPRISE,false); }
+
     public static void onDeath(ServerPlayer player,boolean lastLife) {
         if(player.isAlive() || active(player)) return;
         float mood=LIVE_MOOD.getOrDefault(player,MedicalPhysiology.mood(ServerMedicalSystem.get(player).snapshot())*100);
@@ -148,10 +170,22 @@ public final class ServerAftermathSystem {
                 server.getWorldData().isHardcore() && !ServerLifeSystem.enabled(server),
                 lastLife?Phase.DEPARTURE:Phase.WALK,lastLife?AftermathPolicy.DEPARTURE_TICKS:
                         AftermathPolicy.checkedSeconds(SurvivalConfig.get().deathAftermathSeconds)*20,true);
+        // Consume only after all death vetoes. Save the result, so rejoining never rerolls it.
+        session.surprise=Boolean.TRUE.equals(player.removeAttached(NEXT_SURPRISE))
+                || player.getRandom().nextInt(AftermathPolicy.SURPRISE_ODDS)==0;
         SESSIONS.put(player,session);
         MedicalNetwork.cancelProcedures(player);
         DefibNetwork.cancelFor(player);
-        sync(player,session);
+        beginBlackout(player,session);
+    }
+
+    private static void beginBlackout(ServerPlayer player,Session session) {
+        // Keep the destination phase and its entire timer in the saved session.
+        // Older clients cannot render the blackout or acknowledge the cue.
+        if(ServerPlayNetworking.canSend(player,DeathBlackoutPayload.TYPE)) {
+            session.blackoutStartNanos=System.nanoTime();
+            ServerPlayNetworking.send(player,new DeathBlackoutPayload(session.token,session.surprise));
+        } else sync(player,session);
     }
 
     /** Redirect the first spawn itself. A real respawn anchor is charged only on the return trip. */
@@ -174,6 +208,9 @@ public final class ServerAftermathSystem {
         for(var old:new ArrayList<>(server.getPlayerList().getPlayers())) {
             Session session=SESSIONS.get(old);
             if(session==null || session.finishing) continue;
+            if(session.pendingRespawn && session.blackoutStartNanos!=0 &&
+                    !AftermathPolicy.blackoutComplete((System.nanoTime()-session.blackoutStartNanos)/1_000_000,
+                            session.audioFinished)) continue;
             ServerPlayer player=respawn(old,session);
             boolean exhausted=ServerLifeSystem.exhausted(player);
             if(session.phase.finalLife() && !exhausted) {
@@ -337,6 +374,7 @@ public final class ServerAftermathSystem {
         node.putBoolean("hardcore",session.hardcore); node.putInt("remaining_ticks",session.remainingTicks);
         node.putString("phase",session.phase.name());
         node.putBoolean("pending",session.pendingRespawn);
+        if(session.pendingRespawn) node.putBoolean("surprise",session.surprise);
         if(session.reserve!=null) session.reserve.save(node.child("reserve"));
     }
     public static void load(ServerPlayer player,ValueInput input) {
@@ -350,12 +388,13 @@ public final class ServerAftermathSystem {
             Phase phase;
             try { phase=Phase.valueOf(node.getStringOr("phase","WALK")); }
             catch(IllegalArgumentException ignored) { phase=Phase.WALK; }
-            if(phase==Phase.INACTIVE || remaining<0 || remaining>72000 || dimension==null
+            if(phase==Phase.INACTIVE || phase==Phase.BLACKOUT || remaining<0 || remaining>72000 || dimension==null
                     || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !Float.isFinite(yaw)) return;
             var session=new Session(node.getLongOr("token",0),ResourceKey.create(Registries.DIMENSION,dimension),
                     new Vec3(x,y,z),yaw,node.getIntOr("corpse_id",-1),GameType.byId(node.getIntOr("return_mode",0)),
                     node.getBooleanOr("depression",false),node.getBooleanOr("hardcore",false),phase,remaining,
                     node.getBooleanOr("pending",!player.isAlive()));
+            session.surprise=node.getBooleanOr("surprise",false);
             session.reserve=node.child("reserve").map(AfterlifeInventory::read).orElse(null);
             if(!session.pendingRespawn) {
                 session.memory=ServerMedicalSystem.get(player);

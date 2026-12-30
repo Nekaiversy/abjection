@@ -388,7 +388,8 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 ServerBackpackSystem.join(p);
                 if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Second starter");
             });
-            context.waitTicks(5);
+            AftermathClientGameTest.awaitBlackout(context);
+            context.waitFor(c->c.level!=null && io.github.safedecimal.decayingaftermath.afterlife.AshPlain.contains(c.level),1200);
             world.getServer().runOnServer(s -> {
                 var p=s.getPlayerList().getPlayers().getFirst();
                 ServerBackpackSystem.join(p);

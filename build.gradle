@@ -35,7 +35,8 @@ test {
 def bloodRagClientTest = providers.gradleProperty('bloodRagClientTest').isPresent()
 def backpackClientTest = providers.gradleProperty('backpackClientTest').isPresent()
 def coopClientTest = providers.gradleProperty('coopClientTest').isPresent()
-if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest || backpackClientTest || bloodRagClientTest) {
+def afterlifeClientTest = providers.gradleProperty('afterlifeClientTest').isPresent()
+if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest || backpackClientTest || bloodRagClientTest || afterlifeClientTest) {
     fabricApi.configureTests {
         createSourceSet = true
         modId = 'decaying_aftermath_guitest'
@@ -68,11 +69,13 @@ if (providers.gradleProperty('medicalClientTest').isPresent() || coopClientTest 
         inputs.property 'bloodRagClientTest', bloodRagClientTest
         inputs.property 'backpackClientTest', backpackClientTest
         inputs.property 'coopClientTest', coopClientTest
+        inputs.property 'afterlifeClientTest', afterlifeClientTest
         doLast {
-            if (focusedBreathTest || focusedHandTest || focusedRecoveryTest || focusedShelterTest || coopClientTest || backpackClientTest || bloodRagClientTest) {
+            if (focusedBreathTest || focusedHandTest || focusedRecoveryTest || focusedShelterTest || coopClientTest || backpackClientTest || bloodRagClientTest || afterlifeClientTest) {
                 def descriptor = testManifest.get().asFile
                 def metadata = new groovy.json.JsonSlurper().parse(descriptor)
                 def selectedTests = []
+                if (afterlifeClientTest) selectedTests.add('io.github.safedecimal.decayingaftermath.client.AftermathClientGameTest')
                 if (bloodRagClientTest) {
                     selectedTests.add('io.github.safedecimal.decayingaftermath.client.CoopInteractionClientGameTest')
                     selectedTests.add('io.github.safedecimal.decayingaftermath.client.SurvivalFeedbackClientGameTest')
