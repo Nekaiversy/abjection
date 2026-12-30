@@ -383,10 +383,11 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 io.github.safedecimal.decayingaftermath.server.ServerMedicalSystem.killMedically(p,p.damageSources().genericKill());
                 var drops=p.level().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(6),
                         e -> e.getItem().is(SurvivalItems.BACKPACK));
-                if(!drops.isEmpty()||p.inventoryMenu.getSlot(35).hasItem())
-                    throw new AssertionError("Backpack dropped despite keepInventory");
-                ServerBackpackSystem.join(p);
-                if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Second starter");
+                if(!drops.isEmpty()) throw new AssertionError("Backpack dropped despite keepInventory");
+                // The original player still owns the cargo until the delayed respawn captures it.
+                var cargo=p.inventoryMenu.getSlot(35).getItem();
+                if(!ServerBackpackSystem.hasBackpack(p) || !cargo.is(Items.EMERALD) || cargo.getCount()!=5)
+                    throw new AssertionError("Backpack or cargo lost during the death blackout");
             });
             AftermathClientGameTest.awaitBlackout(context);
             context.waitFor(c->c.level!=null && io.github.safedecimal.decayingaftermath.afterlife.AshPlain.contains(c.level),1200);
@@ -395,7 +396,12 @@ public final class BackpackClientGameTest implements FabricClientGameTest {
                 ServerBackpackSystem.join(p);
                 if(p.gameMode()!=GameType.ADVENTURE || !io.github.safedecimal.decayingaftermath.afterlife.AshPlain.contains(p.level()))
                     throw new AssertionError("Player did not enter the afterlife");
-                if(ServerBackpackSystem.hasBackpack(p))throw new AssertionError("Starter after respawn");
+                if(ServerBackpackSystem.hasBackpack(p) || !p.getInventory().isEmpty())
+                    throw new AssertionError("Backpack or cargo exposed in the afterlife");
+                var returned=ServerMedicalSystem.reviveNow(p);
+                var cargo=returned.inventoryMenu.getSlot(35).getItem();
+                if(!ServerBackpackSystem.hasBackpack(returned) || !cargo.is(Items.EMERALD) || cargo.getCount()!=5)
+                    throw new AssertionError("Backpack or cargo missing after revival");
             });
             System.out.println("FIELD_INVENTORY_PASS scale="+actualScale+" recipes storage orbit spray amputation respawn");
         }
