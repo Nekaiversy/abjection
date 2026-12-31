@@ -29,6 +29,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 import static io.github.safedecimal.decayingaftermath.blooda.BloodDelta.*;
@@ -39,6 +40,10 @@ public final class BloodaClient {
     private static final RenderStateDataKey<BloodMesh> MESH=RenderStateDataKey.create();
     private record Skin(List<Wound> wounds,List<SurfaceFlow.Spot> film,long time,int bits) {}
     private static final Skin EMPTY=new Skin(List.of(),List.of(),0,0);
+    private record Gear(int head,int chest,int legs) {
+        int pigment(BodyPart part) {return part==BodyPart.HEAD?head:part.isLeg()?legs:chest;}
+    }
+    private static final RenderStateDataKey<Gear> GEAR=RenderStateDataKey.create();
     private static final RenderStateDataKey<Skin> SKIN=RenderStateDataKey.create();
     private static final int MAX_DROPS=Blooda.limit("maxDrops",160,16,512);
     private static final int MAX_STAINS=Blooda.limit("maxStains",256,16,1024);
@@ -54,6 +59,7 @@ public final class BloodaClient {
     private static int effects,markTicks=1200;
 
     public static void register() {
+        BloodPalette.register();
         ClientPlayNetworking.registerGlobalReceiver(TYPE,(delta,ctx)->{
             var client=ctx.client();
             client.execute(()->{
@@ -87,6 +93,9 @@ public final class BloodaClient {
     }
 
     public static void extractSkin(LivingEntity player,AvatarRenderState state) {
+        state.setData(GEAR,new Gear(BloodGear.color(player.getItemBySlot(BloodGear.slot(BodyPart.HEAD))),
+                BloodGear.color(player.getItemBySlot(BloodGear.slot(BodyPart.TORSO))),
+                BloodGear.color(player.getItemBySlot(BloodGear.slot(BodyPart.LEFT_LEG)))));
         var s=avatars.get(player.getId());
         if (s==null || !s.owner().equals(player.getUUID())) { state.setData(SKIN,EMPTY);return; }
         int mask=0;
@@ -98,7 +107,8 @@ public final class BloodaClient {
     }
     public static boolean hasSkin(AvatarRenderState state,BodyPart part) {
         var skin=state.getData(SKIN);
-        return skin!=null && (skin.bits() & (1<<part.ordinal()))!=0;
+        var gear=state.getData(GEAR);
+        return gear!=null && gear.pigment(part)>=0 || skin!=null && (skin.bits() & (1<<part.ordinal()))!=0;
     }
 
     /** In the inventory and on animated players use the renderer's actual bone matrices. */
@@ -107,6 +117,11 @@ public final class BloodaClient {
         var skin=state.getData(SKIN);
         if (skin==null) return false;
         BloodMesh mesh=null;
+        var gear=state.getData(GEAR);
+        if(gear!=null && gear.pigment(part)>=0 && !part.isArm()) {
+            mesh=new BloodMesh(Vec3.ZERO,null);
+            mesh.armour(part,gear.pigment(part));
+        }
         boolean located=false;
         for (var w:skin.wounds()) {
             if (w.part()!=part) continue;
@@ -177,15 +192,21 @@ public final class BloodaClient {
             var v=b.normal().scale(.065+r.nextDouble()*.27).add((r.nextDouble()-.5)*.23,
                     r.nextDouble()*.21-.04,(r.nextDouble()-.5)*.23);
             if (debris!=null) world.addParticle(debris,p.x,p.y,p.z,v.x,v.y,v.z);
-            else emit(p,v,b.rgb());
+            else {
+                // Fine spray has a wider cone and loses momentum much faster than the jet.
+                boolean mist=i%3==2;
+                if(mist)v=v.add((r.nextDouble()-.5)*.24,r.nextDouble()*.1,(r.nextDouble()-.5)*.24);
+                emit(p,v,b.rgb(),mist);
+            }
         }
     }
     private static final class Drop { Vec3 at,prev,velocity; int age,rgb; float radius; }
-    private static void emit(Vec3 p,Vec3 v,int rgb) {
+    private static void emit(Vec3 p,Vec3 v,int rgb) { emit(p,v,rgb,false); }
+    private static void emit(Vec3 p,Vec3 v,int rgb,boolean mist) {
         if (drops.size()>=MAX_DROPS) return;
         Drop d=recycled.isEmpty()?new Drop():recycled.pop();
         float thickness=world.getRandom().nextFloat();
-        d.prev=d.at=p; d.velocity=v; d.age=0; d.radius=.009f+thickness*.014f;
+        d.prev=d.at=p; d.velocity=v; d.age=0; d.radius=mist?.004f+thickness*.004f:.009f+thickness*.016f;
         // Sample once. The stain inherits the drop's tint when it lands.
         d.rgb=BloodColor.vary(rgb,thickness);
         drops.add(d);
@@ -195,29 +216,55 @@ public final class BloodaClient {
                 && !e.isInvisible()) return e;
         return null;
     }
+    private static void land(Drop d,BlockHitResult hit,long now) {
+        var point=hit.getLocation();
+        var face=hit.getDirection();
+        var profile=BloodSurfaceMaterial.of(world.getBlockState(hit.getBlockPos()));
+        if(profile==BloodSurfaceMaterial.LAVA) {
+            for(int j=0;j<3 && effects<64;j++,effects++) {
+                var r=world.getRandom();
+                world.addParticle(ParticleTypes.SMOKE,point.x,point.y+.02,point.z,
+                        (r.nextDouble()-.5)*.038,.036+r.nextDouble()*.045,(r.nextDouble()-.5)*.038);
+            }
+            return;
+        }
+        if(splats.size()>=MAX_STAINS)splats.removeFirst();
+        int id=world.getRandom().nextInt();
+        if(profile==BloodSurfaceMaterial.WATER) {
+            splats.add(new Mark(id,point,face,CLOUD,d.radius*3,0,now,128,d.rgb));
+            return;
+        }
+        float radius=d.radius*2.7f*profile.spread;
+        boolean streak=face.getAxis().isHorizontal() && d.radius>.016f;
+        float reach=streak?BloodFloor.trail(world,point,face,d.radius*16*profile.runoff):0;
+        splats.add(new Mark(id,point,face,streak?SIDE:STAIN,radius,reach,now,230,d.rgb));
+    }
     private static void tick() {
         long now=world.getGameTime();
         effects=0;
         for(var m:marks.values()){
-            if(m.kind()!=RUNOFF)continue;
             long age=now-m.touched();
-            if(age>=m.yaw()/.047&&age<130&&(now+m.id())%9==0){
+            if(age>=130 || (now+m.id())%9!=0 || drops.size()>=MAX_DROPS)continue;
+            if(m.kind()==CEILING || m.kind()==SEEP) {
+                if(age>=(m.kind()==SEEP?25:6) && BloodFloor.supported(world,m.point(),m.face()))
+                    emit(m.point().add(0,-.018,0),new Vec3(0,-.045,0),m.rgb());
+                continue;
+            }
+            if(m.kind()!=RUNOFF)continue;
+            var profile=BloodSurfaceMaterial.at(world,m.point(),m.face());
+            if(profile.reach(age)>=m.yaw() && BloodFloor.supported(world,m.point(),m.face())){
                 Vec3 normal=m.face().getUnitVec3();
                 emit(m.point().add(normal.scale(.018)).add(0,-m.yaw(),0),normal.scale(.005).add(0,-.045,0),m.rgb());
             }
         }
-        splats.removeIf(m->now-m.touched()>500 || (now+m.id())%20==0 && !BloodFloor.supported(world,m.point(),m.face()));
+        splats.removeIf(m->m.kind()==CLOUD ? now-m.touched()>=32 : now-m.touched()>500 || (now+m.id())%20==0 && !BloodFloor.supported(world,m.point(),m.face()));
         for (int i=drops.size()-1;i>=0;i--) {
             Drop d=drops.get(i); d.prev=d.at; d.at=d.at.add(d.velocity);
-            d.velocity=d.velocity.scale(.96).add(0,-.027,0);
-            var pos=BlockPos.containing(d.at);
-            boolean remove=++d.age>32 || !world.hasChunkAt(pos) || !world.getFluidState(pos).isEmpty();
-            if (!remove && BloodFloor.trace(world,d.prev,d.at) instanceof BlockHitResult hit) {
-                if (splats.size()>=MAX_STAINS) splats.removeFirst();
-                splats.add(new Mark(world.getRandom().nextInt(),hit.getLocation(),hit.getDirection(),
-                        STAIN,d.radius*2.7f,0,now,230,d.rgb));
-                remove=true;
-            }
+            boolean mist=d.radius<.009f;
+            d.velocity=mist?d.velocity.scale(.82).add(0,-.011,0):d.velocity.scale(.96).add(0,-.027,0);
+            boolean remove=++d.age>(mist?16:32) || !world.hasChunkAt(BlockPos.containing(d.at));
+            var hit=remove?null:BloodFloor.contact(world,d.prev,d.at);
+            if(hit!=null) {land(d,hit,now);remove=true;}
             if (remove) {recycled.push(d); drops.set(i,drops.getLast()); drops.removeLast();}
         }
         var player=Minecraft.getInstance().player;

@@ -3,6 +3,7 @@ package io.github.safedecimal.decayingaftermath.blooda;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.safedecimal.decayingaftermath.anatomy.Segment;
+import io.github.safedecimal.decayingaftermath.medical.BodyPart;
 import java.util.Arrays;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -71,7 +72,7 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         Vec3 p=s.toWorld(centre.add(n.scale(shift)));
         u=s.rotate(u).scale(r);v=s.rotate(v).scale(r);
         int alpha=(int)(opacity*238);
-        var tint=BloodColor.shades(w.rgb(),w.pressure()>0?0:now-w.born(),alpha);
+        var tint=BloodColor.shades(BloodPalette.map(w.rgb()),w.pressure()>0?0:now-w.born(),alpha);
         switch(w.kind()) {
             case STUMP -> {
                 // The cut face covers the cropped UV cap. Uneven tissue and the short shaft
@@ -129,7 +130,7 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         double dx=local.dot(u),dy=local.dot(v);
         Vec3 p=s.toWorld(local.add(n.scale(.003+(player?s.half().z*.125:0))));
         quad(p,s.rotate(u),s.rotate(v),Math.max(-radius,-x-dx),Math.max(-radius,-y-dy),
-                Math.min(radius,x-dx),Math.min(radius,y-dy),(alpha<<24)|BloodColor.aged(spot.rgb(),age));
+                Math.min(radius,x-dx),Math.min(radius,y-dy),(alpha<<24)|BloodColor.aged(BloodPalette.map(spot.rgb()),age));
     }
     void mark(Mark m,long now,int lifetime) {
         if(m.face()==net.minecraft.core.Direction.UP&&(m.kind()==POOL||m.kind()==SLIME||m.kind()==STAIN)){
@@ -144,19 +145,48 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         double d=camera.distanceToSqr(m.point());
         if (!visible(AABB.ofSize(m.point(),1.4,1.4,1.4))) return;
         long age=Math.max(0,now-m.touched());
+        if(m.kind()==CLOUD) {
+            double t=age/32.;
+            var n=m.face().getUnitVec3();
+            var u=tangent(n).scale(m.size()+.32*t);
+            var v=n.cross(u);
+            int rgb=BloodPalette.map(m.rgb());
+            var point=m.point().add(n.scale(.004));
+            for(int i=0;i<5;i++) {
+                double angle=m.id()+i*2.4;
+                var center=point.add(u.scale(Math.cos(angle)*.64)).add(v.scale(Math.sin(angle)*.58));
+                quad(center,u,v,-.57,-.46,.57,.46,((int)(76*(1-t)*(1-t))<<24)|rgb);
+            }
+            return;
+        }
+        var level=net.minecraft.client.Minecraft.getInstance().level;
+        var profile=level==null?BloodSurfaceMaterial.STONE:BloodSurfaceMaterial.at(level,m.point(),m.face());
+        lifetime=Math.max(3,profile.lifetime(lifetime));
         float fade=Math.clamp((lifetime-age)/(float)Math.min(140,lifetime/3),0,1);
         int alpha=Math.round(m.strength()*fade*(m.kind()==SLIME?.92f:.98f));
         if (alpha<1) return;
         double r=m.size();
+        if(m.kind()==SEEP)r*=Math.clamp((age-7)/18.,0,1);
+        if(m.kind()==STAIN || m.kind()==SIDE)r*=.54+.46*Math.min(1,age/6.);
+        if(r<=0)return;
         Vec3 n=m.face().getUnitVec3();
         Vec3 p=m.point().add(n.scale(.0025+(m.id()&7)*.0002));
         Vec3 u=tangent(n).scale(r),v=n.cross(u);
         boolean slime=m.kind()==SLIME;
         // Client splashes already carry their parent drop's tint.
-        int rgb=m.kind()==POOL ? BloodColor.deposit(m.rgb(),m.id()) : m.rgb();
+        int source=BloodPalette.map(m.rgb());
+        int rgb=m.kind()==POOL ? BloodColor.deposit(source,m.id()) : source;
+        long dryAge=age*360/Math.max(1,profile.wetTicks);
+        if(m.kind()==SIDE && m.yaw()>0) {
+            double reach=Math.min(m.yaw(),profile.reach(age));
+            var color=BloodColor.shades(rgb,dryAge,alpha);
+            double skew=((m.id()&7)-3)*.075;
+            quad(p,u,Y,skew-.26,-reach,skew+.24,0,color.body());
+            quad(p,u,Y,skew-.39,-reach,skew+.29,Math.min(0,-reach+r*.62),color.deep());
+        }
         if(m.kind()==RUNOFF){
-            var tint=BloodColor.shades(rgb,age,alpha);
-            double reach=Math.min(m.yaw(),.01+age*.047);
+            var tint=BloodColor.shades(rgb,dryAge,alpha);
+            double reach=Math.min(m.yaw(),profile.reach(age));
             double top=.008;
             // V = normal cross tangent points up along a vertical face.
             quad(p,u,Y,-1,-reach*.23,1,top,tint.body());
@@ -165,8 +195,24 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
             quad(p,u,Y,-.8,-reach,.43,-reach+.019,tint.body());
             return;
         }
+        if(m.kind()==PAW || m.kind()==HOOF) {
+            var tint=BloodColor.shades(rgb,dryAge,alpha);
+            u=X.yRot(m.yaw()).scale(r);v=Z.yRot(m.yaw()).scale(-r);
+            if(m.kind()==PAW) {
+                quad(p,u,v,-.47,.05,.47,.72,tint.body());
+                for(int i=0;i<4;i++) {
+                    double start=-.79+i*.42, toe=i==0||i==3?-.52:-.85;
+                    quad(p,u,v,start,toe,start+.3,toe+.37,tint.deep());
+                }
+            } else {
+                quad(p,u,v,-.69,-.8,-.08,.54,tint.body());
+                quad(p,u,v,.08,-.8,.69,.54,tint.body());
+                quad(p,u,v,-.53,.54,.53,.78,tint.deep());
+            }
+            return;
+        }
         if (m.kind()==LEFT || m.kind()==RIGHT) {
-            var tint=BloodColor.shades(rgb,age,alpha);
+            var tint=BloodColor.shades(rgb,dryAge,alpha);
             u=X.yRot(m.yaw()).scale(r);v=Z.yRot(m.yaw()).scale(-r);
             double side=m.kind()==LEFT?1:-1;
             quad(p,u,v,-.48,-1,.48,-.1,tint.body());
@@ -175,11 +221,11 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
             return;
         }
         if (d>22*22 || r<.046) {
-            quad(p,u,v,-.82,-.8,.81,.8,(alpha<<24)|(slime?rgb:BloodColor.aged(rgb,age)));
+            quad(p,u,v,-.82,-.8,.81,.8,(alpha<<24)|(slime?rgb:BloodColor.aged(rgb,dryAge)));
             return;
         }
         int flat=(alpha<<24)|rgb;
-        var tint=slime ? new BloodColor.Shades(flat,flat,flat) : BloodColor.shades(rgb,age,alpha);
+        var tint=slime ? new BloodColor.Shades(flat,flat,flat) : BloodColor.shades(rgb,dryAge,alpha);
         // Split the widest rows into contiguous pixels so the centre is irregular, without
         // stacking translucent layers or paying for extra quads on distant marks.
         double skew=((m.id()&3)-1.5)*.085;
@@ -196,14 +242,36 @@ final class BloodMesh implements SubmitNodeCollector.CustomGeometryRenderer {
         }
         quad(p,u,v,-.72+skew,.38,.82+skew,.77,tint.body());
         quad(p,u,v,-.44,.77,.5,.97,tint.film());
-        if (age<160 && r>.09) {
-            int glint=slime?0xFFBC94:BloodColor.mix(tint.film(),0xFFFFFF,.42);
-            quad(p,u,v,.14,-.7,.55,-.56,((alpha/4)<<24)|glint);
+        if(dryAge>=360 && !slime && r>.09 && d<14*14) {
+            // Fixed pixel breaks in the dry film; never re-roll on camera movement.
+            for(int i=0;i<3;i++) {
+                double offset=((m.id()>>i)&7)*.12-.46;
+                quad(p,u,v,offset,i*.27-.39,offset+.17,i*.27-.29,tint.deep());
+            }
         }
+        if (dryAge<160 && r>.09) {
+            int glint=slime?0xFFBC94:BloodColor.mix(tint.film(),0xFFFFFF,.42);
+            quad(p,u,v,.14,-.7,.55,-.56,((int)(alpha*.32*(1-dryAge/160.))<<24)|glint);
+        }
+    }
+    void bladePixel(int x,int y,int size,int tint) {
+        double step=1./size;
+        double l=x*step,b=y*step;
+        quad(new Vec3(0,0,.5325),X,Y,l,b,l+step,b+step,tint);
+        quad(new Vec3(0,0,.4675),Y,X,b,l,b+step,l+step,tint);
+    }
+    void armour(BodyPart part,int rgb) {
+        var tint=BloodColor.shades(BloodPalette.map(rgb),60,220);
+        double z=part==BodyPart.HEAD?-.317:part.isLeg()?-.16:-.192;
+        var p=new Vec3(0,part==BodyPart.HEAD?-.37:.18,z);
+        var u=X.scale(.0625);var v=Y.scale(-.0625);
+        quad(p,u,v,-.96,-.54,.34,.41,tint.body());
+        quad(p,u,v,-.58,-1.34,-.16,-.54,tint.deep());
+        quad(p,u,v,.46,.32,.94,.87,tint.film());
     }
     void drop(Vec3 p,float radius,int rgb) {
         if (frustum!=null && !frustum.pointInFrustum(p.x,p.y,p.z)) return;
         Vec3 n=camera.subtract(p).normalize(),u=tangent(n).scale(radius);
-        quad(p,u,n.cross(u),-1,-1.35,1,1.35,0xEB000000|rgb);
+        quad(p,u,n.cross(u),-1,-1.35,1,1.35,0xEB000000|BloodPalette.map(rgb));
     }
 }

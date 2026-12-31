@@ -20,7 +20,8 @@ record BloodDelta(Identifier dimension, int markTicks, List<Subject> wounds, Lis
     static final StreamCodec<RegistryFriendlyByteBuf,BloodDelta> CODEC =
             CustomPacketPayload.codec(BloodDelta::write,BloodDelta::read);
     static final int CUT=0, PUNCTURE=1, SCRAPE=2, BRUISE=3, BURN=4, STUMP=5;
-    static final int POOL=0, LEFT=1, RIGHT=2, SLIME=3, STAIN=4, RUNOFF=5;
+    static final int POOL=0, LEFT=1, RIGHT=2, SLIME=3, STAIN=4, RUNOFF=5, PAW=6, HOOF=7, SEEP=8, SIDE=9, CEILING=10;
+    static final int CLOUD=11; // transient client-only water dispersion
     static final int CAPILLARY=1, VEIN=2, ARTERY=3;
     static final int MAX_ROWS=512;
 

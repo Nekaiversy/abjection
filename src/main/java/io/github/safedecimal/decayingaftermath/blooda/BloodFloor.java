@@ -4,6 +4,8 @@ import java.util.*;
 import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -36,7 +38,18 @@ final class BloodFloor {
     boolean full() { return deposits>=BUDGET; }
     boolean empty() { return marks.isEmpty() && soles.isEmpty(); }
 
-    static HitResult trace(Level level,Vec3 from,Vec3 to) {
+    void restore(List<Mark> saved,long now) {
+        for (Mark m:saved) {
+            if (m.touched()<0 || m.touched()>now || now-m.touched()>LIFETIME) continue;
+            add(new Mark(serial.getAsInt(),m.point(),m.face(),m.kind(),m.size(),m.yaw(),m.touched(),m.strength(),m.rgb()));
+        }
+    }
+
+    static BlockHitResult trace(Level level,Vec3 from,Vec3 to) {
+        var hit=contact(level,from,to);
+        return hit!=null && level.getFluidState(hit.getBlockPos()).isEmpty() ? hit : null;
+    }
+    static BlockHitResult contact(Level level,Vec3 from,Vec3 to) {
         if (!level.hasChunksAt(BlockPos.containing(Math.min(from.x,to.x), Math.min(from.y,to.y),Math.min(from.z,to.z)),
                 BlockPos.containing(Math.max(from.x,to.x),Math.max(from.y,to.y),Math.max(from.z,to.z)))) return null;
         var hit=level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.ANY,CollisionContext.empty()){
@@ -45,7 +58,7 @@ final class BloodFloor {
                 return state.getBlock() instanceof SnowLayerBlock ? state.getShape(world,pos) : super.getBlockShape(state,world,pos);
             }
         });
-        if (hit.getType()!=HitResult.Type.BLOCK || !level.getFluidState(hit.getBlockPos()).isEmpty()) return null;
+        if (hit.getType()!=HitResult.Type.BLOCK) return null;
         return hit;
     }
     static boolean supported(Level level,Vec3 point,Direction face) {
@@ -63,9 +76,10 @@ final class BloodFloor {
         var hit=trace(level,from.add(0,.04,0),from.add(0,-3,0));
         if (hit==null) return;
         Vec3 p=hit.getLocation();
+        var surface=BloodSurfaceMaterial.of(level.getBlockState(hit.getBlockPos()));
+        double radius=Math.min(.62,Math.sqrt(area)*surface.spread);
         // Keep the oldest centre, merging wet neighbours on the same horizontal surface.
         Mark merged=null;
-        double radius=Math.sqrt(area);
         var it=marks.values().iterator();
         while (it.hasNext()) {
             Mark other=it.next();
@@ -87,7 +101,50 @@ final class BloodFloor {
         }
         var pool=new Mark(merged==null?serial.getAsInt():merged.id(),p,Direction.UP,kind,(float)radius,0,now,255,rgb);
         if(merged==null)add(pool);else marks.put(pool.id(),pool);
-        if(kind==POOL&&radius>.065)spill(pool,now);
+        if(kind!=POOL || radius<=.065)return;
+        if(surface==BloodSurfaceMaterial.WOOL) {
+            if(radius>=.16) seep(pool,now);
+        } else spill(pool,now);
+    }
+
+    // Only saturated wool with an exposed underside can bleed through a block.
+    private void seep(Mark pool,long now) {
+        var pos=BloodSurfaceMaterial.support(pool.point(),Direction.UP);
+        if(!level.hasChunkAt(pos) || !level.getBlockState(pos).is(net.minecraft.tags.BlockTags.WOOL)
+                || !level.getBlockState(pos.below()).isAir())return;
+        var underside=new Vec3(pool.point().x,pos.getY(),pool.point().z);
+        if(!supported(level,underside,Direction.DOWN))return;
+        for(var m:marks.values())if(m.kind()==SEEP && m.point().distanceToSqr(underside)<.05
+                && now-m.touched()<100)return;
+        double room=Math.min(.5-Math.abs(underside.x-pos.getX()-.5),.5-Math.abs(underside.z-pos.getZ()-.5));
+        if(room>.025)add(new Mark(serial.getAsInt(),underside,Direction.DOWN,SEEP,
+                (float)Math.min(room,pool.size()*.65),0,now,202,pool.rgb()));
+    }
+
+    // A bounded subset of the burst is authoritative; the fine spray stays client-side.
+    void impact(Vec3 point,Vec3 normal,int intensity,long now,int rgb) {
+        for(int i=0;i<Math.min(5,1+intensity/10) && !full();i++) {
+            deposits++;
+            var r=level.getRandom();
+            var aim=normal.scale(.9+r.nextDouble()).add(r.nextDouble()-.5,r.nextDouble()-.6,r.nextDouble()-.5);
+            var hit=trace(level,point,point.add(aim.scale(1.7)));
+            if(hit==null)continue;
+            var face=hit.getDirection();
+            var profile=BloodSurfaceMaterial.of(level.getBlockState(hit.getBlockPos()));
+            int kind=face==Direction.DOWN?CEILING:face==Direction.UP?STAIN:SIDE;
+            float size=(.036f+r.nextFloat()*.079f)*profile.spread;
+            float length=kind==SIDE?trail(level,hit.getLocation(),face,size*6*profile.runoff):0;
+            add(new Mark(serial.getAsInt(),hit.getLocation(),face,kind,size,length,now,232,rgb));
+        }
+    }
+    static float trail(Level level,Vec3 p,Direction face,double limit) {
+        float length=0;
+        for(float y=.04f;y<=Math.min(1.5,limit);y+=.0625f) {
+            Vec3 test=p.add(0,-y,0);
+            if(!supported(level,test,face)||supported(level,test.add(face.getUnitVec3().scale(.03)),Direction.UP))break;
+            length=y;
+        }
+        return length;
     }
     // Trace the exposed wall at the actual lip. The mark carries its supported length
     // in the otherwise unused yaw field. Never trace across an unloaded chunk.
@@ -101,9 +158,10 @@ final class BloodFloor {
                 Vec3 lip=edge.point().add(0,-.008,0);
                 if(supported(level,edge.point().add(normal.scale(.025)),Direction.UP)
                         ||!supported(level,lip,side))continue;
-                float width=(float)Math.min(edge.room()*.85,.028+Math.min(.085,edge.overflow()*.35));
+                var profile=BloodSurfaceMaterial.at(level,lip,side);
+                float width=(float)Math.min(edge.room()*.85,(.028+Math.min(.085,edge.overflow()*.35))*profile.runoff);
                 double length=.008;
-                double limit=Math.min(3,.35+edge.overflow()*7+pool.size());
+                double limit=Math.min(3,(.35+edge.overflow()*7+pool.size())*profile.runoff);
                 for(double t=.04;t<=limit;t+=.0625){
                     Vec3 test=lip.add(0,-t,0);
                     if(!supported(level,test,side)
@@ -132,8 +190,16 @@ final class BloodFloor {
         var it=marks.values().iterator();
         while (it.hasNext()) {
             Mark m=it.next(); long age=now-m.touched();
-            if (age>LIFETIME || (m.id()+now)%20==0 && !supported(level,m.point(),m.face())) {it.remove();continue;}
-            if (m.kind()!=POOL || age>450 || (m.id()+now)%6!=0 || probes>=24) continue;
+            if (age>LIFETIME) {it.remove();continue;}
+            boolean check=(m.id()+now)%20==0;
+            boolean wet=m.kind()==POOL && age<=450 && (m.id()+now)%6==0 && probes<24;
+            if(!check && !wet)continue;
+            var normal=m.face().getUnitVec3().scale(.025);
+            if(!level.hasChunkAt(BlockPos.containing(m.point().add(normal)))
+                    || !level.hasChunkAt(BlockPos.containing(m.point().subtract(normal))))continue;
+            var profile=BloodSurfaceMaterial.at(level,m.point(),m.face());
+            if (check && (age>profile.lifetime(LIFETIME) || !supported(level,m.point(),m.face()))) {it.remove();continue;}
+            if(!wet || age>profile.wetTicks)continue;
             probes++;
             double radius=m.size()*2;
             var area=AABB.ofSize(m.point().add(0,.08,0),radius,.24,radius);
@@ -161,8 +227,16 @@ final class BloodFloor {
             deposits++;
             var hit=trace(level,step.add(0,.16,0),step.add(0,-.26,0));
             if (hit==null) continue;
-            add(new Mark(serial.getAsInt(),hit.getLocation(),Direction.UP,s.left?LEFT:RIGHT,size,yaw,now,s.remaining--*32,s.rgb));
+            add(new Mark(serial.getAsInt(),hit.getLocation(),Direction.UP,footprint(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath(),s.left),
+                    size,yaw,now,s.remaining--*32,s.rgb));
         }
+    }
+    static int footprint(String type,boolean left) {
+        return switch(type) {
+            case "wolf","cat","fox","ocelot","panda","polar_bear","rabbit" -> PAW;
+            case "cow","mooshroom","horse","donkey","mule","sheep","goat","camel","pig","llama","trader_llama" -> HOOF;
+            default -> left?LEFT:RIGHT;
+        };
     }
     private static final class Steps {
         Vec3 last;

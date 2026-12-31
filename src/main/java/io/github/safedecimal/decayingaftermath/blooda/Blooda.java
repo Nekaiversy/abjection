@@ -53,6 +53,7 @@ public final class Blooda {
                 if (saved!=null && !saved.wounds().isEmpty()) field(level).track(mob);
             }
         });
+        ServerLevelEvents.LOAD.register((server,level)->field(level));
         ServerLevelEvents.UNLOAD.register((server,level)->LEVELS.remove(level));
         ServerEntityEvents.ENTITY_UNLOAD.register((entity,level)->{
             Field f=LEVELS.get(level);
@@ -110,6 +111,8 @@ public final class Blooda {
             intensity=BloodFlow.burst(stream,size);
             rgb=track.contactTint(pos);
             if (rgb<0) return;
+            BloodGear.onHit(entity,source,s.part(),rgb);
+            if(!entity.isInvisible()) f.floor.impact(hit.point(),hit.normal(),intensity,now,rgb);
         } else if ("slime".equals(material)) {
             rgb=BloodColor.SLIME;
             f.floor.deposit(hit.point(),size*.003f,SLIME,now,rgb);
@@ -485,7 +488,11 @@ public final class Blooda {
         int serial;
         LivingEntity lossTarget;
         DamageSource lossSource;
-        Field(ServerLevel level) { this.level=level; floor=new BloodFloor(level,()->++serial); }
+        Field(ServerLevel level) {
+            this.level=level;
+            floor=new BloodFloor(level,()->++serial);
+            BloodMarkData.attach(level,floor);
+        }
         Track track(LivingEntity entity) { return alive.computeIfAbsent(entity.getId(),id->new Track(++serial,entity)); }
         Track afterDeath(LivingEntity entity) {
             if (!entity.isAlive() || entity.isDeadOrDying()) for (Track t:dead.values())
